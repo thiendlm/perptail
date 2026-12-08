@@ -11,8 +11,14 @@ Formulas (isolated margin, linear USD-quoted perp):
 - fee_r = taker * (entry + stop) * size_base / risk_usd   (market in, stop out)
 - r_multiple_targets = side * (target - entry) / |entry - stop|
 
+- liquidation with fees (entry fee paid from margin, closing fee due at liquidation):
+    long:  liq_fees = entry * (1 - 1/leverage + taker) / (1 - mmr - taker)
+    short: liq_fees = entry * (1 + 1/leverage - taker) / (1 + mmr + taker)
+
 Hard checks (any failure sets `blocked`): stop beyond liquidation, funding drag over the hold
 > 25 % of 1R, leverage above the venue max, risk_pct > 2 %.
+Soft check `stop_liq_buffer` (warning only): the stop is closer to liquidation than 10 % of
+the entry-to-liquidation distance, or fees move liquidation in front of the stop.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ from perptail.monitor import Monitor
 MAX_RISK_PCT = 0.02
 MAX_FUNDING_DRAG_R = 0.25
 MAX_FEE_R = 0.10
+MIN_LIQ_BUFFER = 0.10  # stop must keep 10 % of the entry-to-liquidation distance
 
 
 @dataclass(frozen=True)
@@ -100,6 +107,24 @@ def liquidation_price(side: str, entry: float, leverage: float, mmr: float) -> f
     return entry * (1 + 1 / leverage) / (1 + mmr)
 
 
+def liquidation_price_with_fees(side: str, entry: float, leverage: float, mmr: float,
+                                taker: float) -> float:
+    """Liquidation price when the entry fee and the closing (taker) fee are counted."""
+    if side == "long":
+        return max(0.0, entry * (1 - 1 / leverage + taker) / (1 - mmr - taker))
+    return entry * (1 + 1 / leverage - taker) / (1 + mmr + taker)
+
+
+def liq_buffer(side: str, entry: float, stop: float, liq: float) -> float:
+    """How far the stop sits from liquidation, as a share of the entry-to-liquidation distance.
+
+    1 = stop at entry, 0 = stop on the liquidation price, negative = beyond it.
+    """
+    sign = 1 if side == "long" else -1
+    distance = sign * (entry - liq)
+    return sign * (stop - liq) / distance if distance > 0 else 0.0
+
+
 @dataclass
 class FundingQuote:
     hourly_rate: float | None
@@ -136,6 +161,10 @@ def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
     beyond = sign * (request.stop - liq) <= 0
     taker = request.taker if request.taker is not None else rules.taker
     fee_r = taker * (request.entry + request.stop) * size_base / risk_usd
+    liq_fees = liquidation_price_with_fees(request.side, request.entry, request.leverage, mmr,
+                                           taker)
+    buffer = liq_buffer(request.side, request.entry, request.stop, liq)
+    fees_liq_first = sign * (request.stop - liq_fees) <= 0
     drag = None
     if funding.hourly_rate is not None:
         drag = sign * funding.hourly_rate * request.hold_hours * size_usd / risk_usd
@@ -153,6 +182,12 @@ def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
                f"{cap:g}x."),
         _check("risk_pct", request.risk_pct <= MAX_RISK_PCT, True,
                f"Risking {request.risk_pct:.2%} of the account (limit {MAX_RISK_PCT:.0%})."),
+        _check("stop_liq_buffer", buffer >= MIN_LIQ_BUFFER and not fees_liq_first, False,
+               ("Stop is beyond liquidation" if buffer < 0 else
+                f"Stop keeps {buffer:.0%} of the entry-to-liquidation distance")
+               + f" (warning under {MIN_LIQ_BUFFER:.0%}); with fees, liquidation is at "
+               f"{liq_fees:.6g}"
+               + (", before the stop." if fees_liq_first else ".")),
         _check("margin_fits", margin_usd <= request.account_usd, False,
                f"Margin {margin_usd:,.2f} USD vs account {request.account_usd:,.2f} USD."),
         _check("fees", fee_r <= MAX_FEE_R, False,
@@ -162,7 +197,8 @@ def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
         "symbol": request.symbol, "side": request.side, "venue": request.venue,
         "risk_usd": risk_usd,
         "size_usd": size_usd, "size_base": size_base, "margin_usd": margin_usd,
-        "liq_price": liq, "maintenance_margin_ratio": mmr, "stop_beyond_liq": beyond,
+        "liq_price": liq, "liq_price_with_fees": liq_fees, "liq_buffer": buffer,
+        "maintenance_margin_ratio": mmr, "stop_beyond_liq": beyond,
         "funding_rate": funding.hourly_rate, "funding_interval_h": 1,
         "funding_source": funding.source,
         "funding_drag_r": drag, "fee_r": fee_r,
