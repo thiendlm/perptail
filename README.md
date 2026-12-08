@@ -15,7 +15,7 @@ Built for the Superteam × CoinGecko **Long Tail** hackathon, track *Trading & F
 - **Chart Analyzer**: the PerpTail Confluence engine on real candles, together with its own honest track record.
 - **Risk & Sizing Guardrail**: position size, liquidation price and funding drag. The Execute button is blocked when a check fails.
 - **Solana Token Security**: GeckoTerminal token info (honeypot, mint / freeze authority, GT score, holder concentration) turned into hard blocks and warnings.
-- **Execute on Drift devnet**: you sign the order in your own Solana wallet.
+- **Execute on Pacifica testnet** (default) or **Drift devnet**: you sign the order in your own Solana wallet.
 
 ## How CoinGecko API is used
 
@@ -57,6 +57,19 @@ APIs.
   signs and sends them with your wallet; the server never holds a private key. The Trade page
   shows the devnet signature and an explorer link. The **Execute** button stays disabled while
   `/api/risk` says `blocked`.
+- **Pacifica testnet orders signed by your wallet.** Pacifica is a Solana perp DEX that is
+  listed on CoinGecko (derivatives exchange id `pacifica`). On the Trade page (default tab) the
+  order is a compact JSON message with sorted keys (`{data, expiry_window, timestamp, type}`),
+  signed in the browser with wallet-adapter `signMessage` (Ed25519, base58) and sent straight to
+  the Pacifica **testnet** API (`https://test-api.pacifica.fi`, test funds on Solana devnet). No
+  key on our server. Size comes from `/api/risk`, rounded to Pacifica's lot size and $10
+  minimum and capped by available margin; a LIMIT order a little through the mark is the
+  default (thin testnet book), MARKET is a toggle, and a reduce-only button closes the position.
+  `/api/risk` is checked again right before signing and **Execute** stays disabled while it is
+  `blocked`. One-time setup: mint mock USDP on the
+  [Pacifica testnet faucet](https://test-app.pacifica.fi/faucet) and deposit at least $10.
+  The testnet URLs are hard-coded and a unit test (`web/lib/pacifica.test.ts`) fails if a
+  Pacifica mainnet host appears in the signing or order code.
 - **Solana perp venues.** The Monitor lists the Solana perp venues **Pacifica** and
   **GMX v2 (Solana)** from CoinGecko derivatives data (`is_solana: true`, highlighted), with a
   liquidity filter so thin markets are shown greyed out instead of driving the headline spread.
