@@ -10,7 +10,6 @@ from perptail.http import JsonHttp
 
 PRO_URL = "https://pro-api.coingecko.com/api/v3"
 DEMO_URL = "https://api.coingecko.com/api/v3"
-ATTRIBUTION = {"text": "Data provided by CoinGecko", "url": "https://www.coingecko.com/en/api"}
 
 # Big, well known symbols; anything else goes through /search.
 KNOWN_IDS = {
@@ -84,6 +83,17 @@ class CoinGecko:
         data = self.get(f"/onchain/networks/solana/tokens/{address}/pools", {"page": 1},
                         ttl=86_400)
         return data.get("data", [])
+
+    def solana_token_info(self, address: str) -> dict[str, Any]:
+        """`/onchain/networks/solana/tokens/{address}/info`: GeckoTerminal token security info."""
+        data = self.get(f"/onchain/networks/solana/tokens/{address}/info", ttl=3600)
+        return data.get("data", {}).get("attributes", {})
+
+    def solana_search_pools(self, query: str) -> dict[str, Any]:
+        """`/onchain/search/pools` on Solana, with the base tokens included."""
+        return self.get("/onchain/search/pools", {"query": query, "network": "solana",
+                                                  "include": "base_token", "page": 1},
+                        ttl=3600)
 
     def pool_ohlcv(self, pool: str, timeframe: str, aggregate: int, before_s: int,
                    limit: int, ttl: float | None) -> list[list[float]]:
