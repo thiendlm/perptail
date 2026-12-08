@@ -66,7 +66,9 @@ APIs.
   minimum and capped by available margin; a LIMIT order a little through the mark is the
   default (thin testnet book), MARKET is a toggle, and a reduce-only button closes the position.
   `/api/risk` is checked again right before signing and **Execute** stays disabled while it is
-  `blocked`. One-time setup: mint mock USDP on the
+  `blocked`. The risk form's venue follows the execution tab, so `/api/risk` uses Pacifica's
+  per-market max leverage, maintenance margin (½ initial margin) and funding (see
+  [api/README.md](api/README.md)). One-time setup: mint mock USDP on the
   [Pacifica testnet faucet](https://test-app.pacifica.fi/faucet) and deposit at least $10.
   The testnet URLs are hard-coded and a unit test (`web/lib/pacifica.test.ts`) fails if a
   Pacifica mainnet host appears in the signing or order code.

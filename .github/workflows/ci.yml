@@ -1,4 +1,4 @@
-# CI for PerpTail: api (ruff + pytest) and web (lint, typecheck, build).
+# CI for PerpTail: api (ruff + pytest) and web (lint, typecheck, unit tests, build).
 # No secrets: api tests replay recorded fixtures and never touch the network.
 name: CI
 
@@ -50,5 +50,7 @@ jobs:
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Unit tests (offline)
+        run: npm test
       - name: Build
         run: npm run build
