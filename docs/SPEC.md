@@ -65,12 +65,15 @@ header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
 
 `POST /api/audit` body `{ "signals": [Signal], "fees": {"maker":0.0002,"taker":0.0005} }` →
 `{ "trades":[AuditedTrade], "summary": {"n":0,"filled":0,"tp1_hit_rate":0,"win_rate_net":0,
-"real_r_total":0,"real_r_per_trade":0,"claimed_r_total":0,"inflation_x":0|null,"max_drawdown_r":0,
-"fees_r_per_trade":0,"funding_r_per_trade":0} }`
+"real_r_total":0,"real_r_per_trade":0,"claimed_r_total":0,"inflation_x":0|null,"r_gap_total":0,
+"r_gap_per_trade":0,"max_drawdown_r":0,"fees_r_per_trade":0,"funding_r_per_trade":0} }`
 
 - `Signal`: `{ "symbol","side":"long|short","posted_at","entries":[number],"entry_now":bool,
   "stop":number,"targets":[number],"tp_split":[number]?, "leverage":number? }`. Also accept a
   plain-text block (one signal per line, documented format) via `{"text": "..."}`.
+- `inflation_x` = claimed_r_total / real_r_total, `null` when real_r_total <= 0.
+  `r_gap_total` = claimed_r_total − real_r_total and `r_gap_per_trade` = r_gap_total / closed
+  trades are always numbers (0 with no closed trade): use them when `inflation_x` is null.
 - `claimed_r` = how signal channels usually count: the highest TP touched before SL, on the
   **whole** position, no fees. `real_r` = engine result with partials, fees, funding, expiry and
   worst-case same-candle ordering.

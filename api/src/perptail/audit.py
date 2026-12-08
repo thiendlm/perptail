@@ -347,4 +347,5 @@ ASSUMPTIONS = [
     "Unfilled limit entries expire after 3 days; open positions are closed after 7 days.",
     "Funding uses Binance USDT-M settlement history for the symbol when available.",
     "inflation_x = claimed_r_total / real_r_total, null when real_r_total <= 0.",
+    "r_gap_total = claimed_r_total - real_r_total; r_gap_per_trade = r_gap_total / closed.",
 ]

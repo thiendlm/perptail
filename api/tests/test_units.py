@@ -129,7 +129,20 @@ def test_summary_and_drawdown():
     assert s["inflation_x"] == pytest.approx(5.0)
     assert s["max_drawdown_r"] == pytest.approx(1.0)
     assert s["funding_r_per_trade"] == pytest.approx(-0.02 / 3)
+    assert s["r_gap_total"] == pytest.approx(2.0)
+    assert s["r_gap_per_trade"] == pytest.approx(2.0 / 3)
     assert summarise(stats[1:2])["inflation_x"] is None
+
+
+def test_summary_gap_on_losing_book():
+    stats = [TradeStat(True, True, True, -0.4, 1.0, 0.1, 0.0, 1),
+             TradeStat(True, True, False, -1.1, -1.0, 0.1, 0.0, 2)]
+    s = summarise(stats)
+    assert s["inflation_x"] is None
+    assert s["r_gap_total"] == pytest.approx(1.5)  # claimed 0.0 vs real -1.5
+    assert s["r_gap_per_trade"] == pytest.approx(0.75)
+    empty = summarise([])
+    assert (empty["r_gap_total"], empty["r_gap_per_trade"]) == (0.0, 0.0)
 
 
 def test_http_retries_then_fails_without_leaking_key():
