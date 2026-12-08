@@ -28,15 +28,23 @@ _To be completed._ Wallet connection and order signing on Drift devnet.
 
 Copy `.env.example` to `.env` and add your CoinGecko API key for the FastAPI backend.
 
+### API (`api/`)
+
+```bash
+cd api
+uv sync
+uv run perptail-api   # http://127.0.0.1:8000 (or set PERPTAIL_ENV_FILE=/path/to/.env)
+```
+
 ### Web (`web/`)
 
 ```bash
 cd web
 npm install
-# Run against demo fixtures (obviously fake round numbers, visible DEMO FIXTURE ribbon):
+# Default: runs against the live local FastAPI server (http://127.0.0.1:8000)
+npm run dev
+# Or run offline against demo fixtures (visible DEMO FIXTURE ribbon):
 NEXT_PUBLIC_USE_FIXTURES=1 npm run dev
-# Or run against the local FastAPI server (default http://127.0.0.1:8000):
-NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). For Drift devnet execution on `/trade`, switch your Solana wallet (Phantom, Solflare, or Backpack) to **Devnet**, get test SOL at [faucet.solana.com](https://faucet.solana.com), then click **1. Mint 100 Devnet USDC** inside the Trade screen.
