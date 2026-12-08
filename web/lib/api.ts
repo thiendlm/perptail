@@ -3,6 +3,7 @@ import auditFixture from "@/fixtures/audit.json";
 import analyzeFixture from "@/fixtures/analyze.json";
 import riskFixture from "@/fixtures/risk.json";
 import caseStudiesFixture from "@/fixtures/case-studies.json";
+import tokenSecurityFixture from "@/fixtures/token-security.json";
 import type {
   AnalyzeResponse,
   AuditRequest,
@@ -13,7 +14,13 @@ import type {
   RiskCheckItem,
   RiskRequest,
   RiskResponse,
+  TokenSecurityResponse,
 } from "@/lib/types";
+import {
+  BINANCE_ATTRIBUTION,
+  COINGECKO_API_ATTRIBUTION,
+  GECKOTERMINAL_ATTRIBUTION,
+} from "@/lib/attribution";
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000"
@@ -133,6 +140,8 @@ const DEMO_PRICE_SCALE: Record<string, number> = {
   WIF: 0.01,
 };
 
+const DEMO_SOLANA_SYMBOLS = new Set(["SOL", "JUP", "WIF"]);
+
 export async function getAnalyze(
   symbol: string,
   tf: string,
@@ -144,12 +153,32 @@ export async function getAnalyze(
     const base = analyzeFixture as unknown as AnalyzeResponse;
     const scale = DEMO_PRICE_SCALE[cleanSymbol] ?? 1;
     const round = (v: number) => Number((v * scale).toPrecision(5));
+    const isSolanaDemo = DEMO_SOLANA_SYMBOLS.has(cleanSymbol);
+    const isIntraday = tf === "5m" || tf === "15m" || tf === "30m";
+    const useBinanceFallback = !isSolanaDemo && isIntraday;
 
     return {
       ...base,
       symbol: cleanSymbol,
       tf,
       lookback_days: lookbackDays,
+      source: useBinanceFallback ? "binance-fallback" : "coingecko",
+      source_detail: useBinanceFallback
+        ? `binance-usdm:${cleanSymbol}USDT`
+        : isSolanaDemo
+          ? `coingecko-onchain:solana:demo-${cleanSymbol.toLowerCase()}-pool`
+          : `coingecko-ohlc:${cleanSymbol.toLowerCase()}`,
+      history_candles: useBinanceFallback
+        ? `binance-usdm:${cleanSymbol}USDT`
+        : isSolanaDemo
+          ? `coingecko-onchain:solana:demo-${cleanSymbol.toLowerCase()}-pool`
+          : `coingecko-ohlc:${cleanSymbol.toLowerCase()}`,
+      attribution: useBinanceFallback ? undefined : COINGECKO_API_ATTRIBUTION,
+      attributions: useBinanceFallback
+        ? [BINANCE_ATTRIBUTION]
+        : isSolanaDemo
+          ? [COINGECKO_API_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION]
+          : [COINGECKO_API_ATTRIBUTION],
       candles: base.candles.map((c) => ({
         ...c,
         o: round(c.o),
@@ -327,6 +356,15 @@ function computeFixtureRisk(req: RiskRequest): RiskResponse {
     },
   ];
 
+  const fixtureSecurityMap = tokenSecurityFixture as Record<
+    string,
+    TokenSecurityResponse
+  >;
+  const tokenSec = fixtureSecurityMap[symbol] ?? null;
+  const isSolanaSec = Boolean(tokenSec?.applicable ?? tokenSec?.is_solana);
+  const tokenChecks = tokenSec?.checks ?? [];
+  const allChecks = [...checks, ...tokenChecks];
+
   return {
     symbol,
     side: req.side,
@@ -346,12 +384,13 @@ function computeFixtureRisk(req: RiskRequest): RiskResponse {
     funding_drag_r: fundingDragR,
     fee_r: feeR,
     r_multiple_targets: rMultipleTargets,
-    checks,
-    blocked: checks.some((c) => c.hard && !c.ok),
-    attribution: {
-      text: "Data provided by CoinGecko",
-      url: "https://www.coingecko.com/en/api",
-    },
+    checks: allChecks,
+    blocked: allChecks.some((c) => c.hard !== false && !c.ok),
+    token_security: tokenSec,
+    attribution: COINGECKO_API_ATTRIBUTION,
+    attributions: isSolanaSec
+      ? [COINGECKO_API_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION]
+      : [COINGECKO_API_ATTRIBUTION],
   };
 }
 
@@ -363,6 +402,59 @@ export async function postRisk(body: RiskRequest): Promise<RiskResponse> {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+/**
+ * Fetches Solana on-chain token security checks for a symbol.
+ * Returns null gracefully when the backend endpoint is not yet deployed (404/405/501).
+ */
+export async function getTokenSecurity(
+  symbol: string
+): Promise<TokenSecurityResponse | null> {
+  const cleanSymbol = symbol.trim().toUpperCase();
+  if (!cleanSymbol) return null;
+
+  if (isFixtureMode()) {
+    const map = tokenSecurityFixture as Record<string, TokenSecurityResponse>;
+    if (map[cleanSymbol]) {
+      return map[cleanSymbol];
+    }
+    return {
+      symbol: cleanSymbol,
+      network: "solana",
+      applicable: false,
+      address: null,
+      blocked: false,
+      note: `${cleanSymbol} is not mapped to a Solana SPL mint in demo fixtures.`,
+      verdict: [
+        `${cleanSymbol} is not mapped to a Solana SPL mint in demo fixtures.`,
+      ],
+      checks: [
+        {
+          id: "token_security",
+          ok: true,
+          hard: false,
+          message: `${cleanSymbol} is not mapped to a Solana SPL mint in demo fixtures.`,
+        },
+      ],
+      attributions: [COINGECKO_API_ATTRIBUTION],
+    };
+  }
+
+  try {
+    const params = new URLSearchParams({ symbol: cleanSymbol });
+    return await fetchJson<TokenSecurityResponse>(
+      `/api/token-security?${params.toString()}`
+    );
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 404 || err.status === 405 || err.status === 501)
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function getCaseStudies(): Promise<CaseStudiesResponse> {

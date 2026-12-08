@@ -304,7 +304,13 @@
     }
   ],
   "attribution": {
-    "text": "Data provided by CoinGecko",
+    "text": "Data by CoinGecko API",
     "url": "https://www.coingecko.com/en/api"
-  }
+  },
+  "attributions": [
+    {
+      "text": "Data by CoinGecko API",
+      "url": "https://www.coingecko.com/en/api"
+    }
+  ]
 }
