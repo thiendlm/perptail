@@ -96,7 +96,9 @@ function TradeContent() {
       levNum <= 0
     ) {
       setRisk(null);
-      setError("Enter positive numbers for entry, stop, account, risk %, and leverage.");
+      setError(
+        "Enter positive numbers for entry, stop, account, risk %, and leverage."
+      );
       return;
     }
 
@@ -169,112 +171,122 @@ function TradeContent() {
   const stopNumeric = parseDecimal(stop);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-              04 · Risk Guardrail &amp; Devnet Execution
-            </p>
+      <header className="space-y-4">
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="pt-stamp">
+              [ RISK GUARDRAIL &amp; DEVNET EXECUTION ]
+            </span>
             {sourceParam && (
-              <span className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--accent)]">
+              <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
                 Setup carried from {sourceParam}
               </span>
             )}
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Pre-Trade Risk Check &amp; Drift Devnet
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
-            Verify position sizing,{" "}
-            <TermTooltip term="liquidation" label="liquidation distance" />, and{" "}
-            <TermTooltip term="funding" label="funding drag" /> before signing.
-            Execution stays locked while any hard guardrail fails.
-          </p>
+          <span className="pt-stamp">B 04</span>
         </div>
 
-        {/* Quick demo toggle presets to test blocked vs safe states */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSymbol("SOL");
-              setSide("long");
-              setEntry("59.3");
-              setStop("57.5");
-              setTargetsText("61,63");
-              setAccountUsd("1000");
-              setRiskPctDisplay("1.0");
-              setLeverage("10");
-              setHoldHours("72");
-              setVenue("drift");
-            }}
-            className="rounded-md border border-[var(--profit-border)] bg-[var(--profit-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--profit-text)] hover:brightness-110"
-          >
-            Load safe setup
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSymbol("SOL");
-              setSide("long");
-              setEntry("59.3");
-              setStop("55");
-              setTargetsText("61,63");
-              setAccountUsd("1000");
-              setRiskPctDisplay("3.0");
-              setLeverage("25");
-              setHoldHours("72");
-              setVenue("drift");
-            }}
-            className="rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--warn-text)] hover:brightness-110"
-          >
-            Test blocked setup
-          </button>
-        </div>
-      </div>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
+              Pre-Trade Risk &amp; <em className="pt-accent-word">Drift</em>{" "}
+              Devnet
+            </h1>
+            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
+              Verify position sizing,{" "}
+              <TermTooltip term="liquidation" label="liquidation distance" />,
+              and <TermTooltip term="funding" label="funding drag" /> before
+              signing. Execution stays locked while any hard guardrail fails.
+            </p>
+          </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSymbol("SOL");
+                setSide("long");
+                setEntry("59.3");
+                setStop("57.5");
+                setTargetsText("61,63");
+                setAccountUsd("1000");
+                setRiskPctDisplay("1.0");
+                setLeverage("10");
+                setHoldHours("72");
+                setVenue("drift");
+              }}
+              className="rounded-[4px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--profit-text)] transition-colors duration-150 hover:brightness-110"
+            >
+              Load safe setup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSymbol("SOL");
+                setSide("long");
+                setEntry("59.3");
+                setStop("55");
+                setTargetsText("61,63");
+                setAccountUsd("1000");
+                setRiskPctDisplay("3.0");
+                setLeverage("25");
+                setHoldHours("72");
+                setVenue("drift");
+              }}
+              className="rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--loss-text)] transition-colors duration-150 hover:brightness-110"
+            >
+              Test blocked setup
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
         {/* Left: Risk Input Form */}
-        <section className="pt-card p-4 sm:p-5 xl:col-span-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+        <section className="pt-card p-5 xl:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
               Trade Parameters
             </h2>
             <button
               type="button"
               onClick={() => void evaluateRisk()}
               disabled={loading}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-[var(--accent)] hover:underline"
             >
-              <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
               <span>Recalculate</span>
             </button>
           </div>
 
-          <div className="mt-4 space-y-3.5 text-xs">
+          <div className="mt-5 space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-[var(--text-secondary)]">
-                <span>Symbol</span>
+                <span className="uppercase tracking-[0.1em]">Symbol</span>
                 <input
                   type="text"
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                  className="pt-input mt-1 w-full font-mono uppercase"
+                  className="pt-input mt-1.5 w-full font-mono uppercase"
                 />
               </label>
 
               <div>
-                <span className="block text-[var(--text-secondary)]">Side</span>
-                <div className="mt-1 grid grid-cols-2 gap-1.5">
+                <span className="block uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                  Side
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setSide("long")}
-                    className={`rounded-md border py-2 font-mono text-xs font-bold uppercase transition-colors ${
+                    className={`rounded-[4px] border py-2 font-mono text-xs font-semibold uppercase transition-colors duration-150 ${
                       side === "long"
                         ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+                        : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
                     }`}
                   >
                     Long
@@ -282,10 +294,10 @@ function TradeContent() {
                   <button
                     type="button"
                     onClick={() => setSide("short")}
-                    className={`rounded-md border py-2 font-mono text-xs font-bold uppercase transition-colors ${
+                    className={`rounded-[4px] border py-2 font-mono text-xs font-semibold uppercase transition-colors duration-150 ${
                       side === "short"
                         ? "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+                        : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
                     }`}
                   >
                     Short
@@ -294,9 +306,11 @@ function TradeContent() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 items-end gap-3">
               <label className="block text-[var(--text-secondary)]">
-                <span>Account equity (USD)</span>
+                <span className="uppercase tracking-[0.1em]">
+                  Account ($)
+                </span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -307,14 +321,13 @@ function TradeContent() {
                     setAccountUsd(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="1000"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
 
               <label className="block text-[var(--text-secondary)]">
-                <span>
-                  Risk per trade (%) —{" "}
-                  <TermTooltip term="r" label="1R" />
+                <span className="uppercase tracking-[0.1em]">
+                  Risk (%) · <TermTooltip term="r" label="1R" />
                 </span>
                 <input
                   type="text"
@@ -326,14 +339,14 @@ function TradeContent() {
                     setRiskPctDisplay(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="1.0"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-[var(--text-secondary)]">
-                <span>Leverage (×)</span>
+                <span className="uppercase tracking-[0.1em]">Leverage (×)</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -344,12 +357,12 @@ function TradeContent() {
                     setLeverage(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="10"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
 
               <label className="block text-[var(--text-secondary)]">
-                <span>Expected hold (hours)</span>
+                <span className="uppercase tracking-[0.1em]">Hold (hours)</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -360,14 +373,14 @@ function TradeContent() {
                     setHoldHours(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="72"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-[var(--text-secondary)]">
-                <span>Entry price ($)</span>
+                <span className="uppercase tracking-[0.1em]">Entry ($)</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -378,12 +391,14 @@ function TradeContent() {
                     setEntry(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="59.3"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
 
               <label className="block text-[var(--text-secondary)]">
-                <span>Stop-loss ($)</span>
+                <span className="uppercase tracking-[0.1em]">
+                  Stop-loss ($)
+                </span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -394,14 +409,16 @@ function TradeContent() {
                     setStop(sanitizeDecimalInput(e.target.value))
                   }
                   placeholder="57.5"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-[var(--text-secondary)]">
-                <span>Targets (comma-separated $)</span>
+                <span className="uppercase tracking-[0.1em]">
+                  Targets (comma $)
+                </span>
                 <input
                   type="text"
                   autoComplete="off"
@@ -409,16 +426,16 @@ function TradeContent() {
                   value={targetsText}
                   onChange={(e) => setTargetsText(e.target.value)}
                   placeholder="61, 63"
-                  className="pt-input mt-1 w-full font-mono tabular-nums"
+                  className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
               </label>
 
               <label className="block text-[var(--text-secondary)]">
-                <span>Venue</span>
+                <span className="uppercase tracking-[0.1em]">Venue</span>
                 <select
                   value={venue}
                   onChange={(e) => setVenue(e.target.value)}
-                  className="pt-input mt-1 w-full"
+                  className="pt-input mt-1.5 w-full"
                 >
                   <option value="drift">Drift (Solana devnet)</option>
                   <option value="pacifica">Pacifica (Solana)</option>
@@ -431,7 +448,7 @@ function TradeContent() {
           {error && (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2 rounded-md border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs text-[var(--loss-text)]"
+              className="mt-4 flex items-start gap-2 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs text-[var(--loss-text)]"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
@@ -440,17 +457,16 @@ function TradeContent() {
         </section>
 
         {/* Right: Sizing Metrics + Guardrail Checks + Drift Devnet Execution */}
-        <div className="space-y-4 xl:col-span-7">
-          {/* Position Sizing & Risk Readout */}
-          <section className="pt-card p-4 sm:p-5">
+        <div className="space-y-6 xl:col-span-7">
+          <section className="pt-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
                 Position Sizing &amp; Guardrail Verdict
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-3">
                 {risk && (
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${
+                    className={`pt-pill border ${
                       risk.blocked
                         ? "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
                         : failedSoftChecks.length > 0
@@ -461,17 +477,17 @@ function TradeContent() {
                     {risk.blocked ? (
                       <>
                         <ShieldAlert className="h-3.5 w-3.5" />
-                        <span>BLOCKED</span>
+                        <span>Blocked</span>
                       </>
                     ) : failedSoftChecks.length > 0 ? (
                       <>
                         <AlertTriangle className="h-3.5 w-3.5" />
-                        <span>PASS WITH WARNINGS</span>
+                        <span>Pass with warnings</span>
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="h-3.5 w-3.5" />
-                        <span>GUARDRAILS PASSED</span>
+                        <span>Guardrails passed</span>
                       </>
                     )}
                   </span>
@@ -480,7 +496,7 @@ function TradeContent() {
                   href={attribution.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
                 >
                   <span>{attribution.text}</span>
                   <ExternalLink className="h-3 w-3" />
@@ -488,28 +504,28 @@ function TradeContent() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-md bg-[var(--bg-surface-2)] p-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+            <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-3">
+              <div className="bg-[var(--bg-surface-2)] p-3.5">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   Position Size
                 </div>
-                <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--text-primary)]">
+                <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                   {risk ? formatUsd(risk.size_usd) : "—"}
                 </div>
-                <div className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                   {risk ? `${risk.size_base.toFixed(3)} ${symbol}` : "—"}
                 </div>
               </div>
 
-              <div className="rounded-md bg-[var(--bg-surface-2)] p-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-3.5">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   Required Margin
                 </div>
-                <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--text-primary)]">
+                <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                   {risk ? formatUsd(risk.margin_usd) : "—"}
                 </div>
-                <div className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
-                  {leverage}× leverage
+                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+                  {leverage}× lev
                   {risk?.risk_usd !== undefined
                     ? ` · 1R = ${formatUsd(risk.risk_usd)}`
                     : ""}
@@ -517,19 +533,19 @@ function TradeContent() {
               </div>
 
               <div
-                className={`rounded-md border p-3 ${
+                className={`p-3.5 ${
                   risk?.stop_beyond_liq
-                    ? "border-[var(--loss-border)] bg-[var(--loss-bg)]"
+                    ? "bg-[var(--loss-bg)]"
                     : risk?.liq_buffer !== undefined && risk.liq_buffer < 0.1
-                      ? "border-[var(--warn-border)] bg-[var(--warn-bg)]"
-                      : "border-transparent bg-[var(--bg-surface-2)]"
+                      ? "bg-[var(--warn-bg)]"
+                      : "bg-[var(--bg-surface-2)]"
                 }`}
               >
-                <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   <TermTooltip term="liquidation" label="Est. Liquidation" />
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+                  className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
                     risk?.stop_beyond_liq
                       ? "text-[var(--loss-text)]"
                       : "text-[var(--text-primary)]"
@@ -537,23 +553,24 @@ function TradeContent() {
                 >
                   {risk ? formatPrice(risk.liq_price) : "—"}
                 </div>
-                <div className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                   {risk?.liq_price_with_fees !== undefined
-                    ? `w/ fees: ${formatPrice(risk.liq_price_with_fees)}`
-                    : `Stop: ${formatPrice(Number.isFinite(stopNumeric) ? stopNumeric : null)}`}
+                    ? `w/ fees ${formatPrice(risk.liq_price_with_fees)}`
+                    : `Stop ${formatPrice(Number.isFinite(stopNumeric) ? stopNumeric : null)}`}
                   {risk?.liq_buffer !== undefined
                     ? ` · buf ${Math.round(risk.liq_buffer * 100)}%`
                     : ""}
                 </div>
               </div>
 
-              <div className="rounded-md bg-[var(--bg-surface-2)] p-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-3.5">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   <TermTooltip term="funding" label="Funding Drag" />
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold tabular-nums ${
-                    risk?.funding_drag_r === null || risk?.funding_drag_r === undefined
+                  className={`mt-1 whitespace-nowrap font-mono text-lg font-semibold tabular-nums sm:text-xl ${
+                    risk?.funding_drag_r === null ||
+                    risk?.funding_drag_r === undefined
                       ? "text-[var(--loss-text)]"
                       : risk.funding_drag_r > 0.25
                         ? "text-[var(--loss-text)]"
@@ -570,7 +587,7 @@ function TradeContent() {
                 </div>
                 <div
                   title={risk?.funding_source}
-                  className="truncate font-mono text-[11px] tabular-nums text-[var(--text-secondary)]"
+                  className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-[var(--text-secondary)]"
                 >
                   {!risk
                     ? "—"
@@ -580,40 +597,40 @@ function TradeContent() {
                 </div>
               </div>
 
-              <div className="rounded-md bg-[var(--bg-surface-2)] p-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-3.5">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   Fee Drag
                 </div>
-                <div className="mt-1 font-mono text-lg font-bold tabular-nums text-[var(--text-primary)]">
+                <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                   {risk ? `${risk.fee_r.toFixed(3)}R` : "—"}
                 </div>
-                <div className="text-[11px] text-[var(--text-secondary)]">
+                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                   Entry + stop taker est.
                 </div>
               </div>
 
-              <div className="rounded-md bg-[var(--bg-surface-2)] p-3">
-                <div className="text-[11px] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-3.5">
+                <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                   <TermTooltip term="r" label="Target R-Multiples" />
                 </div>
-                <div className="mt-1 font-mono text-sm font-bold tabular-nums text-[var(--profit-text)]">
+                <div className="mt-1 font-mono text-base font-semibold tabular-nums text-[var(--profit-text)]">
                   {risk && risk.r_multiple_targets.length > 0
                     ? risk.r_multiple_targets
                         .map((r) => `${r.toFixed(2)}R`)
                         .join(" · ")
                     : "—"}
                 </div>
-                <div className="text-[11px] text-[var(--text-secondary)]">
+                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                   Before fees &amp; funding
                 </div>
               </div>
             </div>
 
-            {/* Checks list with hard vs soft badges */}
-            <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-4">
+            {/* Checks list with HARD vs SOFT labels */}
+            <div className="mt-5 space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Guardrail Checks (Hard blocks · Soft warns)
+                <h3 className="pt-stamp">
+                  [ GUARDRAIL CHECKS · HARD BLOCKS · SOFT WARNS ]
                 </h3>
                 {risk?.funding_source && (
                   <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -621,19 +638,19 @@ function TradeContent() {
                   </span>
                 )}
               </div>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)]">
                 {(risk?.checks ?? []).map((check) => {
                   const isHard = check.hard !== false;
                   const rowTone = check.ok
-                    ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--text-primary)]"
+                    ? "bg-[var(--bg-surface-2)] text-[var(--text-body)]"
                     : isHard
-                      ? "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
-                      : "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]";
+                      ? "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                      : "bg-[var(--warn-bg)] text-[var(--warn-text)]";
 
                   return (
                     <li
                       key={check.id}
-                      className={`flex items-start justify-between gap-2.5 rounded-md border px-3 py-2 text-xs ${rowTone}`}
+                      className={`flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs ${rowTone}`}
                     >
                       <div className="flex items-start gap-2.5">
                         {check.ok ? (
@@ -643,15 +660,15 @@ function TradeContent() {
                         ) : (
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warn-text)]" />
                         )}
-                        <span>{check.message}</span>
+                        <span className="leading-relaxed">{check.message}</span>
                       </div>
                       <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                        className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] ${
                           isHard
                             ? check.ok
-                              ? "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                              : "bg-[var(--loss-bg)] text-[var(--loss-text)] border border-[var(--loss-border)]"
-                            : "bg-[var(--bg-surface)] text-[var(--warn-text)] border border-[var(--warn-border)]"
+                              ? "border-[var(--border-strong)] text-[var(--text-secondary)]"
+                              : "border-[var(--loss-border)] text-[var(--loss-text)]"
+                            : "border-[var(--warn-border)] text-[var(--warn-text)]"
                         }`}
                       >
                         {isHard ? "Hard" : "Soft"}
