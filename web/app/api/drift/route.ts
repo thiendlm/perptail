@@ -1,10 +1,15 @@
 import dns from "node:dns";
 import https from "node:https";
 import { NextResponse } from "next/server";
-import { Connection, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
+import {
+  Connection,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  Transaction,
+} from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
-  BASE_PRECISION,
+  BN,
   BulkAccountLoader,
   DRIFT_PROGRAM_ID,
   DriftClient,
@@ -14,9 +19,17 @@ import {
   SpotMarkets,
   TokenFaucet,
   getMarketOrderParams,
+  getPerpMarketPublicKeySync,
   getUserAccountPublicKeySync,
+  standardizeBaseAssetAmount,
   type IWallet,
+  type PerpMarketAccount,
+  type PerpMarketConfig,
 } from "@drift-labs/sdk";
+import {
+  formatDriftSize,
+  type DriftMarketInfo,
+} from "@/lib/driftSizing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +39,12 @@ dns.setDefaultResultOrder("ipv4first");
 
 /** IPv4-forced fetch wrapper for @solana/web3.js inside Next.js Node runtime. */
 const ipv4Fetch: typeof fetch = async (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
   const parsed = new URL(url);
   const method = init?.method ?? "GET";
   const headers: Record<string, string> = {};
@@ -87,12 +105,9 @@ const DEVNET_TOKEN_FAUCET_PROGRAM = new PublicKey(
   "V4v1mQiAdLz4qwckEb45WqHYceYizoib39cDBHSWfaB"
 );
 const DRIFT_PROGRAM_KEY = new PublicKey(DRIFT_PROGRAM_ID);
-
-const SUPPORTED_PERP_MARKETS: Record<string, number> = {
-  SOL: 0,
-  BTC: 1,
-  ETH: 2,
-};
+const READONLY_STUB_KEY = new PublicKey("11111111111111111111111111111111");
+const BASE_DECIMALS = 9;
+const MARKET_CACHE_TTL_MS = 5 * 60 * 1000;
 
 type DriftAction = "status" | "faucet_usdc" | "init_and_deposit" | "place_order";
 
@@ -121,15 +136,27 @@ function makeReadOnlyWallet(publicKey: PublicKey): IWallet {
   };
 }
 
+function createDevnetConnection(): Connection {
+  return new Connection(DEVNET_RPC, {
+    commitment: "confirmed",
+    fetch: ipv4Fetch,
+  });
+}
+
 function createDevnetDriftClient(
   connection: Connection,
   userPublicKey: PublicKey,
   perpMarketIndex: number,
   subAccountIds: number[]
 ): DriftClient {
-  const perpConfig =
-    PerpMarkets.devnet.find((m) => m.marketIndex === perpMarketIndex) ??
-    PerpMarkets.devnet[0]!;
+  const perpConfig = PerpMarkets.devnet.find(
+    (m) => m.marketIndex === perpMarketIndex
+  );
+  if (!perpConfig) {
+    throw new Error(
+      `Drift devnet perp market index ${perpMarketIndex} not found in SDK config.`
+    );
+  }
   const usdcConfig = SpotMarkets.devnet[0]!;
 
   const sdkConn = asSdkConnection(connection);
@@ -152,6 +179,288 @@ function createDevnetDriftClient(
   });
 }
 
+/** Converts a BASE_PRECISION (1e9) BN into a JS number without overflow. */
+function baseBnToNumber(value: BN): number {
+  const raw = value.toString(10);
+  if (raw === "0") return 0;
+  const padded = raw.padStart(BASE_DECIMALS + 1, "0");
+  const whole = padded.slice(0, -BASE_DECIMALS);
+  const frac = padded.slice(-BASE_DECIMALS).replace(/0+$/, "");
+  return Number(frac ? `${whole}.${frac}` : whole);
+}
+
+/**
+ * Converts a positive JS number into a BASE_PRECISION (1e9) BN safely using
+ * string scaling, avoiding bn.js `muln` 26-bit overflow on large quantities.
+ */
+function numberToBaseBn(amount: number): BN {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return new BN(0);
+  }
+  const fixed = amount.toFixed(BASE_DECIMALS);
+  const [wholePart, fracPart = ""] = fixed.split(".");
+  const digits = `${wholePart}${fracPart.padEnd(BASE_DECIMALS, "0")}`.replace(
+    /^0+(?=\d)/,
+    ""
+  );
+  return new BN(digits || "0", 10);
+}
+
+function getMarketStatusKey(acct: PerpMarketAccount): string {
+  const keys = Object.keys(acct.status ?? {});
+  return keys[0] ?? "unknown";
+}
+
+/** Looks up a perp market in Drift SDK's `PerpMarkets.devnet` config by symbol. */
+function findDevnetPerpMarketConfig(
+  rawSymbol: string
+): { config: PerpMarketConfig; unitScale: number } | null {
+  const normalized = rawSymbol.trim().toUpperCase().replace(/-PERP$/i, "");
+  if (!normalized) return null;
+
+  const perpConfigs = PerpMarkets.devnet.filter((m) =>
+    m.symbol.toUpperCase().endsWith("-PERP")
+  );
+
+  // 1. Exact base symbol or market symbol match (e.g. SOL -> SOL-PERP, 1MBONK -> 1MBONK-PERP)
+  const exact = perpConfigs.find(
+    (m) =>
+      m.baseAssetSymbol.toUpperCase() === normalized ||
+      m.symbol.toUpperCase() === `${normalized}-PERP`
+  );
+  if (exact) {
+    return { config: exact, unitScale: 1 };
+  }
+
+  // 2. Scaled contract match (e.g. BONK -> 1MBONK-PERP, PEPE -> 1MPEPE-PERP, WEN -> 1KWEN-PERP)
+  const scaled1M = perpConfigs.find(
+    (m) => m.baseAssetSymbol.toUpperCase() === `1M${normalized}`
+  );
+  if (scaled1M) {
+    return { config: scaled1M, unitScale: 1_000_000 };
+  }
+
+  const scaled1K = perpConfigs.find(
+    (m) => m.baseAssetSymbol.toUpperCase() === `1K${normalized}`
+  );
+  if (scaled1K) {
+    return { config: scaled1K, unitScale: 1_000 };
+  }
+
+  return null;
+}
+
+interface CachedOnchainMarket {
+  fetchedAt: number;
+  status: string;
+  orderStepSize: number;
+  minOrderSize: number;
+  orderStepSizeBn: BN;
+  minOrderSizeBn: BN;
+}
+
+const marketAccountCache = new Map<number, CachedOnchainMarket>();
+let activeMarketsCache: { fetchedAt: number; symbols: string[] } | null = null;
+
+async function fetchOnchainMarketParams(
+  connection: Connection,
+  marketIndex: number
+): Promise<CachedOnchainMarket> {
+  const cached = marketAccountCache.get(marketIndex);
+  if (cached && Date.now() - cached.fetchedAt < MARKET_CACHE_TTL_MS) {
+    return cached;
+  }
+
+  const client = createDevnetDriftClient(
+    connection,
+    READONLY_STUB_KEY,
+    marketIndex,
+    []
+  );
+  const perpMarketNs = client.program.account.perpMarket;
+  if (!perpMarketNs) {
+    throw new Error("Drift SDK perpMarket account decoder unavailable.");
+  }
+  const pda = getPerpMarketPublicKeySync(DRIFT_PROGRAM_KEY, marketIndex);
+  const acct = (await perpMarketNs.fetch(pda)) as PerpMarketAccount;
+
+  const entry: CachedOnchainMarket = {
+    fetchedAt: Date.now(),
+    status: getMarketStatusKey(acct),
+    orderStepSize: baseBnToNumber(acct.amm.orderStepSize),
+    minOrderSize: baseBnToNumber(acct.amm.minOrderSize),
+    orderStepSizeBn: acct.amm.orderStepSize,
+    minOrderSizeBn: acct.amm.minOrderSize,
+  };
+  marketAccountCache.set(marketIndex, entry);
+  return entry;
+}
+
+async function fetchActiveDevnetMarkets(
+  connection: Connection
+): Promise<string[]> {
+  if (
+    activeMarketsCache &&
+    Date.now() - activeMarketsCache.fetchedAt < MARKET_CACHE_TTL_MS
+  ) {
+    return activeMarketsCache.symbols;
+  }
+
+  const perpConfigs = PerpMarkets.devnet.filter((m) =>
+    m.symbol.toUpperCase().endsWith("-PERP")
+  );
+  const client = createDevnetDriftClient(connection, READONLY_STUB_KEY, 0, []);
+  const perpMarketNs = client.program.account.perpMarket;
+  if (!perpMarketNs) {
+    return [];
+  }
+  const pdas = perpConfigs.map((m) =>
+    getPerpMarketPublicKeySync(DRIFT_PROGRAM_KEY, m.marketIndex)
+  );
+  const infos = await connection.getMultipleAccountsInfo(pdas, "confirmed");
+  const active: string[] = [];
+  const now = Date.now();
+
+  for (let i = 0; i < perpConfigs.length; i++) {
+    const cfg = perpConfigs[i]!;
+    const info = infos[i];
+    if (!info) continue;
+    try {
+      const decoded = perpMarketNs.coder.accounts.decode(
+        "PerpMarket",
+        info.data
+      ) as PerpMarketAccount;
+      const status = getMarketStatusKey(decoded);
+      marketAccountCache.set(cfg.marketIndex, {
+        fetchedAt: now,
+        status,
+        orderStepSize: baseBnToNumber(decoded.amm.orderStepSize),
+        minOrderSize: baseBnToNumber(decoded.amm.minOrderSize),
+        orderStepSizeBn: decoded.amm.orderStepSize,
+        minOrderSizeBn: decoded.amm.minOrderSize,
+      });
+      if (status === "active") {
+        active.push(cfg.symbol);
+      }
+    } catch {
+      // ignore unparseable market entries
+    }
+  }
+
+  activeMarketsCache = { fetchedAt: now, symbols: active };
+  return active;
+}
+
+async function resolveDevnetMarketInfo(
+  connection: Connection,
+  rawSymbol: string
+): Promise<DriftMarketInfo> {
+  const cleanSymbol = rawSymbol.trim().toUpperCase().replace(/-PERP$/i, "");
+  const matched = findDevnetPerpMarketConfig(cleanSymbol);
+
+  if (!matched) {
+    let activeList: string[] = [];
+    try {
+      activeList = await fetchActiveDevnetMarkets(connection);
+    } catch {
+      activeList = ["SOL-PERP", "BTC-PERP", "ETH-PERP"];
+    }
+    const listText =
+      activeList.length > 0
+        ? ` Active Drift devnet markets: ${activeList.join(", ")}.`
+        : "";
+    return {
+      cluster: "devnet",
+      requestedSymbol: cleanSymbol || rawSymbol,
+      supported: false,
+      marketIndex: null,
+      marketSymbol: null,
+      baseAssetSymbol: null,
+      unitScale: 1,
+      marketStatus: null,
+      orderStepSize: null,
+      minOrderSize: null,
+      reason: `${cleanSymbol || "This symbol"} has no perp market on Drift devnet.${listText}`,
+      availableActiveMarkets: activeList,
+    };
+  }
+
+  const onchain = await fetchOnchainMarketParams(
+    connection,
+    matched.config.marketIndex
+  );
+
+  if (onchain.status !== "active") {
+    let activeList: string[] = [];
+    try {
+      activeList = await fetchActiveDevnetMarkets(connection);
+    } catch {
+      activeList = ["SOL-PERP", "BTC-PERP", "ETH-PERP"];
+    }
+    const listText =
+      activeList.length > 0
+        ? ` Active Drift devnet markets: ${activeList.join(", ")}.`
+        : "";
+    return {
+      cluster: "devnet",
+      requestedSymbol: cleanSymbol,
+      supported: false,
+      marketIndex: matched.config.marketIndex,
+      marketSymbol: matched.config.symbol,
+      baseAssetSymbol: matched.config.baseAssetSymbol,
+      unitScale: matched.unitScale,
+      marketStatus: onchain.status,
+      orderStepSize: onchain.orderStepSize,
+      minOrderSize: onchain.minOrderSize,
+      reason: `${matched.config.symbol} on Drift devnet (market #${matched.config.marketIndex}) is currently in "${onchain.status}" status and does not accept new orders.${listText}`,
+      availableActiveMarkets: activeList,
+    };
+  }
+
+  return {
+    cluster: "devnet",
+    requestedSymbol: cleanSymbol,
+    supported: true,
+    marketIndex: matched.config.marketIndex,
+    marketSymbol: matched.config.symbol,
+    baseAssetSymbol: matched.config.baseAssetSymbol,
+    unitScale: matched.unitScale,
+    marketStatus: onchain.status,
+    orderStepSize: onchain.orderStepSize,
+    minOrderSize: onchain.minOrderSize,
+    reason: null,
+  };
+}
+
+/**
+ * GET /api/drift?symbol=SOL
+ * Returns Drift devnet perp market metadata (marketIndex, symbol, status,
+ * orderStepSize, minOrderSize) resolved dynamically from @drift-labs/sdk devnet
+ * config and the live devnet PerpMarket account.
+ */
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const symbol = (searchParams.get("symbol") ?? "").trim();
+  if (!symbol) {
+    return NextResponse.json(
+      { error: "Query parameter 'symbol' is required (e.g. ?symbol=SOL)." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const connection = createDevnetConnection();
+    const info = await resolveDevnetMarketInfo(connection, symbol);
+    return NextResponse.json(info);
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to query Drift devnet market config";
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
+
 export async function POST(request: Request) {
   let body: DriftApiBody;
   try {
@@ -170,10 +479,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const connection = new Connection(DEVNET_RPC, {
-    commitment: "confirmed",
-    fetch: ipv4Fetch,
-  });
+  const connection = createDevnetConnection();
   const userUsdcAta = getAssociatedTokenAddressSync(
     DEVNET_USDC_MINT,
     userPubkey
@@ -316,14 +622,77 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "place_order") {
-      const symbolKey = (body.symbol ?? "SOL").toUpperCase();
-      const marketIndex = SUPPORTED_PERP_MARKETS[symbolKey] ?? 0;
-      const side = body.side === "short" ? "short" : "long";
-      // Keep devnet demo order size safe and bounded (0.01 to 2 base units)
-      const safeBaseSize = Math.min(Math.max(body.baseSize ?? 0.1, 0.01), 2);
-      const baseAssetAmount = BASE_PRECISION.muln(
-        Math.round(safeBaseSize * 1000)
-      ).divn(1000);
+      const rawSymbol = (body.symbol ?? "").trim();
+      if (!rawSymbol) {
+        return NextResponse.json(
+          { error: "Missing trade symbol for Drift devnet order." },
+          { status: 400 }
+        );
+      }
+
+      if (body.side !== "long" && body.side !== "short") {
+        return NextResponse.json(
+          { error: "Trade side must be 'long' or 'short'." },
+          { status: 400 }
+        );
+      }
+      const side = body.side;
+
+      if (
+        typeof body.baseSize !== "number" ||
+        !Number.isFinite(body.baseSize) ||
+        body.baseSize <= 0
+      ) {
+        return NextResponse.json(
+          { error: "Order baseSize must be a positive number." },
+          { status: 400 }
+        );
+      }
+
+      const marketInfo = await resolveDevnetMarketInfo(connection, rawSymbol);
+      if (
+        !marketInfo.supported ||
+        marketInfo.marketIndex === null ||
+        !marketInfo.marketSymbol ||
+        !marketInfo.baseAssetSymbol
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              marketInfo.reason ??
+              `${rawSymbol.toUpperCase()} is not tradable on Drift devnet.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const marketIndex = marketInfo.marketIndex;
+      const onchainParams = await fetchOnchainMarketParams(
+        connection,
+        marketIndex
+      );
+
+      // Standardize requested baseSize to the market's on-chain orderStepSize & verify minOrderSize
+      const requestedBn = numberToBaseBn(body.baseSize);
+      const baseAssetAmount = standardizeBaseAssetAmount(
+        requestedBn,
+        onchainParams.orderStepSizeBn
+      );
+      if (
+        baseAssetAmount.lten(0) ||
+        baseAssetAmount.lt(onchainParams.minOrderSizeBn)
+      ) {
+        const minDisplay = formatDriftSize(
+          Math.max(onchainParams.minOrderSize, onchainParams.orderStepSize),
+          onchainParams.orderStepSize
+        );
+        return NextResponse.json(
+          {
+            error: `Order size ${body.baseSize} ${marketInfo.baseAssetSymbol} rounds below ${marketInfo.marketSymbol} minimum order size (${minDisplay} ${marketInfo.baseAssetSymbol}).`,
+          },
+          { status: 400 }
+        );
+      }
 
       const driftUserInfo = await connection.getAccountInfo(
         driftUserPda,
@@ -333,11 +702,17 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Drift devnet user account is not initialized yet. Run Step 1 (Initialize + Deposit devnet USDC) first.",
+              "Drift devnet user account is not initialized yet. Run Step 2 (Init Drift + Deposit devnet USDC) first.",
           },
           { status: 400 }
         );
       }
+
+      const executedUiSize = baseBnToNumber(baseAssetAmount);
+      const formattedExecutedSize = formatDriftSize(
+        executedUiSize,
+        onchainParams.orderStepSize
+      );
 
       const driftClient = createDevnetDriftClient(
         connection,
@@ -365,7 +740,11 @@ export async function POST(request: Request) {
 
         return NextResponse.json({
           cluster: "devnet",
-          description: `Market ${side.toUpperCase()} ${safeBaseSize} ${symbolKey}-PERP on Drift devnet`,
+          marketIndex,
+          marketSymbol: marketInfo.marketSymbol,
+          side,
+          baseSize: executedUiSize,
+          description: `Market ${side.toUpperCase()} ${formattedExecutedSize} ${marketInfo.marketSymbol} on Drift devnet`,
           transactionBase64: tx
             .serialize({ requireAllSignatures: false, verifySignatures: false })
             .toString("base64"),
