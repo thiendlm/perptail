@@ -35,7 +35,7 @@
       "entry": 190.0,
       "stop": 185.0,
       "targets": [195.0, 200.0, 205.0],
-      "confidence": 0.75
+      "confidence": 75
     },
     {
       "t": "2026-12-07T09:00:00Z",
@@ -43,7 +43,7 @@
       "entry": 198.0,
       "stop": 203.0,
       "targets": [193.0, 188.0],
-      "confidence": 0.65
+      "confidence": 72
     },
     {
       "t": "2026-12-07T14:00:00Z",
@@ -51,7 +51,7 @@
       "entry": 200.0,
       "stop": 195.0,
       "targets": [205.0, 210.0, 215.0],
-      "confidence": 0.8
+      "confidence": 80
     },
     {
       "t": "2026-12-07T23:00:00Z",
@@ -59,7 +59,7 @@
       "entry": 200.0,
       "stop": 190.0,
       "targets": [210.0, 220.0, 230.0],
-      "confidence": 0.8
+      "confidence": 84
     }
   ],
   "latest": {
@@ -76,14 +76,23 @@
   "history": {
     "n": 20,
     "filled": 20,
+    "closed": 19,
+    "open": 1,
     "tp1_hit_rate": 0.5,
     "win_rate_net": 0.4,
     "real_r_total": -2.0,
     "real_r_per_trade": -0.1,
     "claimed_r_total": 10.0,
-    "inflation_x": 0.0,
+    "inflation_x": null,
+    "r_gap_total": 12.0,
+    "r_gap_per_trade": 0.632,
     "max_drawdown_r": 4.0,
     "fees_r_per_trade": 0.1,
-    "funding_r_per_trade": 0.05
+    "funding_r_per_trade": -0.05
+  },
+  "source_detail": "demo-fixture",
+  "attribution": {
+    "text": "Data provided by CoinGecko",
+    "url": "https://www.coingecko.com/en/api"
   }
 }

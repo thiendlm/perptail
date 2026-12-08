@@ -1,34 +1,63 @@
 {
+  "symbol": "SOL",
+  "side": "long",
+  "venue": "drift",
+  "risk_usd": 100.0,
   "size_usd": 2000.0,
   "size_base": 10.0,
   "margin_usd": 400.0,
-  "liq_price": 162.0,
+  "liq_price": 164.95,
+  "liq_price_with_fees": 165.14,
+  "liq_buffer": 0.715,
+  "maintenance_margin_ratio": 0.03,
   "stop_beyond_liq": false,
-  "funding_rate": 0.0005,
-  "funding_drag_r": 0.09,
+  "funding_rate": 0.00001,
+  "funding_interval_h": 1,
+  "funding_source": "demo-fixture",
+  "funding_drag_r": 0.014,
   "fee_r": 0.02,
   "r_multiple_targets": [1.0, 2.0, 3.0],
   "checks": [
     {
-      "id": "stop_vs_liq",
+      "id": "stop_before_liquidation",
       "ok": true,
-      "message": "Stop ($190.00) triggers safely before estimated liquidation ($162.00)."
+      "hard": true,
+      "message": "Liquidation at 164.95; stop at 190 triggers first."
     },
     {
       "id": "funding_drag",
       "ok": true,
-      "message": "Projected 72h funding drag is 9.0% of 1R (limit: 25%)."
+      "hard": true,
+      "message": "Funding over 72h costs 0.014R (limit 0.25R)."
     },
     {
-      "id": "leverage_cap",
+      "id": "leverage",
       "ok": true,
-      "message": "5x leverage is within Drift SOL-PERP max (20x)."
+      "hard": true,
+      "message": "Leverage 5x, Drift max for SOL is 20x."
     },
     {
-      "id": "risk_pct_cap",
+      "id": "risk_pct",
       "ok": true,
-      "message": "Account risk 1.00% is within the 2.00% guardrail."
+      "hard": true,
+      "message": "Risking 1.00% of the account (limit 2%)."
+    },
+    {
+      "id": "margin_fits",
+      "ok": true,
+      "hard": false,
+      "message": "Margin 400.00 USD vs account 10,000.00 USD."
+    },
+    {
+      "id": "fees",
+      "ok": true,
+      "hard": false,
+      "message": "Entry and stop fees cost 0.020R (warning above 0.1R)."
     }
   ],
-  "blocked": false
+  "blocked": false,
+  "attribution": {
+    "text": "Data provided by CoinGecko",
+    "url": "https://www.coingecko.com/en/api"
+  }
 }

@@ -302,5 +302,9 @@
       "max_funding_spread_apr": 0.3285,
       "note": "DEMO: short Binance (Futures) / long Drift (Solana) spread"
     }
-  ]
+  ],
+  "attribution": {
+    "text": "Data provided by CoinGecko",
+    "url": "https://www.coingecko.com/en/api"
+  }
 }

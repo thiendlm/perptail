@@ -36,6 +36,36 @@ export class ApiError extends Error {
   }
 }
 
+interface PydanticErrorItem {
+  loc?: Array<string | number>;
+  msg?: string;
+}
+
+function extractApiErrorDetail(body: unknown, fallback: string): string {
+  if (!body || typeof body !== "object") return fallback;
+  const record = body as { detail?: unknown; error?: unknown };
+  if (typeof record.detail === "string" && record.detail.trim()) {
+    return record.detail;
+  }
+  if (Array.isArray(record.detail) && record.detail.length > 0) {
+    const messages = (record.detail as PydanticErrorItem[])
+      .map((item) => {
+        const msg = (item.msg ?? "").replace(/^Value error,\s*/i, "").trim();
+        if (!msg) return "";
+        const field = item.loc
+          ?.filter((part) => part !== "body")
+          .join(".");
+        return field ? `${field}: ${msg}` : msg;
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join("; ");
+  }
+  if (typeof record.error === "string" && record.error.trim()) {
+    return record.error;
+  }
+  return fallback;
+}
+
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -47,10 +77,10 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail = res.statusText || `HTTP ${res.status}`;
     try {
-      const body = (await res.json()) as { detail?: string; error?: string };
-      detail = body.detail ?? body.error ?? detail;
+      const body: unknown = await res.json();
+      detail = extractApiErrorDetail(body, detail);
     } catch {
       // keep statusText when response body is not JSON
     }
@@ -69,7 +99,7 @@ export async function getHealth(): Promise<HealthResponse> {
 
 export async function getMonitor(symbols?: string[]): Promise<MonitorResponse> {
   if (isFixtureMode()) {
-    const base = monitorFixture as MonitorResponse;
+    const base = monitorFixture as unknown as MonitorResponse;
     if (!symbols || symbols.length === 0) {
       return base;
     }
@@ -87,7 +117,7 @@ export async function getMonitor(symbols?: string[]): Promise<MonitorResponse> {
 
 export async function postAudit(body: AuditRequest): Promise<AuditResponse> {
   if (isFixtureMode()) {
-    return auditFixture as AuditResponse;
+    return auditFixture as unknown as AuditResponse;
   }
   return fetchJson<AuditResponse>("/api/audit", {
     method: "POST",
@@ -111,7 +141,7 @@ export async function getAnalyze(
   const cleanSymbol = symbol.trim().toUpperCase() || "SOL";
 
   if (isFixtureMode()) {
-    const base = analyzeFixture as AnalyzeResponse;
+    const base = analyzeFixture as unknown as AnalyzeResponse;
     const scale = DEMO_PRICE_SCALE[cleanSymbol] ?? 1;
     const round = (v: number) => Number((v * scale).toPrecision(5));
 
@@ -119,6 +149,7 @@ export async function getAnalyze(
       ...base,
       symbol: cleanSymbol,
       tf,
+      lookback_days: lookbackDays,
       candles: base.candles.map((c) => ({
         ...c,
         o: round(c.o),
@@ -152,112 +183,175 @@ export async function getAnalyze(
   return fetchJson<AnalyzeResponse>(`/api/analyze?${params.toString()}`);
 }
 
-const VENUE_MAX_LEVERAGE: Record<string, number> = {
-  drift: 20,
-  pacifica: 20,
-  gmx: 50,
-  binance: 50,
+interface FixtureVenueRule {
+  name: string;
+  maxLeverage: Record<string, number>;
+  defaultMaxLeverage: number;
+  mmr: Record<string, number>;
+  defaultMmr: number;
+  taker: number;
+}
+
+const DEFAULT_FIXTURE_RULE: FixtureVenueRule = {
+  name: "Drift",
+  maxLeverage: { BTC: 20, ETH: 20, SOL: 20 },
+  defaultMaxLeverage: 10,
+  mmr: { BTC: 0.03, ETH: 0.03, SOL: 0.03 },
+  defaultMmr: 0.05,
+  taker: 0.0005,
+};
+
+const FIXTURE_VENUE_RULES: Record<string, FixtureVenueRule> = {
+  drift: DEFAULT_FIXTURE_RULE,
+  hyperliquid: {
+    name: "Hyperliquid",
+    maxLeverage: { BTC: 40, ETH: 25, SOL: 20 },
+    defaultMaxLeverage: 10,
+    mmr: { BTC: 1 / 80, ETH: 1 / 50, SOL: 1 / 40 },
+    defaultMmr: 0.05,
+    taker: 0.00045,
+  },
+  pacifica: {
+    name: "Pacifica",
+    maxLeverage: { BTC: 50, ETH: 50, SOL: 20 },
+    defaultMaxLeverage: 10,
+    mmr: { BTC: 0.01, ETH: 0.01, SOL: 0.025 },
+    defaultMmr: 0.05,
+    taker: 0.0004,
+  },
 };
 
 /**
- * Computes deterministic fixture risk numbers from the user's inputs so the
- * Trade guardrail stays interactive in demo fixture mode.
+ * Computes deterministic fixture risk numbers mirroring api/src/perptail/risk.py
+ * so the Trade guardrail stays interactive in offline fixture mode.
  */
 function computeFixtureRisk(req: RiskRequest): RiskResponse {
-  const baseFixture = riskFixture as RiskResponse;
-  const entry = Math.max(req.entry, 0.000001);
-  const stopDist = Math.abs(entry - req.stop);
-  const validStopSide =
-    req.side === "long" ? req.stop < entry : req.stop > entry;
-  const riskUsd = req.account_usd * req.risk_pct;
-  const sizeBase = stopDist > 0 ? riskUsd / stopDist : 0;
-  const sizeUsd = sizeBase * entry;
-  const leverage = Math.max(req.leverage, 0.1);
-  const marginUsd = sizeUsd / leverage;
+  const baseFixture = riskFixture as unknown as RiskResponse;
+  const symbol = req.symbol.trim().toUpperCase() || "SOL";
+  const venueKey = req.venue.trim().toLowerCase();
+  const rules: FixtureVenueRule =
+    FIXTURE_VENUE_RULES[venueKey] ?? DEFAULT_FIXTURE_RULE;
+  const sign = req.side === "long" ? 1 : -1;
 
-  // Simplified isolated-margin liquidation estimate (maintenance margin ~ 1%)
-  const maintenanceMargin = 0.01;
+  if (sign * (req.entry - req.stop) <= 0) {
+    throw new ApiError(
+      422,
+      "stop must be below entry for a long and above for a short"
+    );
+  }
+
+  const distance = Math.abs(req.entry - req.stop);
+  const riskUsd = req.account_usd * req.risk_pct;
+  const sizeBase = riskUsd / distance;
+  const sizeUsd = sizeBase * req.entry;
+  const marginUsd = sizeUsd / req.leverage;
+  const mmr = rules.mmr[symbol] ?? rules.defaultMmr;
   const liqPrice =
     req.side === "long"
-      ? Math.max(0, entry * (1 - 1 / leverage + maintenanceMargin))
-      : entry * (1 + 1 / leverage - maintenanceMargin);
+      ? Math.max(0, (req.entry * (1 - 1 / req.leverage)) / (1 - mmr))
+      : (req.entry * (1 + 1 / req.leverage)) / (1 + mmr);
+  const liqPriceWithFees =
+    req.side === "long"
+      ? Math.max(
+          0,
+          (req.entry * (1 - 1 / req.leverage + rules.taker)) /
+            (1 - mmr - rules.taker)
+        )
+      : (req.entry * (1 + 1 / req.leverage - rules.taker)) /
+        (1 + mmr + rules.taker);
+  const entryToLiq = sign * (req.entry - liqPrice);
+  const liqBuffer =
+    entryToLiq > 0 ? (sign * (req.stop - liqPrice)) / entryToLiq : 0;
+  const feesLiqFirst = sign * (req.stop - liqPriceWithFees) <= 0;
+  const stopBeyondLiq = sign * (req.stop - liqPrice) <= 0;
 
-  const stopBeyondLiq =
-    req.side === "long" ? req.stop <= liqPrice : req.stop >= liqPrice;
+  const hourlyFunding = baseFixture.funding_rate ?? 0.00001;
+  const fundingDragR =
+    (sign * hourlyFunding * req.hold_hours * sizeUsd) / riskUsd;
+  const feeR = (rules.taker * (req.entry + req.stop) * sizeBase) / riskUsd;
+  const rMultipleTargets = req.targets.map(
+    (tp) => (sign * (tp - req.entry)) / distance
+  );
+  const cap = rules.maxLeverage[symbol] ?? rules.defaultMaxLeverage;
 
-  const fundingRate = baseFixture.funding_rate; // 0.0005 per 8h demo rate
-  const fundingPeriods = req.hold_hours / 8;
-  // Positive funding hurts longs, helps shorts
-  const signedFunding = req.side === "long" ? fundingRate : -fundingRate;
-  const fundingCostUsd = sizeUsd * signedFunding * fundingPeriods;
-  const fundingDragR = riskUsd > 0 ? fundingCostUsd / riskUsd : 0;
-
-  // Taker round-trip estimate (0.05% each side = 0.10%)
-  const feeUsd = sizeUsd * 0.001;
-  const feeR = riskUsd > 0 ? feeUsd / riskUsd : 0;
-
-  const rMultipleTargets = req.targets.map((tp) => {
-    if (stopDist <= 0) return 0;
-    const reward = req.side === "long" ? tp - entry : entry - tp;
-    return Number((reward / stopDist).toFixed(2));
-  });
-
-  const maxLev = VENUE_MAX_LEVERAGE[req.venue.toLowerCase()] ?? 20;
   const checks: RiskCheckItem[] = [
     {
-      id: "stop_direction",
-      ok: validStopSide && stopDist > 0,
-      message: validStopSide
-        ? `Stop price is on the valid side for a ${req.side} position.`
-        : `Stop ($${req.stop}) must be ${req.side === "long" ? "below" : "above"} entry ($${entry}).`,
-    },
-    {
-      id: "stop_vs_liq",
-      ok: !stopBeyondLiq && validStopSide,
-      message: stopBeyondLiq
-        ? `Stop ($${req.stop.toFixed(2)}) is beyond estimated liquidation ($${liqPrice.toFixed(2)}). Lower leverage or tighten stop.`
-        : `Stop ($${req.stop.toFixed(2)}) triggers safely before estimated liquidation ($${liqPrice.toFixed(2)}).`,
+      id: "stop_before_liquidation",
+      ok: !stopBeyondLiq,
+      hard: true,
+      message: `Liquidation at ${liqPrice.toFixed(4)}; stop at ${req.stop} ${
+        !stopBeyondLiq ? "triggers first." : "is beyond it, so you get liquidated."
+      }`,
     },
     {
       id: "funding_drag",
       ok: fundingDragR <= 0.25,
-      message:
-        fundingDragR > 0.25
-          ? `Projected ${req.hold_hours}h funding drag is ${(fundingDragR * 100).toFixed(1)}% of 1R (exceeds 25% limit).`
-          : `Projected ${req.hold_hours}h funding drag is ${(fundingDragR * 100).toFixed(1)}% of 1R (limit: 25%).`,
+      hard: true,
+      message: `Funding over ${req.hold_hours}h costs ${fundingDragR.toFixed(3)}R (limit 0.25R).`,
     },
     {
-      id: "leverage_cap",
-      ok: leverage <= maxLev,
-      message:
-        leverage <= maxLev
-          ? `${leverage}x leverage is within ${req.venue} max (${maxLev}x).`
-          : `${leverage}x leverage exceeds ${req.venue} maximum (${maxLev}x).`,
+      id: "leverage",
+      ok: req.leverage <= cap,
+      hard: true,
+      message: `Leverage ${req.leverage}x, ${rules.name} max for ${symbol} is ${cap}x.`,
     },
     {
-      id: "risk_pct_cap",
-      ok: req.risk_pct <= 0.02 && req.risk_pct > 0,
-      message:
-        req.risk_pct <= 0.02 && req.risk_pct > 0
-          ? `Account risk ${(req.risk_pct * 100).toFixed(2)}% is within the 2.00% guardrail.`
-          : `Account risk ${(req.risk_pct * 100).toFixed(2)}% exceeds the 2.00% maximum guardrail.`,
+      id: "risk_pct",
+      ok: req.risk_pct <= 0.02,
+      hard: true,
+      message: `Risking ${(req.risk_pct * 100).toFixed(2)}% of the account (limit 2%).`,
+    },
+    {
+      id: "stop_liq_buffer",
+      ok: liqBuffer >= 0.1 && !feesLiqFirst,
+      hard: false,
+      message: `${
+        liqBuffer < 0
+          ? "Stop is beyond liquidation"
+          : `Stop keeps ${Math.round(liqBuffer * 100)}% of the entry-to-liquidation distance`
+      } (warning under 10%); with fees, liquidation is at ${liqPriceWithFees.toFixed(4)}${
+        feesLiqFirst ? ", before the stop." : "."
+      }`,
+    },
+    {
+      id: "margin_fits",
+      ok: marginUsd <= req.account_usd,
+      hard: false,
+      message: `Margin ${marginUsd.toFixed(2)} USD vs account ${req.account_usd.toFixed(2)} USD.`,
+    },
+    {
+      id: "fees",
+      ok: feeR <= 0.1,
+      hard: false,
+      message: `Entry and stop fees cost ${feeR.toFixed(3)}R (warning above 0.1R).`,
     },
   ];
 
-  const blocked = checks.some((c) => !c.ok);
-
   return {
-    size_usd: Number(sizeUsd.toFixed(2)),
-    size_base: Number(sizeBase.toFixed(4)),
-    margin_usd: Number(marginUsd.toFixed(2)),
-    liq_price: Number(liqPrice.toFixed(4)),
+    symbol,
+    side: req.side,
+    venue: venueKey,
+    risk_usd: riskUsd,
+    size_usd: sizeUsd,
+    size_base: sizeBase,
+    margin_usd: marginUsd,
+    liq_price: liqPrice,
+    liq_price_with_fees: liqPriceWithFees,
+    liq_buffer: liqBuffer,
+    maintenance_margin_ratio: mmr,
     stop_beyond_liq: stopBeyondLiq,
-    funding_rate: fundingRate,
-    funding_drag_r: Number(fundingDragR.toFixed(3)),
-    fee_r: Number(feeR.toFixed(3)),
+    funding_rate: hourlyFunding,
+    funding_interval_h: 1,
+    funding_source: "demo-fixture",
+    funding_drag_r: fundingDragR,
+    fee_r: feeR,
     r_multiple_targets: rMultipleTargets,
     checks,
-    blocked,
+    blocked: checks.some((c) => c.hard && !c.ok),
+    attribution: {
+      text: "Data provided by CoinGecko",
+      url: "https://www.coingecko.com/en/api",
+    },
   };
 }
 
@@ -273,7 +367,7 @@ export async function postRisk(body: RiskRequest): Promise<RiskResponse> {
 
 export async function getCaseStudies(): Promise<CaseStudiesResponse> {
   if (isFixtureMode()) {
-    return caseStudiesFixture as CaseStudiesResponse;
+    return caseStudiesFixture as unknown as CaseStudiesResponse;
   }
   return fetchJson<CaseStudiesResponse>("/api/case-studies");
 }

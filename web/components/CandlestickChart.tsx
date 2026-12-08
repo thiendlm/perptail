@@ -68,45 +68,62 @@ export function CandlestickChart({
       wickDownColor: isLight ? "#dc2626" : "#ef4444",
     });
 
-    const formattedCandles = candles
-      .map((c) => ({
-        time: toUnixSeconds(c.t) as UTCTimestamp,
-        open: c.o,
-        high: c.h,
-        low: c.l,
-        close: c.c,
-      }))
-      .sort((a, b) => a.time - b.time);
+    // Sort and deduplicate timestamps (lightweight-charts requires strictly ascending times)
+    const candleMap = new Map<
+      number,
+      { time: UTCTimestamp; open: number; high: number; low: number; close: number }
+    >();
+    for (const c of candles) {
+      const ts = toUnixSeconds(c.t);
+      if (ts > 0) {
+        candleMap.set(ts, {
+          time: ts as UTCTimestamp,
+          open: c.o,
+          high: c.h,
+          low: c.l,
+          close: c.c,
+        });
+      }
+    }
+    const formattedCandles = Array.from(candleMap.values()).sort(
+      (a, b) => a.time - b.time
+    );
 
     if (formattedCandles.length > 0) {
       candleSeries.setData(formattedCandles);
     }
 
-    // Plot PerpTail Confluence signal markers
+    // Plot PerpTail Confluence signal markers (API returns confidence on 0-100 scale)
     const markers: SeriesMarker<Time>[] = signals
-      .map((s) => ({
-        time: toUnixSeconds(s.t) as UTCTimestamp,
-        position:
-          s.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
-        color:
-          s.side === "long"
-            ? isLight
-              ? "#15803d"
-              : "#4ade80"
-            : isLight
-              ? "#dc2626"
-              : "#f87171",
-        shape:
-          s.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
-        text: `${s.side.toUpperCase()} ${Math.round(s.confidence * 100)}%`,
-      }))
+      .map((s) => {
+        const confPct =
+          s.confidence <= 1
+            ? Math.round(s.confidence * 100)
+            : Math.round(s.confidence);
+        return {
+          time: toUnixSeconds(s.t) as UTCTimestamp,
+          position:
+            s.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
+          color:
+            s.side === "long"
+              ? isLight
+                ? "#15803d"
+                : "#4ade80"
+              : isLight
+                ? "#dc2626"
+                : "#f87171",
+          shape:
+            s.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
+          text: `${s.side.toUpperCase()} ${confPct}%`,
+        };
+      })
       .sort((a, b) => (a.time as number) - (b.time as number));
 
     if (markers.length > 0) {
       createSeriesMarkers(candleSeries, markers);
     }
 
-    // Plot Entry / Stop / TP price lines for the latest signal
+    // Plot Entry / Stop / TP price lines for the latest active signal
     if (latest) {
       const entry = latest.entries[0];
       if (entry !== undefined) {
