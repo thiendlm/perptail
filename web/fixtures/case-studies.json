@@ -1,0 +1,47 @@
+{
+  "note": "Aggregated, anonymised results computed in a private research repo (1-minute candle simulation, maker 0.02% / taker 0.05% fees, worst-case same-candle ordering). No raw messages are published. R = planned risk per trade.",
+  "studies": [
+    {
+      "id": "caller-a",
+      "name": "Caller A (Telegram perp caller)",
+      "period": "2026-10-14/2026-11-28",
+      "claimed": { "win_rate": 0.7, "how": "self-reported win rate" },
+      "real": {
+        "setups": 119,
+        "filled": 85,
+        "tp1_before_sl_rate": 0.367,
+        "win_rate_net": 0.388,
+        "r_per_trade": -0.13,
+        "r_total": -11.0
+      },
+      "notes": [
+        "Short setups entered at market: +0.47R per trade (n=35); long setups: -0.34R per trade (n=86), during a ~28% BTC drawdown."
+      ]
+    },
+    {
+      "id": "indicator-b",
+      "name": "Paid indicator B (auto-posted signal channel)",
+      "period": "2026-11-13/2026-12-06",
+      "claimed": {
+        "r_total": 54.05,
+        "how": "highest TP touched counted on the whole position, no fees"
+      },
+      "real": {
+        "trades": 141,
+        "tp1_hit_rate": 0.596,
+        "win_rate_net": 0.61,
+        "r_per_trade": 0.038,
+        "r_total": 5.35,
+        "inflation_x": 10.1
+      },
+      "market_scan": {
+        "coins": 20,
+        "days": 30,
+        "trades": 1555,
+        "r_per_trade": -0.03,
+        "r_total": -46.8,
+        "max_drawdown_r": 78.2
+      }
+    }
+  ]
+}
