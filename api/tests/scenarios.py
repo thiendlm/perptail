@@ -19,6 +19,12 @@ ETH long entry 1700 sl 1750 tp 1800 @2026-12-01T00:00Z
 RISK_BODY = {"symbol": "SOL", "side": "long", "entry": 59.3, "stop": 57.5,
              "targets": [61, 63], "account_usd": 1000, "risk_pct": 0.01, "leverage": 10,
              "venue": "drift", "hold_hours": 72}
+RISK_BODY_WIF = {"symbol": "WIF", "side": "long", "entry": 0.40, "stop": 0.38,
+                 "targets": [0.44], "account_usd": 1000, "risk_pct": 0.01, "leverage": 3,
+                 "venue": "drift", "hold_hours": 24}
+RISK_BODY_BTC = {"symbol": "BTC", "side": "short", "entry": 90000, "stop": 92000,
+                 "targets": [86000], "account_usd": 1000, "risk_pct": 0.01, "leverage": 5,
+                 "venue": "drift", "hold_hours": 24}
 CLOCKS = ["perptail.candles.now_ms", "perptail.binance.now_ms", "perptail.analyze.now_ms",
           "perptail.audit.now_ms"]
 
@@ -58,6 +64,11 @@ def run_all(client: httpx.Client, now_ms: int, api_key: str | None = "test-key")
             lambda: api.get("/api/analyze", params={"symbol": "SOL", "tf": "15m",
                                                     "lookback_days": 2}),
             lambda: api.post("/api/risk", json=RISK_BODY),
+            lambda: api.post("/api/risk", json=RISK_BODY_WIF),
+            lambda: api.post("/api/risk", json=RISK_BODY_BTC),
+            lambda: api.get("/api/token-security", params={"symbol": "JUP"}),
+            lambda: api.get("/api/token-security", params={"symbol": "WIF"}),
+            lambda: api.get("/api/token-security", params={"symbol": "BTC"}),
         ):
             response = call()
             assert response.status_code == 200, response.text

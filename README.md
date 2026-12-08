@@ -14,50 +14,126 @@ Built for the Superteam × CoinGecko **Long Tail** hackathon, track *Trading & F
 - **Signal Audit**: compares the "claimed" R of a signal list with the real R after partial take-profits, fees, funding and missed entries.
 - **Chart Analyzer**: the PerpTail Confluence engine on real candles, together with its own honest track record.
 - **Risk & Sizing Guardrail**: position size, liquidation price and funding drag. The Execute button is blocked when a check fails.
+- **Solana Token Security**: GeckoTerminal token info (honeypot, mint / freeze authority, GT score, holder concentration) turned into hard blocks and warnings.
 - **Execute on Drift devnet**: you sign the order in your own Solana wallet.
 
 ## How CoinGecko API is used
 
-_To be completed._ See the table in [docs/SPEC.md](docs/SPEC.md#coingecko-usage).
+CoinGecko is the core data source. The web app never calls CoinGecko: it calls our FastAPI
+server, which holds the key (`COINGECKO_API_KEY`, Pro root
+`https://pro-api.coingecko.com/api/v3`, or the Demo root with `COINGECKO_PLAN=demo`), caches
+answers and adds the credits to every response.
+
+| CoinGecko endpoint | Used for | Where (API module → page) |
+|---|---|---|
+| `GET /ping` | health check | `/api/health` |
+| `GET /search` | ticker → CoinGecko coin id (tickers outside the built-in list) | `perptail.coingecko` → all pages |
+| `GET /coins/{id}` | `platforms.solana`: the token's Solana mint | `perptail.candles`, `perptail.token_security` → Analyzer, Audit, Trade |
+| `GET /coins/{id}/ohlc/range` | 1h / 4h / 1d candles for coins not on Solana | `perptail.candles` → Analyzer, Audit |
+| `GET /derivatives` | precise funding rate, price, index, open interest per perp ticker | `perptail.monitor` → Monitor, Trade (funding drag) |
+| `GET /derivatives/exchanges/{id}?include_tickers=unexpired` | every perp of Binance, Bybit, OKX, Hyperliquid and the Solana venues **Pacifica** and **GMX v2 (Solana)**: funding, basis, OI, volume | `perptail.monitor` → Monitor, Trade |
+| `GET /onchain/networks/solana/tokens/{address}/pools` | most traded live USDC/USDT pool of a Solana token | `perptail.candles` → Analyzer, Audit |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | 1m … 1d OHLCV with volume for SOL and Solana tokens | `perptail.candles` → Analyzer, Audit (1-minute replay) |
+| `GET /onchain/networks/solana/tokens/{address}/info` | token security: GT score, verified, mint / freeze authority, honeypot, developer holding, holder distribution | `perptail.token_security` → `/api/token-security`, Trade (risk checks) |
+| `GET /onchain/search/pools?network=solana` | fallback mint lookup for a ticker CoinGecko does not list | `perptail.token_security` |
+
+Every number on screen is computed in this repo from those answers (funding APR, basis,
+liquidity filter, real vs claimed R, liquidation, funding drag, token checks). The formulas are
+in [`api/README.md`](api/README.md#how-the-numbers-are-computed).
+
+Complements, always labelled with their own name and never as CoinGecko: Binance USDT-M public
+klines (`source: "binance-fallback"`, for 1m/15m candles of BTC/ETH that CoinGecko does not
+have that fine) and funding history; funding intervals from the Binance, Bybit and OKX public
+APIs.
 
 ## How Solana is used
 
-_To be completed._ Wallet connection and order signing on Drift devnet.
+- **Wallet on devnet.** `@solana/wallet-adapter-react` connects Phantom, Solflare or Backpack
+  on Solana **devnet** (`https://api.devnet.solana.com`). Never mainnet, never real funds, no
+  seed phrase anywhere.
+- **Drift devnet trades signed in your wallet.** The Next.js route `web/app/api/drift` uses
+  `@drift-labs/sdk` server side with a public-key-only wallet stub to build **unsigned**
+  transactions (devnet USDC faucet, init account + deposit, SOL-PERP market order). The browser
+  signs and sends them with your wallet; the server never holds a private key. The Trade page
+  shows the devnet signature and an explorer link. The **Execute** button stays disabled while
+  `/api/risk` says `blocked`.
+- **Solana perp venues.** The Monitor lists the Solana perp venues **Pacifica** and
+  **GMX v2 (Solana)** from CoinGecko derivatives data (`is_solana: true`, highlighted), with a
+  liquidity filter so thin markets are shown greyed out instead of driving the headline spread.
+- **Solana on-chain candles.** SOL and Solana tokens (JUP, WIF, BONK...) are charted and
+  replayed on CoinGecko on-chain (GeckoTerminal) pool OHLCV.
+- **Solana token security.** `/api/token-security` and the Trade risk checks read GeckoTerminal
+  token info for the token's Solana mint. A honeypot, or a freeze authority on a non-verified
+  token, **blocks** the trade; mint authority, GT score < 50, top 10 holders > 50 % or a
+  developer holding > 10 % are warnings. Majors without a Solana mint get "not applicable".
 
 ## Run locally
 
-Copy `.env.example` to `.env` and add your CoinGecko API key for the FastAPI backend.
+Takes about 5 minutes from a fresh clone.
 
-### API (`api/`)
+**Prerequisites:** Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/)
+(`curl -LsSf https://astral.sh/uv/install.sh | sh`), Node.js 22 with npm, a CoinGecko API key
+([get one](https://www.coingecko.com/en/api); a Pro key by default, or a Demo key with
+`COINGECKO_PLAN=demo`), and for the Trade page a Solana wallet extension (Phantom, Solflare or
+Backpack).
+
+**1. Key.** Copy the template and put your key in it (the file is git-ignored; the key stays
+on the API server):
+
+```bash
+cp .env.example .env
+# edit .env: COINGECKO_API_KEY=your-key   (and COINGECKO_PLAN=demo for a Demo key)
+```
+
+**2. API** (terminal 1):
 
 ```bash
 cd api
 uv sync
-uv run perptail-api   # http://127.0.0.1:8000 (or set PERPTAIL_ENV_FILE=/path/to/.env)
+uv run perptail-api            # http://127.0.0.1:8000
 ```
 
-### Web (`web/`)
+Check it: open <http://127.0.0.1:8000/api/health> (`"coingecko": "ok"`) or
+<http://127.0.0.1:8000/docs> for every endpoint. Try
+<http://127.0.0.1:8000/api/token-security?symbol=JUP>.
+
+**3. Web** (terminal 2):
 
 ```bash
 cd web
 npm install
-# Default: runs against the live local FastAPI server (http://127.0.0.1:8000)
-npm run dev
-# Or run offline against demo fixtures (visible DEMO FIXTURE ribbon):
-NEXT_PUBLIC_USE_FIXTURES=1 npm run dev
+npm run dev                    # http://localhost:3000, talks to the API on :8000
 ```
 
-Open [http://localhost:3000](http://localhost:3000). For Drift devnet execution on `/trade`, switch your Solana wallet (Phantom, Solflare, or Backpack) to **Devnet**, get test SOL at [faucet.solana.com](https://faucet.solana.com), then click **1. Mint 100 Devnet USDC** inside the Trade screen.
+Open <http://localhost:3000>: **Monitor** (funding across venues), **Audit** (claimed vs real
+R, preloaded case studies), **Analyzer** (chart + PerpTail Confluence), **Trade** (risk checks
+and Drift devnet). No key at hand? `NEXT_PUBLIC_USE_FIXTURES=1 npm run dev` runs the web app on
+demo fixtures (a "DEMO FIXTURE" ribbon is shown).
 
-Checks:
+**4. Drift devnet trade (optional).** Switch your wallet to **Devnet**, get test SOL at
+[faucet.solana.com](https://faucet.solana.com), then on the Trade page click
+**1. Mint 100 Devnet USDC** and follow the steps.
+
+**Checks** (what CI runs):
 
 ```bash
+cd api && uv run ruff check . && uv run pytest -q          # offline, recorded fixtures
 cd web && npm run lint && npm run typecheck && npm run build
 ```
 
 ## Attribution
 
-Market data provided by [CoinGecko](https://www.coingecko.com/en/api).
+Each API response carries `attributions` with exactly the sources it used, and every screen
+shows them next to the data:
+
+- **Data by CoinGecko API** → <https://www.coingecko.com/en/api> (prices, coins, derivatives).
+- **On-chain data provided by GeckoTerminal** → <https://www.geckoterminal.com> (pool OHLCV,
+  Solana token info).
+- Binance and venue-API data are labelled as such ("... from the Binance public futures API
+  (not CoinGecko)"), never as CoinGecko.
+
+PerpTail is an independent hackathon project; it is not affiliated with, partnered with or
+endorsed by CoinGecko or GeckoTerminal.
 
 ## License
 
