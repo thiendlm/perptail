@@ -1,0 +1,176 @@
+"""Position sizing and guardrails for one perp trade.
+
+Formulas (isolated margin, linear USD-quoted perp):
+- risk_usd   = account_usd * risk_pct            (risk_pct is a decimal, 0.01 = 1 %)
+- size_base  = risk_usd / |entry - stop|          size_usd = size_base * entry
+- margin_usd = size_usd / leverage
+- liquidation when equity = maintenance margin:
+    long:  liq = entry * (1 - 1/leverage) / (1 - mmr)
+    short: liq = entry * (1 + 1/leverage) / (1 + mmr)
+- funding_drag_r = side * hourly_rate * hold_hours * size_usd / risk_usd (cost > 0)
+- fee_r = taker * (entry + stop) * size_base / risk_usd   (market in, stop out)
+- r_multiple_targets = side * (target - entry) / |entry - stop|
+
+Hard checks (any failure sets `blocked`): stop beyond liquidation, funding drag over the hold
+> 25 % of 1R, leverage above the venue max, risk_pct > 2 %.
+"""
+
+from __future__ import annotations
+
+import statistics
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from perptail.http import UpstreamError
+from perptail.monitor import Monitor
+
+MAX_RISK_PCT = 0.02
+MAX_FUNDING_DRAG_R = 0.25
+MAX_FEE_R = 0.10
+
+
+@dataclass(frozen=True)
+class VenueRules:
+    """Leverage cap and maintenance margin ratio (MMR) per symbol, with defaults."""
+
+    name: str
+    max_leverage: dict[str, float]
+    default_max_leverage: float
+    mmr: dict[str, float]
+    default_mmr: float
+    coingecko_id: str | None  # None: no CoinGecko funding for this venue
+    taker: float
+
+    def leverage_cap(self, symbol: str) -> float:
+        return self.max_leverage.get(symbol, self.default_max_leverage)
+
+    def maintenance(self, symbol: str) -> float:
+        return self.mmr.get(symbol, self.default_mmr)
+
+
+# Drift: not read from chain. Majors 20x / others 10x without high-leverage mode, and a
+# conservative maintenance ratio (3 % majors, 5 % others), higher than Drift's own
+# maintenance ratios, so our liquidation price is never further away than the real one.
+# Hyperliquid: max leverage from its public meta (BTC 40x, ETH 25x, SOL 20x); maintenance
+# = half the initial margin at max leverage, i.e. 1 / (2 * max_leverage), per its docs.
+# Pacifica: max leverage from its public market info; same half-of-initial rule, assumed.
+VENUE_RULES = {
+    "drift": VenueRules("Drift", {"BTC": 20, "ETH": 20, "SOL": 20}, 10,
+                        {"BTC": 0.03, "ETH": 0.03, "SOL": 0.03}, 0.05, None, 0.0005),
+    "hyperliquid": VenueRules("Hyperliquid", {"BTC": 40, "ETH": 25, "SOL": 20}, 10,
+                              {"BTC": 1 / 80, "ETH": 1 / 50, "SOL": 1 / 40}, 0.05,
+                              "hyperliquid", 0.00045),
+    "pacifica": VenueRules("Pacifica", {"BTC": 50, "ETH": 50, "SOL": 20}, 10,
+                           {"BTC": 0.01, "ETH": 0.01, "SOL": 0.025}, 0.05, "pacifica",
+                           0.0004),
+}
+
+
+class RiskRequest(BaseModel):
+    symbol: str
+    side: Literal["long", "short"]
+    entry: float = Field(gt=0)
+    stop: float = Field(gt=0)
+    targets: list[float] = Field(default_factory=list)
+    account_usd: float = Field(gt=0)
+    risk_pct: float = Field(gt=0)
+    leverage: float = Field(gt=0)
+    venue: str = "drift"
+    hold_hours: float = Field(default=72, ge=0)
+    taker: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _levels(self) -> RiskRequest:
+        self.symbol = self.symbol.strip().upper()
+        self.venue = self.venue.strip().lower()
+        sign = 1 if self.side == "long" else -1
+        if sign * (self.entry - self.stop) <= 0:
+            raise ValueError("stop must be below entry for a long and above for a short")
+        if self.venue not in VENUE_RULES:
+            raise ValueError(f"venue must be one of {sorted(VENUE_RULES)}")
+        return self
+
+
+def liquidation_price(side: str, entry: float, leverage: float, mmr: float) -> float:
+    """Isolated-margin liquidation price (fees ignored)."""
+    if side == "long":
+        return max(0.0, entry * (1 - 1 / leverage) / (1 - mmr))
+    return entry * (1 + 1 / leverage) / (1 + mmr)
+
+
+@dataclass
+class FundingQuote:
+    hourly_rate: float | None
+    source: str
+
+
+def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQuote:
+    """Current funding per hour from CoinGecko for the venue (or a cross-venue median)."""
+    try:
+        row = monitor.rows([symbol])["rows"][0]
+    except (UpstreamError, IndexError):
+        return FundingQuote(None, "unavailable")
+    hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"]
+              for v in row["venues"] if v["funding_rate"] is not None}
+    if venue.coingecko_id and venue.coingecko_id in hourly:
+        return FundingQuote(hourly[venue.coingecko_id], f"coingecko:{venue.coingecko_id}")
+    if hourly:
+        return FundingQuote(statistics.median(hourly.values()),
+                            f"coingecko:median-of-{len(hourly)}-venues")
+    return FundingQuote(None, "unavailable")
+
+
+def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
+    """The /api/risk payload."""
+    rules = VENUE_RULES[request.venue]
+    sign = 1 if request.side == "long" else -1
+    distance = abs(request.entry - request.stop)
+    risk_usd = request.account_usd * request.risk_pct
+    size_base = risk_usd / distance
+    size_usd = size_base * request.entry
+    margin_usd = size_usd / request.leverage
+    mmr = rules.maintenance(request.symbol)
+    liq = liquidation_price(request.side, request.entry, request.leverage, mmr)
+    beyond = sign * (request.stop - liq) <= 0
+    taker = request.taker if request.taker is not None else rules.taker
+    fee_r = taker * (request.entry + request.stop) * size_base / risk_usd
+    drag = None
+    if funding.hourly_rate is not None:
+        drag = sign * funding.hourly_rate * request.hold_hours * size_usd / risk_usd
+    cap = rules.leverage_cap(request.symbol)
+    checks = [
+        _check("stop_before_liquidation", not beyond, True,
+               f"Liquidation at {liq:.6g}; stop at {request.stop:.6g} "
+               + ("triggers first." if not beyond else "is beyond it, so you get liquidated.")),
+        _check("funding_drag", drag is not None and drag <= MAX_FUNDING_DRAG_R, True,
+               "Funding unavailable, cannot check drag." if drag is None else
+               f"Funding over {request.hold_hours:g}h costs {drag:.3f}R (limit "
+               f"{MAX_FUNDING_DRAG_R}R)."),
+        _check("leverage", request.leverage <= cap, True,
+               f"Leverage {request.leverage:g}x, {rules.name} max for {request.symbol} is "
+               f"{cap:g}x."),
+        _check("risk_pct", request.risk_pct <= MAX_RISK_PCT, True,
+               f"Risking {request.risk_pct:.2%} of the account (limit {MAX_RISK_PCT:.0%})."),
+        _check("margin_fits", margin_usd <= request.account_usd, False,
+               f"Margin {margin_usd:,.2f} USD vs account {request.account_usd:,.2f} USD."),
+        _check("fees", fee_r <= MAX_FEE_R, False,
+               f"Entry and stop fees cost {fee_r:.3f}R (warning above {MAX_FEE_R}R)."),
+    ]
+    return {
+        "symbol": request.symbol, "side": request.side, "venue": request.venue,
+        "risk_usd": risk_usd,
+        "size_usd": size_usd, "size_base": size_base, "margin_usd": margin_usd,
+        "liq_price": liq, "maintenance_margin_ratio": mmr, "stop_beyond_liq": beyond,
+        "funding_rate": funding.hourly_rate, "funding_interval_h": 1,
+        "funding_source": funding.source,
+        "funding_drag_r": drag, "fee_r": fee_r,
+        "r_multiple_targets": [sign * (t - request.entry) / distance for t in request.targets],
+        "checks": checks,
+        "blocked": any(c["hard"] and not c["ok"] for c in checks),
+    }
+
+
+def _check(check_id: str, ok: bool, hard: bool, message: str) -> dict[str, Any]:
+    return {"id": check_id, "ok": ok, "hard": hard, "message": message}
