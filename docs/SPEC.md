@@ -65,7 +65,7 @@ header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
 
 `POST /api/audit` body `{ "signals": [Signal], "fees": {"maker":0.0002,"taker":0.0005} }` →
 `{ "trades":[AuditedTrade], "summary": {"n":0,"filled":0,"tp1_hit_rate":0,"win_rate_net":0,
-"real_r_total":0,"real_r_per_trade":0,"claimed_r_total":0,"inflation_x":0,"max_drawdown_r":0,
+"real_r_total":0,"real_r_per_trade":0,"claimed_r_total":0,"inflation_x":0|null,"max_drawdown_r":0,
 "fees_r_per_trade":0,"funding_r_per_trade":0} }`
 
 - `Signal`: `{ "symbol","side":"long|short","posted_at","entries":[number],"entry_now":bool,
