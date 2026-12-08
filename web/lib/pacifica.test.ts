@@ -21,6 +21,7 @@ import {
   limitOrderData,
   limitPriceNearMark,
   marketOrderData,
+  onboardingSteps,
   signRequest,
   sortJsonKeys,
   type PacificaMarket,
@@ -241,4 +242,56 @@ test("signing and order code never reference a Pacifica mainnet host", () => {
     const hits = source.match(mainnetHost) ?? [];
     assert.deepEqual(hits, [], `${file} references a non-testnet host: ${hits.join(", ")}`);
   }
+});
+
+// --- onboarding (no account yet is an expected state) ------------------------------
+test("onboardingSteps reflects SOL, USDP and deposit state", () => {
+  const [sol, usdp, dep] = onboardingSteps({
+    solBalance: 4.9978,
+    usdpBalance: 10000,
+    deposited: false,
+  });
+  assert.equal(sol?.done, true);
+  assert.equal(usdp?.done, true);
+  assert.equal(dep?.done, false);
+  assert.match(dep?.detail ?? "", /No deposit yet/);
+
+  const empty = onboardingSteps({ solBalance: 0, usdpBalance: 5, deposited: false });
+  assert.deepEqual(empty.map((s) => s.done), [false, false, false]);
+
+  const checking = onboardingSteps({ solBalance: null, usdpBalance: null, deposited: null });
+  assert.deepEqual(checking.map((s) => s.done), [null, null, null]);
+
+  // After depositing, the wallet USDP may be below 10 but step 2 is done.
+  const after = onboardingSteps({ solBalance: 4, usdpBalance: 0, deposited: true });
+  assert.deepEqual(after.map((s) => s.done), [true, true, true]);
+});
+
+test("getAccountIfRegistered: no balance history means no /account request (no 404)", async () => {
+  const calls: string[] = [];
+  const fakeFetch = async (url: string) => {
+    calls.push(url);
+    return new Response(JSON.stringify({ success: true, data: [], has_more: false }));
+  };
+  const result = await new PacificaTestnetClient(fakeFetch).getAccountIfRegistered(ACCOUNT);
+  assert.deepEqual(result, { info: null, depositPending: false });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0] ?? "", /\/account\/balance\/history\?account=/);
+});
+
+test("getAccountIfRegistered: deposit seen but account not credited yet is pending", async () => {
+  const fakeFetch = async (url: string) =>
+    url.includes("/balance/history")
+      ? new Response(
+          JSON.stringify({
+            success: true,
+            data: [{ amount: "100", balance: "0", pending_balance: "100", event_type: "deposit", created_at: 1 }],
+          })
+        )
+      : new Response(
+          JSON.stringify({ success: false, data: null, error: "Account not found", code: 404 }),
+          { status: 404 }
+        );
+  const result = await new PacificaTestnetClient(fakeFetch).getAccountIfRegistered(ACCOUNT);
+  assert.deepEqual(result, { info: null, depositPending: true });
 });

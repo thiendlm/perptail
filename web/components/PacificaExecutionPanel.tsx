@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  Circle,
   Droplets,
   ExternalLink,
   RefreshCw,
@@ -18,6 +20,7 @@ import type { RiskResponse, TradeSide } from "@/lib/types";
 import {
   PACIFICA_TESTNET_DEPOSIT_URL,
   PACIFICA_TESTNET_FAUCET_URL,
+  PACIFICA_TESTNET_USDP_MINT,
   PacificaApiError,
   PacificaTestnetClient,
   computePacificaOrderSize,
@@ -25,6 +28,7 @@ import {
   limitOrderData,
   limitPriceNearMark,
   marketOrderData,
+  onboardingSteps,
   signRequest,
   toPacificaSide,
   type PacificaAccountInfo,
@@ -42,6 +46,8 @@ const LIMIT_OFFSET_PCT = 0.5;
 /** Max slippage for MARKET orders, in percent. */
 const MARKET_SLIPPAGE_PCT = "0.5";
 const PRICE_POLL_MS = 10_000;
+/** While the wallet has no Pacifica account yet, re-check onboarding this often. */
+const ONBOARDING_POLL_MS = 10_000;
 const ORDER_POLL_MS = 3_000;
 const ORDER_POLL_MAX = 20;
 
@@ -57,7 +63,8 @@ interface PacificaExecutionPanelProps {
   leverage?: number;
   /** Venue the /api/risk numbers were computed for (Pacifica has its own leverage/maintenance rules). */
   riskVenue?: string;
-  onRecheckRisk: () => Promise<RiskResponse | null>;
+  /** Re-run /api/risk; `entry` overrides the form entry with the actual order price. */
+  onRecheckRisk: (overrides?: { entry?: number }) => Promise<RiskResponse | null>;
 }
 
 interface LastOrder {
@@ -103,6 +110,7 @@ export function PacificaExecutionPanel({
   onRecheckRisk,
 }: PacificaExecutionPanelProps) {
   const { publicKey, connected, signMessage } = useWallet();
+  const { connection } = useConnection();
   const client = useMemo(() => new PacificaTestnetClient(), []);
   const account = publicKey?.toBase58() ?? null;
   const cleanSymbol = symbol.trim().toUpperCase();
@@ -116,6 +124,11 @@ export function PacificaExecutionPanel({
   const [positions, setPositions] = useState<PacificaPosition[]>([]);
   const [openOrders, setOpenOrders] = useState<PacificaOpenOrder[]>([]);
   const [accountLoading, setAccountLoading] = useState(false);
+  const [depositPending, setDepositPending] = useState(false);
+  const [solBalance, setSolBalance] = useState<number | null>(null);
+  const [usdpBalance, setUsdpBalance] = useState<number | null>(null);
+  /** Temporary read problem (network). Shown as a quiet note, never as a red error. */
+  const [syncNote, setSyncNote] = useState<string | null>(null);
 
   const [orderMode, setOrderMode] = useState<OrderMode>("limit");
   const [busy, setBusy] = useState<null | "recheck" | "sign" | "close" | "cancel">(null);
@@ -166,34 +179,63 @@ export function PacificaExecutionPanel({
   const markPrice = price ? Number(price.mark) : null;
 
   // --- account readiness ----------------------------------------------------------
+  /** Devnet SOL and mock USDP in the wallet (read-only RPC reads). */
+  const refreshWalletBalances = useCallback(async () => {
+    if (!publicKey) {
+      setSolBalance(null);
+      setUsdpBalance(null);
+      return;
+    }
+    try {
+      setSolBalance((await connection.getBalance(publicKey)) / LAMPORTS_PER_SOL);
+    } catch {
+      setSolBalance(null);
+    }
+    try {
+      const res = await connection.getParsedTokenAccountsByOwner(publicKey, {
+        mint: new PublicKey(PACIFICA_TESTNET_USDP_MINT),
+      });
+      const total = res.value.reduce((sum, acc) => {
+        const ui = (acc.account.data.parsed as { info?: { tokenAmount?: { uiAmount?: number | null } } })
+          .info?.tokenAmount?.uiAmount;
+        return sum + (ui ?? 0);
+      }, 0);
+      setUsdpBalance(total);
+    } catch {
+      setUsdpBalance(null);
+    }
+  }, [connection, publicKey]);
+
   const refreshAccount = useCallback(async () => {
     if (!account) {
       setAccountInfo(null);
       setRegistered(null);
+      setDepositPending(false);
       setPositions([]);
       setOpenOrders([]);
       return;
     }
     setAccountLoading(true);
     try {
-      const info = await client.getAccount(account);
+      // No account before the first deposit is an expected onboarding state, not an error.
+      const { info, depositPending: pending } = await client.getAccountIfRegistered(account);
       setAccountInfo(info);
-      setRegistered(true);
-      const [pos, orders] = await Promise.all([
-        client.getPositions(account),
-        client.getOpenOrders(account),
-      ]);
-      setPositions(pos ?? []);
-      setOpenOrders(orders ?? []);
-    } catch (err) {
-      if (err instanceof PacificaApiError && err.isNotRegistered) {
-        setRegistered(false);
-        setAccountInfo(null);
+      setRegistered(info !== null);
+      setDepositPending(pending);
+      setSyncNote(null);
+      if (info) {
+        const [pos, orders] = await Promise.all([
+          client.getPositions(account).catch(() => [] as PacificaPosition[]),
+          client.getOpenOrders(account).catch(() => [] as PacificaOpenOrder[]),
+        ]);
+        setPositions(pos ?? []);
+        setOpenOrders(orders ?? []);
+      } else {
         setPositions([]);
         setOpenOrders([]);
-      } else {
-        setError(describeError(err));
       }
+    } catch {
+      setSyncNote("Could not reach the Pacifica testnet API just now; retrying.");
     } finally {
       setAccountLoading(false);
     }
@@ -201,7 +243,26 @@ export function PacificaExecutionPanel({
 
   useEffect(() => {
     void refreshAccount();
-  }, [refreshAccount]);
+    void refreshWalletBalances();
+  }, [refreshAccount, refreshWalletBalances]);
+
+  // Onboarding: poll every 10 s until the Pacifica account appears.
+  useEffect(() => {
+    if (!account || registered === true) return;
+    const timer = window.setInterval(() => {
+      void refreshAccount();
+      void refreshWalletBalances();
+    }, ONBOARDING_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [account, registered, refreshAccount, refreshWalletBalances]);
+
+  const steps = onboardingSteps({
+    solBalance,
+    usdpBalance,
+    deposited: registered,
+    depositPending,
+  });
+  const onboarding = connected && registered !== true;
 
   // --- poll the last order's status, then positions ------------------------------
   useEffect(() => {
@@ -249,6 +310,7 @@ export function PacificaExecutionPanel({
   const symbolOrders = openOrders.filter((o) => o.symbol === cleanSymbol);
 
   const disableReasons: string[] = [];
+  const riskBlocked = blocked;
   if (blocked) disableReasons.push(...blockedReasons);
   if (marketError) disableReasons.push(marketError);
   if (markets && !market) disableReasons.push(`${cleanSymbol} is not listed on Pacifica testnet.`);
@@ -263,7 +325,7 @@ export function PacificaExecutionPanel({
   disableReasons.push(...sized.problems.filter((p) => !disableReasons.includes(p)));
   if (!connected) disableReasons.push("Connect a Solana wallet.");
   else if (!signMessage) disableReasons.push("This wallet cannot sign messages (signMessage).");
-  else if (registered === false) disableReasons.push("Make a first testnet deposit (see step 1).");
+  else if (registered !== true) disableReasons.push("Finish the setup checklist above (deposit on Pacifica testnet).");
   const canExecute = disableReasons.length === 0 && registered === true && busy === null;
 
   // --- signing helper ------------------------------------------------------------------
@@ -293,10 +355,24 @@ export function PacificaExecutionPanel({
     setError(null);
     setBusy("recheck");
     try {
-      // Re-check the live risk guardrails right before asking the wallet to sign.
-      const latest = await onRecheckRisk();
+      // 1. The actual order price: the limit price near the fresh mark, or the mark itself.
+      const freshPrices = await client.getPrices();
+      setPrices(freshPrices);
+      const freshMark = Number(freshPrices.find((p) => p.symbol === cleanSymbol)?.mark);
+      if (!Number.isFinite(freshMark) || freshMark <= 0) {
+        setError(`No Pacifica testnet mark price for ${cleanSymbol}. Nothing was signed.`);
+        return;
+      }
+      const limitPx = limitPriceNearMark(pacSide, freshMark, market.tick_size, LIMIT_OFFSET_PCT);
+      const orderPrice = orderMode === "limit" ? Number(limitPx) : freshMark;
+
+      // 2. Re-check the risk guardrails with entry = that order price, so the size and the
+      //    2 % rule use the real distance to the stop (not a stale form entry).
+      const latest = await onRecheckRisk({ entry: orderPrice });
       if (!latest) {
-        setError("Pre-sign /api/risk re-check failed. Nothing was signed.");
+        setError(
+          `Pre-sign /api/risk re-check at the order price ${orderPrice} failed (is the stop still on the right side?). Nothing was signed.`
+        );
         return;
       }
       if (latest.blocked) {
@@ -304,16 +380,13 @@ export function PacificaExecutionPanel({
           .filter((c) => !c.ok && c.hard !== false && !c.info)
           .map((c) => c.message);
         setError(
-          `Blocked on pre-sign /api/risk re-check: ${hard.join(" · ") || "a hard guardrail failed."}`
+          `Blocked on pre-sign /api/risk re-check at the order price ${orderPrice}: ${hard.join(" · ") || "a hard guardrail failed."}`
         );
         return;
       }
-      const freshPrices = await client.getPrices();
-      setPrices(freshPrices);
-      const freshMark = Number(freshPrices.find((p) => p.symbol === cleanSymbol)?.mark);
       const fresh = computePacificaOrderSize({
         sizeBase: latest.size_base,
-        markPrice: Number.isFinite(freshMark) ? freshMark : null,
+        markPrice: freshMark,
         market,
         availableToSpendUsd: availableUsd,
         leverage: leverage ?? null,
@@ -328,7 +401,7 @@ export function PacificaExecutionPanel({
       let description: string;
       let result: unknown;
       if (orderMode === "limit") {
-        const px = limitPriceNearMark(pacSide, freshMark, market.tick_size, LIMIT_OFFSET_PCT);
+        const px = limitPx;
         description = `LIMIT ${pacSide === "bid" ? "BUY" : "SELL"} ${fresh.amount} ${cleanSymbol} @ ${px}`;
         result = await signAndSend(
           "create_order",
@@ -476,17 +549,12 @@ export function PacificaExecutionPanel({
         </div>
         <ul className="mt-2.5 space-y-1.5 text-[var(--text-body)]">
           <ReadyRow ok={connected} label={connected ? `Wallet ${account?.slice(0, 4)}…${account?.slice(-4)}` : "Wallet not connected (use the button at the top)"} />
-          <ReadyRow
-            ok={registered === true}
-            pending={connected && registered === null}
-            label={
-              registered === true
-                ? `Pacifica testnet account found · balance $${fmtNum(accountInfo?.balance)} · available $${fmtNum(accountInfo?.available_to_spend)}`
-                : registered === false
-                  ? "No Pacifica testnet account yet: first deposit needed"
-                  : "Pacifica testnet account: unknown"
-            }
-          />
+          {registered === true && (
+            <ReadyRow
+              ok
+              label={`Pacifica testnet account active · balance $${fmtNum(accountInfo?.balance)} · available $${fmtNum(accountInfo?.available_to_spend)}`}
+            />
+          )}
           <ReadyRow
             ok={Boolean(market && price)}
             pending={!markets && !marketError}
@@ -497,23 +565,54 @@ export function PacificaExecutionPanel({
             }
           />
         </ul>
-        <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-            <Droplets className="h-3.5 w-3.5 text-[var(--accent)]" />
-            <span>1. Fund the testnet account (one time, on Pacifica&apos;s own app)</span>
+        {onboarding && (
+          <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[var(--text-secondary)]">
+            <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+              <Droplets className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>Set up your Pacifica testnet account (one time)</span>
+            </div>
+            <ol className="mt-2 space-y-2">
+              {steps.map((step, i) => (
+                <li key={step.id} className="flex items-start gap-2">
+                  {step.done === null ? (
+                    <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--text-muted)]" />
+                  ) : step.done ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--profit-text)]" />
+                  ) : (
+                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                  )}
+                  <div>
+                    <div className="text-[var(--text-body)]">
+                      {i + 1}. {step.label}{" "}
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">· {step.detail}</span>
+                    </div>
+                    {step.id === "devnet_sol" && step.done === false && (
+                      <a href="https://faucet.solana.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
+                        Get devnet SOL <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {step.id === "usdp_in_wallet" && step.done === false && (
+                      <a href={PACIFICA_TESTNET_FAUCET_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
+                        Mint mock USDP on the Pacifica testnet faucet <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    {step.id === "deposited" && step.done !== true && (
+                      <a href={PACIFICA_TESTNET_DEPOSIT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
+                        Deposit USDP on Pacifica testnet (Deposit button, top right) <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+              This box checks again every 10 seconds and unlocks Execute once the deposit is credited.
+            </p>
           </div>
-          <p className="mt-1 leading-relaxed">
-            Get devnet SOL, then mint mock USDP on the{" "}
-            <a href={PACIFICA_TESTNET_FAUCET_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
-              Pacifica testnet faucet <ExternalLink className="h-3 w-3" />
-            </a>{" "}
-            and{" "}
-            <a href={PACIFICA_TESTNET_DEPOSIT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
-              deposit at least $10 <ExternalLink className="h-3 w-3" />
-            </a>
-            . Then press Sync account.
-          </p>
-        </div>
+        )}
+        {syncNote && (
+          <p className="mt-2 text-[11px] text-[var(--text-muted)]">{syncNote}</p>
+        )}
       </div>
 
       {/* Positions + open orders */}
@@ -589,7 +688,8 @@ export function PacificaExecutionPanel({
           />
         </div>
         <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
-          Size comes from <code className="font-mono">/api/risk</code> size_base, rounded down to the
+          Size comes from <code className="font-mono">/api/risk</code> size_base (re-run at the
+          actual order price right before signing), rounded down to the
           Pacifica lot size{sized.cappedByMargin ? " and capped by your available margin × leverage" : ""}.
           {orderMode === "limit"
             ? " A LIMIT priced slightly through the mark fills on the thin testnet book but never at a worse price."
@@ -629,8 +729,15 @@ export function PacificaExecutionPanel({
         </button>
 
         {!canExecute && busy === null && disableReasons.length > 0 && (
-          <div role="status" className="mt-2.5 border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3.5 py-2.5 leading-relaxed text-[var(--loss-text)]">
-            <strong>{blocked ? "Why it's blocked:" : "Why Execute is disabled:"}</strong>{" "}
+          <div
+            role="status"
+            className={`mt-2.5 border px-3.5 py-2.5 leading-relaxed ${
+              riskBlocked
+                ? "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+            }`}
+          >
+            <strong>{riskBlocked ? "Why it's blocked:" : "Before you can execute:"}</strong>{" "}
             {disableReasons.join(" · ")}
           </div>
         )}
