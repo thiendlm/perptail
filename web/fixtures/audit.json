@@ -263,7 +263,17 @@
     "DEMO FIXTURE: Obviously fake round numbers for offline development."
   ],
   "attribution": {
-    "text": "Data provided by CoinGecko",
+    "text": "Data by CoinGecko API",
     "url": "https://www.coingecko.com/en/api"
-  }
+  },
+  "attributions": [
+    {
+      "text": "Data by CoinGecko API",
+      "url": "https://www.coingecko.com/en/api"
+    },
+    {
+      "text": "Fallback candles by Binance",
+      "url": "https://www.binance.com"
+    }
+  ]
 }

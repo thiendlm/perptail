@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ExternalLink } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { getCaseStudies, API_BASE_URL } from "@/lib/api";
 import type { CaseStudiesResponse } from "@/lib/types";
 import { formatPct, formatR } from "@/lib/format";
+import { COINGECKO_API_ATTRIBUTION } from "@/lib/attribution";
+import { AttributionBar } from "@/components/AttributionBar";
 
 const WORKFLOW_MODULES = [
   {
@@ -295,15 +297,7 @@ export default function HomePage() {
             {data?.note ??
               "Aggregated, anonymised results computed on 1-minute candles with maker 0.02% / taker 0.05% fees and worst-case same-candle ordering."}
           </p>
-          <a
-            href="https://www.coingecko.com/en/api"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-          >
-            <span>Data provided by CoinGecko</span>
-            <ExternalLink className="h-3 w-3" />
-          </a>
+          <AttributionBar items={[COINGECKO_API_ATTRIBUTION]} />
         </div>
       </section>
 
