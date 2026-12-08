@@ -8,12 +8,19 @@ interface EquityCurveChartProps {
 }
 
 export function EquityCurveChart({ trades }: EquityCurveChartProps) {
-  const filledTrades = trades.filter((t) => t.filled);
+  // Match backend summary ordering: closed trades with settled real_r sorted by exit_at
+  const closedTrades = trades
+    .filter((t) => t.filled && t.real_r !== null)
+    .sort((a, b) => {
+      const ta = a.exit_at ? Date.parse(a.exit_at) : 0;
+      const tb = b.exit_at ? Date.parse(b.exit_at) : 0;
+      return ta - tb;
+    });
 
-  if (filledTrades.length === 0) {
+  if (closedTrades.length === 0) {
     return (
       <div className="flex h-52 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
-        No filled trades to plot.
+        No closed trades to plot yet.
       </div>
     );
   }
@@ -24,9 +31,9 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
   let claimedAcc = 0;
   let realAcc = 0;
 
-  for (const t of filledTrades) {
-    claimedAcc += t.claimed_r;
-    realAcc += t.real_r;
+  for (const t of closedTrades) {
+    claimedAcc += t.claimed_r ?? 0;
+    realAcc += t.real_r ?? 0;
     claimedPoints.push(Number(claimedAcc.toFixed(3)));
     realPoints.push(Number(realAcc.toFixed(3)));
   }
@@ -74,7 +81,7 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
             <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--warn)]" />
             Claimed R ({formatR(claimedFinal)})
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
             <span
               className="inline-block h-0.5 w-4"
               style={{ backgroundColor: realStroke }}
@@ -83,7 +90,7 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           </span>
         </div>
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
-          {filledTrades.length} filled trades
+          {closedTrades.length} closed trades
         </span>
       </div>
 
@@ -185,7 +192,7 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           fontSize="10"
           fontFamily="var(--font-mono)"
         >
-          Trade #{filledTrades.length}
+          Trade #{closedTrades.length}
         </text>
       </svg>
     </div>

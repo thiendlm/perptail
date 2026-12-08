@@ -9,15 +9,24 @@ import {
   ShieldAlert,
   CheckCircle2,
   Sparkles,
+  ExternalLink,
 } from "lucide-react";
 import { getAnalyze, API_BASE_URL } from "@/lib/api";
 import type { AnalyzeResponse } from "@/lib/types";
-import { formatPct, formatPrice, formatR, formatUtcTime } from "@/lib/format";
+import {
+  formatInputNumber,
+  formatLosingBookGap,
+  formatPct,
+  formatPrice,
+  formatR,
+  formatUtcTime,
+  getRGapTotal,
+} from "@/lib/format";
 import { CandlestickChart } from "@/components/CandlestickChart";
 import { TermTooltip } from "@/components/TermTooltip";
 
 const POPULAR_COINS = ["SOL", "BTC", "ETH", "JUP", "WIF"] as const;
-const TIMEFRAMES = ["15m", "1h", "4h", "1d"] as const;
+const TIMEFRAMES = ["5m", "15m", "30m", "1h", "4h"] as const;
 
 function AnalyzerContent() {
   const searchParams = useSearchParams();
@@ -64,23 +73,51 @@ function AnalyzerContent() {
     }
   };
 
+  const latestSignal = data?.latest ?? null;
+  const fallbackSignal =
+    !latestSignal && data && data.signals.length > 0
+      ? data.signals[data.signals.length - 1]
+      : null;
+
   const handleCheckRisk = () => {
-    if (!data?.latest) return;
-    const latest = data.latest;
-    const entry = latest.entries[0] ?? 0;
-    const params = new URLSearchParams({
-      symbol: latest.symbol,
-      side: latest.side,
-      entry: String(entry),
-      stop: String(latest.stop),
-      targets: latest.targets.join(","),
-      leverage: String(latest.leverage ?? 5),
-    });
-    router.push(`/trade?${params.toString()}`);
+    if (latestSignal) {
+      const entry = latestSignal.entries[0] ?? 0;
+      const params = new URLSearchParams({
+        symbol: latestSignal.symbol,
+        side: latestSignal.side,
+        entry: formatInputNumber(entry),
+        stop: formatInputNumber(latestSignal.stop),
+        targets: latestSignal.targets.map(formatInputNumber).join(","),
+        leverage: String(latestSignal.leverage ?? 5),
+        from: "analyzer",
+      });
+      router.push(`/trade?${params.toString()}`);
+      return;
+    }
+    if (fallbackSignal && data) {
+      const params = new URLSearchParams({
+        symbol: data.symbol,
+        side: fallbackSignal.side,
+        entry: formatInputNumber(fallbackSignal.entry),
+        stop: formatInputNumber(fallbackSignal.stop),
+        targets: fallbackSignal.targets.map(formatInputNumber).join(","),
+        leverage: "5",
+        from: "analyzer",
+      });
+      router.push(`/trade?${params.toString()}`);
+    }
   };
 
   const history = data?.history;
   const isNegativeTrackRecord = (history?.real_r_total ?? 0) < 0;
+  const hasInflationRatio =
+    history !== undefined &&
+    history.inflation_x !== null &&
+    Number.isFinite(history.inflation_x);
+  const attribution = data?.attribution ?? {
+    text: "Data provided by CoinGecko",
+    url: "https://www.coingecko.com/en/api",
+  };
 
   return (
     <div className="space-y-6">
@@ -101,17 +138,31 @@ function AnalyzerContent() {
         </div>
 
         {data && (
-          <div className="inline-flex items-center gap-2 self-start rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
-            <span>Candle source:</span>
-            <span
-              className={`font-mono font-semibold ${
-                data.source === "coingecko"
-                  ? "text-[var(--profit-text)]"
-                  : "text-[var(--warn-text)]"
-              }`}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <div
+              title={data.source_detail ?? data.source}
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
             >
-              {data.source === "coingecko" ? "CoinGecko" : "Binance fallback"}
-            </span>
+              <span>Candle source:</span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono font-semibold ${
+                  data.source === "coingecko"
+                    ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                    : "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                }`}
+              >
+                {data.source}
+              </span>
+            </div>
+            <a
+              href={attribution.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
+            >
+              <span>{attribution.text}</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
         )}
       </div>
@@ -209,7 +260,7 @@ function AnalyzerContent() {
         {/* Candlestick chart */}
         <section className="pt-card p-4 xl:col-span-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-mono text-base font-bold text-[var(--text-primary)]">
                 {data?.symbol ?? activeSymbol}-PERP · {tf}
               </h2>
@@ -217,6 +268,11 @@ function AnalyzerContent() {
                 <Sparkles className="h-3 w-3 text-[var(--accent)]" />
                 PerpTail Confluence
               </span>
+              {loading && data && (
+                <span className="font-mono text-[11px] text-[var(--accent)]">
+                  Updating…
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1">
@@ -244,6 +300,19 @@ function AnalyzerContent() {
               latest={data?.latest ?? null}
             />
           )}
+
+          {data?.source_detail && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+              <span className="break-all font-mono">
+                Chart: {data.source} ({data.source_detail})
+              </span>
+              {data.history_candles && (
+                <span className="break-all font-mono">
+                  Audit replay: {data.history_candles}
+                </span>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Right column: Latest setup + Honest Track Record */}
@@ -252,44 +321,48 @@ function AnalyzerContent() {
           <section className="pt-card p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Latest PerpTail Confluence Setup
+                {latestSignal
+                  ? "Active PerpTail Confluence Setup"
+                  : "Latest PerpTail Confluence Signal"}
               </h2>
-              {data?.latest && (
+              {(latestSignal ?? fallbackSignal) && (
                 <span
                   className={`rounded px-2 py-0.5 font-mono text-xs font-bold uppercase ${
-                    data.latest.side === "long"
+                    (latestSignal?.side ?? fallbackSignal?.side) === "long"
                       ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
                       : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
                   }`}
                 >
-                  {data.latest.side}
+                  {latestSignal?.side ?? fallbackSignal?.side}
                 </span>
               )}
             </div>
 
-            {data?.latest ? (
+            {latestSignal ? (
               <>
                 <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                  Triggered: {formatUtcTime(data.latest.posted_at)}
+                  Triggered: {formatUtcTime(latestSignal.posted_at)} · Open
                 </p>
 
                 <dl className="mt-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
                     <dt className="text-[var(--text-secondary)]">Entry</dt>
                     <dd className="font-mono font-bold tabular-nums text-[var(--accent)]">
-                      {formatPrice(data.latest.entries[0])}
+                      {formatPrice(latestSignal.entries[0])}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
                     <dt className="text-[var(--text-secondary)]">Stop-Loss</dt>
                     <dd className="font-mono font-bold tabular-nums text-[var(--loss-text)]">
-                      {formatPrice(data.latest.stop)}
+                      {formatPrice(latestSignal.stop)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
                     <dt className="text-[var(--text-secondary)]">Targets</dt>
                     <dd className="font-mono font-semibold tabular-nums text-[var(--profit-text)]">
-                      {data.latest.targets.map((tp) => formatPrice(tp)).join(" · ")}
+                      {latestSignal.targets
+                        .map((tp) => formatPrice(tp))
+                        .join(" · ")}
                     </dd>
                   </div>
                 </dl>
@@ -299,13 +372,53 @@ function AnalyzerContent() {
                   onClick={handleCheckRisk}
                   className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:brightness-110"
                 >
-                  <span>Check risk</span>
+                  <span>Check risk in Trade</span>
                   <ArrowRight className="h-4 w-4" />
+                </button>
+              </>
+            ) : fallbackSignal ? (
+              <>
+                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                  No open trade right now. Last signal:{" "}
+                  {formatUtcTime(fallbackSignal.t)} (
+                  {fallbackSignal.outcome ?? "closed"})
+                </p>
+
+                <dl className="mt-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
+                    <dt className="text-[var(--text-secondary)]">Entry</dt>
+                    <dd className="font-mono font-bold tabular-nums text-[var(--accent)]">
+                      {formatPrice(fallbackSignal.entry)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
+                    <dt className="text-[var(--text-secondary)]">Stop-Loss</dt>
+                    <dd className="font-mono font-bold tabular-nums text-[var(--loss-text)]">
+                      {formatPrice(fallbackSignal.stop)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
+                    <dt className="text-[var(--text-secondary)]">Targets</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[var(--profit-text)]">
+                      {fallbackSignal.targets
+                        .map((tp) => formatPrice(tp))
+                        .join(" · ")}
+                    </dd>
+                  </div>
+                </dl>
+
+                <button
+                  type="button"
+                  onClick={handleCheckRisk}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-[var(--accent-border)] bg-[var(--accent-bg)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition-colors hover:brightness-110"
+                >
+                  <span>Load levels into Risk Check</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </>
             ) : (
               <p className="mt-3 text-xs text-[var(--text-muted)]">
-                No active Confluence setup on this timeframe.
+                No Confluence setups fired on this window.
               </p>
             )}
           </section>
@@ -324,7 +437,8 @@ function AnalyzerContent() {
                   Track record of this engine on {data?.symbol ?? activeSymbol}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  Self-audited over {lookbackDays}d ({tf}) incl. fees &amp; funding
+                  Self-audited over {lookbackDays}d ({tf}) incl. fees &amp;
+                  funding
                 </p>
               </div>
               {isNegativeTrackRecord ? (
@@ -379,12 +493,32 @@ function AnalyzerContent() {
 
                   <div className="rounded-md bg-[var(--bg-surface-2)] p-2.5">
                     <div className="text-[11px] text-[var(--text-muted)]">
-                      Trades · Max DD
+                      Closed · Max DD
                     </div>
                     <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                      {history.filled} · {history.max_drawdown_r.toFixed(1)}R
+                      {history.closed ?? history.filled} ·{" "}
+                      {history.max_drawdown_r.toFixed(1)}R
                     </div>
                   </div>
+                </div>
+
+                {/* Claimed vs Real comparison (inflation or losing-book gap) */}
+                <div className="mt-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-2 text-xs">
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    Claimed vs Real Audit
+                  </div>
+                  {hasInflationRatio ? (
+                    <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--warn-text)]">
+                      {history.inflation_x!.toFixed(1)}× inflated · Claimed{" "}
+                      {formatR(history.claimed_r_total)} vs Real{" "}
+                      {formatR(history.real_r_total)} (gap{" "}
+                      {getRGapTotal(history).toFixed(2)} R)
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
+                      {formatLosingBookGap(history)}
+                    </div>
+                  )}
                 </div>
 
                 {isNegativeTrackRecord && (

@@ -14,6 +14,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { TradeSide } from "@/lib/types";
+import { parseDecimal, sanitizeDecimalInput } from "@/lib/format";
 
 interface DriftStatus {
   cluster: "devnet";
@@ -132,10 +133,10 @@ export function DriftExecutionPanel({
         body: JSON.stringify({
           action,
           walletPubkey: publicKey.toBase58(),
-          amountUsdc: Number(depositUsdc) || 50,
+          amountUsdc: parseDecimal(depositUsdc) || 50,
           symbol: symbol.toUpperCase(),
           side,
-          baseSize: Number(orderBaseSize) || 0.1,
+          baseSize: parseDecimal(orderBaseSize) || 0.1,
         }),
       });
       const built = (await res.json()) as DriftTxBuildResponse;
@@ -302,11 +303,12 @@ export function DriftExecutionPanel({
 
         <div className="flex items-center gap-1.5">
           <input
-            type="number"
-            min="1"
-            max="1000"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
             value={depositUsdc}
-            onChange={(e) => setDepositUsdc(e.target.value)}
+            onChange={(e) => setDepositUsdc(sanitizeDecimalInput(e.target.value))}
             aria-label="Deposit USDC amount"
             className="pt-input w-20 py-2 text-right font-mono text-xs tabular-nums"
           />
@@ -336,12 +338,14 @@ export function DriftExecutionPanel({
           <label className="inline-flex items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Order size:</span>
             <input
-              type="number"
-              step="0.05"
-              min="0.01"
-              max="2"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              spellCheck={false}
               value={orderBaseSize}
-              onChange={(e) => setOrderBaseSize(e.target.value)}
+              onChange={(e) =>
+                setOrderBaseSize(sanitizeDecimalInput(e.target.value))
+              }
               className="pt-input w-20 py-1 text-right font-mono text-xs tabular-nums"
             />
             <span className="font-mono text-[var(--text-primary)]">
