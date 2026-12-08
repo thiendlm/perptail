@@ -51,12 +51,6 @@ APIs.
 - **Wallet on devnet.** `@solana/wallet-adapter-react` connects Phantom, Solflare or Backpack
   on Solana **devnet** (`https://api.devnet.solana.com`). Never mainnet, never real funds, no
   seed phrase anywhere.
-- **Drift devnet trades signed in your wallet.** The Next.js route `web/app/api/drift` uses
-  `@drift-labs/sdk` server side with a public-key-only wallet stub to build **unsigned**
-  transactions (devnet USDC faucet, init account + deposit, SOL-PERP market order). The browser
-  signs and sends them with your wallet; the server never holds a private key. The Trade page
-  shows the devnet signature and an explorer link. The **Execute** button stays disabled while
-  `/api/risk` says `blocked`.
 - **Pacifica testnet orders signed by your wallet.** Pacifica is a Solana perp DEX that is
   listed on CoinGecko (derivatives exchange id `pacifica`). On the Trade page (default tab) the
   order is a compact JSON message with sorted keys (`{data, expiry_window, timestamp, type}`),
@@ -72,6 +66,20 @@ APIs.
   [Pacifica testnet faucet](https://test-app.pacifica.fi/faucet) and deposit at least $10.
   The testnet URLs are hard-coded and a unit test (`web/lib/pacifica.test.ts`) fails if a
   Pacifica mainnet host appears in the signing or order code.
+- **Proof-of-Check memos on Solana devnet.** On both **Trade** (risk verdict) and **Audit**
+  (Claimed vs Real R summary), `web/app/api/proof` builds an unsigned transaction calling the
+  official Solana Memo program (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) with a compact
+  JSON summary (< 566 bytes) and the `sha256` digest of the full canonical setup + risk or audit
+  payload. Every transaction is pre-simulated before opening the wallet, signed strictly inside
+  your wallet, saved locally (with Copy / Download JSON), and verifiable in the built-in
+  **Verify** view by re-fetching the devnet signature and recomputing SHA-256.
+- **Drift devnet integration.** On the Trade page's second execution tab, `web/app/api/drift`
+  uses `@drift-labs/sdk` server side with a public-key-only wallet stub to inspect devnet
+  markets, oracle freshness, user collateral, and open positions, and to build and pre-simulate
+  **unsigned** transactions (devnet USDC faucet, init account + deposit, perp market order). The
+  **Execute** button stays disabled while `/api/risk` says `blocked`, when free collateral is
+  insufficient, or when Drift devnet oracles are stale (Drift devnet oracles are currently stale,
+  so orders cannot fill on devnet; on mainnet this same flow places the order).
 - **Solana perp venues.** The Monitor lists the Solana perp venues **Pacifica** and
   **GMX v2 (Solana)** from CoinGecko derivatives data (`is_solana: true`, highlighted), with a
   liquidity filter so thin markets are shown greyed out instead of driving the headline spread.

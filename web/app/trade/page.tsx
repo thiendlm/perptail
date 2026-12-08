@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { getTokenSecurity, postRisk, API_BASE_URL } from "@/lib/api";
 import type {
+  RiskRequest,
   RiskResponse,
   TokenSecurityResponse,
   TradeSide,
@@ -38,6 +39,7 @@ import { AttributionBar } from "@/components/AttributionBar";
 import { TermTooltip } from "@/components/TermTooltip";
 import { TokenSecurityPanel } from "@/components/TokenSecurityPanel";
 import { ExecutionVenueTabs } from "@/components/ExecutionVenueTabs";
+import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
 
 function TradeContent() {
   const searchParams = useSearchParams();
@@ -252,6 +254,54 @@ function TradeContent() {
     () => (risk?.checks ?? []).filter((c) => !isTokenSecurityCheckId(c.id)),
     [risk]
   );
+  const currentSetup = useMemo<RiskRequest | null>(() => {
+    const entryNum = parseDecimal(entry);
+    const stopNum = parseDecimal(stop);
+    const accountNum = parseDecimal(accountUsd);
+    const riskPctNum = parseDecimal(riskPctDisplay);
+    const levNum = parseDecimal(leverage);
+    const holdNum = parseDecimal(holdHours);
+    if (
+      !Number.isFinite(entryNum) ||
+      entryNum <= 0 ||
+      !Number.isFinite(stopNum) ||
+      stopNum <= 0 ||
+      !Number.isFinite(accountNum) ||
+      accountNum <= 0 ||
+      !Number.isFinite(riskPctNum) ||
+      riskPctNum <= 0 ||
+      !Number.isFinite(levNum) ||
+      levNum <= 0
+    ) {
+      return null;
+    }
+    return {
+      symbol: symbol.trim().toUpperCase() || "SOL",
+      side,
+      entry: entryNum,
+      stop: stopNum,
+      targets:
+        parsedTargets.length > 0
+          ? parsedTargets
+          : [side === "long" ? entryNum * 1.05 : entryNum * 0.95],
+      account_usd: accountNum,
+      risk_pct: riskPctNum / 100,
+      leverage: levNum,
+      venue,
+      hold_hours: Number.isFinite(holdNum) && holdNum >= 0 ? holdNum : 72,
+    };
+  }, [
+    symbol,
+    side,
+    entry,
+    stop,
+    parsedTargets,
+    accountUsd,
+    riskPctDisplay,
+    leverage,
+    venue,
+    holdHours,
+  ]);
   const stopNumeric = parseDecimal(stop);
 
   return (
@@ -790,6 +840,17 @@ function TradeContent() {
             onRecheckRisk={evaluateRisk}
             riskVenue={venue}
             onVenueChange={setVenue}
+          />
+
+          {/* Proof-of-Check (Solana devnet Memo program) */}
+          <ProofOfCheckPanel
+            mode="risk"
+            setup={currentSetup}
+            risk={isRiskStale ? null : risk}
+            tokenSecurity={tokenSecurity}
+            blocked={blocked}
+            blockedReasons={blockedReasons}
+            onRecheckRisk={evaluateRisk}
           />
         </div>
       </div>

@@ -327,9 +327,11 @@ export function DriftExecutionPanel({
       reasons.push(`Drift devnet market check failed: ${marketError}`);
     } else if (marketInfo && !marketInfo.supported && marketInfo.reason) {
       reasons.push(marketInfo.reason);
-    } else if (marketInfo?.oracleStale && marketInfo.oracleReason) {
+    } else if (marketInfo?.oracleStale) {
       reasons.push(
-        `${marketInfo.marketSymbol ?? cleanSymbol}: ${marketInfo.oracleReason} On-chain Drift devnet order placement is disabled while the devnet oracle is stale.`
+        `Drift devnet oracles are stale, so orders cannot fill on devnet. On mainnet this same flow places the order.${
+          marketInfo.oracleReason ? ` (${marketInfo.oracleReason})` : ""
+        }`
       );
     }
     if (sizedOrder && !sizedOrder.valid && sizedOrder.reason) {
@@ -366,7 +368,6 @@ export function DriftExecutionPanel({
     blockedReasons,
     marketError,
     marketInfo,
-    cleanSymbol,
     sizedOrder,
     connected,
     status,
@@ -957,6 +958,19 @@ export function DriftExecutionPanel({
               </div>
             </div>
           </div>
+
+          {marketInfo?.oracleStale && (
+            <div className="mt-3 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--warn-text)]">
+              <strong>Devnet oracle notice:</strong> Drift devnet oracles are
+              stale, so orders cannot fill on devnet. On mainnet this same flow
+              places the order.
+              {marketInfo.oracleReason ? (
+                <span className="mt-1 block font-mono text-[11px] text-[var(--text-secondary)]">
+                  {marketInfo.oracleReason}
+                </span>
+              ) : null}
+            </div>
+          )}
 
           {marketInfo?.supported &&
             sizedOrder?.valid &&
