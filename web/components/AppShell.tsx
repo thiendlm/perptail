@@ -141,14 +141,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-void)]">
         <div className="mx-auto flex max-w-[1280px] flex-col gap-3 px-4 py-5 text-xs text-[var(--text-secondary)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <a
               href="https://www.coingecko.com/en/api"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] underline decoration-[var(--border-muted)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
             >
-              <span>Data provided by CoinGecko</span>
+              <span>Data by CoinGecko API</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href="https://www.geckoterminal.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)] underline decoration-[var(--border-muted)] underline-offset-4 transition-colors duration-150 hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
+            >
+              <span>On-chain data provided by GeckoTerminal</span>
               <ExternalLink className="h-3 w-3" />
             </a>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">

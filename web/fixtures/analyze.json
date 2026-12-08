@@ -90,9 +90,20 @@
     "fees_r_per_trade": 0.1,
     "funding_r_per_trade": -0.05
   },
-  "source_detail": "demo-fixture",
+  "source_detail": "coingecko-onchain:solana:demo-pool",
+  "history_candles": "coingecko-onchain:solana:demo-pool",
   "attribution": {
-    "text": "Data provided by CoinGecko",
+    "text": "Data by CoinGecko API",
     "url": "https://www.coingecko.com/en/api"
-  }
+  },
+  "attributions": [
+    {
+      "text": "Data by CoinGecko API",
+      "url": "https://www.coingecko.com/en/api"
+    },
+    {
+      "text": "On-chain data provided by GeckoTerminal",
+      "url": "https://www.geckoterminal.com"
+    }
+  ]
 }

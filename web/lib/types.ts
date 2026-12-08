@@ -6,8 +6,9 @@
 export type TradeSide = "long" | "short";
 
 export interface Attribution {
+  source?: string;
   text: string;
-  url: string;
+  url: string | null;
 }
 
 export interface HealthResponse {
@@ -51,6 +52,7 @@ export interface MonitorResponse {
   rows: MonitorRow[];
   errors?: string[];
   attribution?: Attribution;
+  attributions?: Attribution[];
 }
 
 export interface Signal {
@@ -142,6 +144,7 @@ export interface AuditResponse {
   summary: AuditSummary;
   assumptions?: string[];
   attribution?: Attribution;
+  attributions?: Attribution[];
 }
 
 export interface Candle {
@@ -178,6 +181,7 @@ export interface AnalyzeResponse {
   source_detail?: string;
   history_candles?: string;
   attribution?: Attribution;
+  attributions?: Attribution[];
 }
 
 export interface RiskRequest {
@@ -198,7 +202,79 @@ export interface RiskCheckItem {
   id: string;
   ok: boolean;
   hard?: boolean;
+  info?: boolean;
   message: string;
+}
+
+export interface TokenSecurityResponse {
+  symbol?: string;
+  applicable?: boolean;
+  is_solana?: boolean;
+  on_solana?: boolean;
+  available?: boolean;
+  network?: string | null;
+  status?: string | null;
+  mint?: string | null;
+  address?: string | null;
+  token_address?: string | null;
+  coin_id?: string | null;
+  resolved_by?: string | null;
+  token_name?: string | null;
+  token_symbol?: string | null;
+  gt_score?: number | null;
+  gt_verified?: boolean | null;
+  honeypot?: boolean | string | null;
+  is_honeypot?: boolean | string | null;
+  mint_authority?: boolean | string | null;
+  mint_authority_enabled?: boolean | null;
+  is_mintable?: boolean | null;
+  freeze_authority?: boolean | string | null;
+  freeze_authority_enabled?: boolean | null;
+  is_freezable?: boolean | null;
+  top_10_holders_share?: number | null;
+  top10_holders_pct?: number | null;
+  top_10_holders_pct?: number | null;
+  holder_concentration_pct?: number | null;
+  holder_concentration?: number | null;
+  developer_holding_share?: number | null;
+  holders_count?: number | null;
+  holders?: {
+    count?: number | null;
+    top_10_pct?: number | null;
+    distribution_percentage?: {
+      top_10?: number | string | null;
+    };
+  };
+  checks?: RiskCheckItem[];
+  verdict?: string[] | string | null;
+  blocked?: boolean;
+  note?: string | null;
+  reason?: string | null;
+  message?: string | null;
+  attribution?: Attribution | null;
+  attributions?: Attribution[];
+}
+
+export interface NormalizedTokenSecurity {
+  symbol: string;
+  isSolana: boolean;
+  available: boolean;
+  mint: string | null;
+  tokenName: string | null;
+  gtVerified: boolean | null;
+  gtScore: number | null;
+  isHoneypot: boolean | null;
+  mintAuthority: boolean | null;
+  freezeAuthority: boolean | null;
+  top10HoldersPct: number | null;
+  developerHoldingPct: number | null;
+  holdersCount: number | null;
+  checks: RiskCheckItem[];
+  verdict: "pass" | "warn" | "danger" | "not_solana" | "unavailable";
+  verdictLines: string[];
+  blocked: boolean;
+  note: string | null;
+  attributions: Attribution[];
 }
 
 export interface RiskResponse {
@@ -222,7 +298,9 @@ export interface RiskResponse {
   r_multiple_targets: number[];
   checks: RiskCheckItem[];
   blocked: boolean;
+  token_security?: TokenSecurityResponse | null;
   attribution?: Attribution;
+  attributions?: Attribution[];
 }
 
 export interface CaseStudy {

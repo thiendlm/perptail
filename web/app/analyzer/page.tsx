@@ -7,10 +7,13 @@ import {
   AlertTriangle,
   ShieldAlert,
   CheckCircle2,
-  ExternalLink,
 } from "lucide-react";
-import { getAnalyze, API_BASE_URL } from "@/lib/api";
-import type { AnalyzeResponse } from "@/lib/types";
+import { getAnalyze, getTokenSecurity, API_BASE_URL } from "@/lib/api";
+import type {
+  AnalyzeResponse,
+  Attribution,
+  TokenSecurityResponse,
+} from "@/lib/types";
 import {
   formatInputNumber,
   formatLosingBookGap,
@@ -20,8 +23,20 @@ import {
   formatUtcTime,
   getRGapTotal,
 } from "@/lib/format";
+import {
+  BINANCE_ATTRIBUTION,
+  COINGECKO_API_ATTRIBUTION,
+  GECKOTERMINAL_ATTRIBUTION,
+  formatCandleSourceLabel,
+  isBinanceSource,
+  isOnchainSource,
+  resolveAttributions,
+} from "@/lib/attribution";
+import { normalizeTokenSecurity } from "@/lib/tokenSecurity";
+import { AttributionBar } from "@/components/AttributionBar";
 import { CandlestickChart } from "@/components/CandlestickChart";
 import { TermTooltip } from "@/components/TermTooltip";
+import { TokenSecurityBadge } from "@/components/TokenSecurityBadge";
 
 const POPULAR_COINS = ["SOL", "BTC", "ETH", "JUP", "WIF"] as const;
 const TIMEFRAMES = ["5m", "15m", "30m", "1h", "4h"] as const;
@@ -38,6 +53,10 @@ function AnalyzerContent() {
   const [data, setData] = useState<AnalyzeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rawSecurity, setRawSecurity] = useState<TokenSecurityResponse | null>(
+    null
+  );
+  const [secLoading, setSecLoading] = useState(false);
 
   const loadAnalysis = useCallback(
     async (sym: string, timeframe: string, days: number) => {
@@ -62,6 +81,26 @@ function AnalyzerContent() {
   useEffect(() => {
     void loadAnalysis(activeSymbol, tf, lookbackDays);
   }, [activeSymbol, tf, lookbackDays, loadAnalysis]);
+
+  useEffect(() => {
+    let active = true;
+    setSecLoading(true);
+    setRawSecurity(null);
+    void (async () => {
+      try {
+        const res = await getTokenSecurity(activeSymbol);
+        if (active) setRawSecurity(res);
+      } catch {
+        // Security badge is supplemental; never block chart analysis if lookup fails
+        if (active) setRawSecurity(null);
+      } finally {
+        if (active) setSecLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeSymbol]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -112,10 +151,46 @@ function AnalyzerContent() {
     history !== undefined &&
     history.inflation_x !== null &&
     Number.isFinite(history.inflation_x);
-  const attribution = data?.attribution ?? {
-    text: "Data provided by CoinGecko",
-    url: "https://www.coingecko.com/en/api",
-  };
+
+  const isBinanceChart = isBinanceSource(data?.source, data?.source_detail);
+  const isOnchainChart =
+    !isBinanceChart && isOnchainSource(data?.source, data?.source_detail);
+  const candleSourceLabel = data
+    ? formatCandleSourceLabel(data.source, data.source_detail)
+    : "—";
+
+  const chartFallbackAttributions: Attribution[] = isBinanceChart
+    ? [BINANCE_ATTRIBUTION]
+    : isOnchainChart
+      ? [COINGECKO_API_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION]
+      : [COINGECKO_API_ATTRIBUTION];
+
+  const chartAttributions = resolveAttributions({
+    attributions: data?.attributions,
+    attribution: isBinanceChart ? undefined : data?.attribution,
+    fallback: chartFallbackAttributions,
+    preferFallbackOverLegacy: true,
+  });
+
+  const isBinanceHistory = isBinanceSource(data?.history_candles);
+  const isOnchainHistory =
+    !isBinanceHistory && isOnchainSource(data?.history_candles);
+  const historyFallbackAttributions: Attribution[] = data?.history_candles
+    ? isBinanceHistory
+      ? [BINANCE_ATTRIBUTION]
+      : isOnchainHistory
+        ? [COINGECKO_API_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION]
+        : [COINGECKO_API_ATTRIBUTION]
+    : chartFallbackAttributions;
+
+  const historyAttributions = resolveAttributions({
+    attributions: data?.attributions,
+    attribution: isBinanceHistory ? undefined : data?.attribution,
+    fallback: historyFallbackAttributions,
+    preferFallbackOverLegacy: true,
+  });
+
+  const tokenSecurity = normalizeTokenSecurity(activeSymbol, rawSecurity);
 
   return (
     <div className="space-y-8">
@@ -147,26 +222,27 @@ function AnalyzerContent() {
                 <span>Candle source</span>
                 <span
                   className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
-                    data.source === "coingecko"
+                    !isBinanceChart
                       ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
                       : "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
                   }`}
                 >
-                  {data.source}
+                  {candleSourceLabel}
                 </span>
               </div>
-              <a
-                href={attribution.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                <span>{attribution.text}</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+              <AttributionBar items={chartAttributions} bordered />
             </div>
           )}
         </div>
+
+        {/* Compact Solana token security badge (shown for Solana tokens only) */}
+        {(tokenSecurity?.isSolana || secLoading) && (
+          <TokenSecurityBadge
+            security={tokenSecurity}
+            loading={secLoading}
+            symbol={activeSymbol}
+          />
+        )}
       </header>
 
       {/* Controls */}
@@ -297,16 +373,23 @@ function AnalyzerContent() {
             />
           )}
 
-          {data?.source_detail && (
+          {data && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
-              <span className="break-all font-mono">
-                Chart: {data.source} ({data.source_detail})
-              </span>
-              {data.history_candles && (
-                <span className="break-all font-mono">
-                  Replay: {data.history_candles}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
+                <span className="break-all">
+                  Chart: {candleSourceLabel}
+                  {data.source_detail ? ` (${data.source_detail})` : ""}
                 </span>
-              )}
+                {data.history_candles && (
+                  <span className="break-all">
+                    Replay:{" "}
+                    {isBinanceHistory
+                      ? `Binance (${data.history_candles})`
+                      : data.history_candles}
+                  </span>
+                )}
+              </div>
+              <AttributionBar items={chartAttributions} compact />
             </div>
           )}
         </section>
@@ -531,6 +614,10 @@ function AnalyzerContent() {
                     {tf} over this window. Check risk carefully before trading.
                   </div>
                 )}
+
+                <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
+                  <AttributionBar items={historyAttributions} compact />
+                </div>
               </>
             ) : (
               <p className="mt-3 text-xs text-[var(--text-muted)]">
