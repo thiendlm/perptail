@@ -150,7 +150,10 @@ cannot be read, a failing **soft** `token_security` check says so (it never bloc
 - **SOFT** (warnings): `token_mint_authority` set, freeze authority on a verified token,
   `token_gt_score` < 50, `token_top10_holders` > 50 %, `token_developer_holding` > 10 %.
 - A value that is not reported never blocks; it fails as a warning ("not reported").
-- `verdict`: headline (`BLOCK:` / `CAUTION:` / `No red flags...`) then each failed check.
+  Exception: `is_honeypot` unknown on a `gt_verified` token is an info note: the check
+  passes and carries `"info": true`. On an unverified token it stays a warning.
+- `verdict`: headline (`BLOCK:` / `CAUTION:` / `No red flags...`), each failed check, then
+  info notes prefixed `Info: `.
 - 422 when both or neither of `symbol` / `address` are given or the address is not base58.
 
 `GET /api/case-studies` → contents of `docs/data/case-studies.json`.

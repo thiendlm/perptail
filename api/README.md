@@ -225,8 +225,10 @@ check errs on the safe side.
    | `token_developer_holding` | developer wallet holds > 10 % | soft |
 
    A field GeckoTerminal does not report never blocks; the check fails as a warning
-   ("not reported"). GeckoTerminal currently answers `is_honeypot: "unknown"` for JUP and
-   WIF, so both show that warning. If token info cannot be read at all, `/api/risk` adds a
+   ("not reported"). Exception: `is_honeypot` unknown on a `gt_verified` token is an info
+   note (check passes with `info: true`, listed as `Info: ...` at the end of `verdict`); on
+   an unverified token it stays a warning. GeckoTerminal currently answers
+   `is_honeypot: "unknown"` for JUP and WIF (both verified), so they only get the note. If token info cannot be read at all, `/api/risk` adds a
    failing soft `token_security` check (the trade is not blocked by an outage).
 4. `verdict`: a headline (`BLOCK:` / `CAUTION: n warning(s)` / `No red flags ...`) and the
    message of every failed check. Examples: [`examples/token_security_JUP.json`](examples/token_security_JUP.json),
