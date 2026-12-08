@@ -36,6 +36,7 @@ import {
 } from "@/lib/attribution";
 import { AttributionBar } from "@/components/AttributionBar";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
+import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
 import { TermTooltip } from "@/components/TermTooltip";
 
 const SIGNAL_PLACEHOLDER =
@@ -204,6 +205,18 @@ export default function AuditPage() {
     fallback: auditFallbackAttributions,
     preferFallbackOverLegacy: true,
   });
+  const parsedMakerFee = parseDecimal(makerPct);
+  const parsedTakerFee = parseDecimal(takerPct);
+  const currentFees = {
+    maker:
+      (Number.isFinite(parsedMakerFee) && parsedMakerFee >= 0
+        ? parsedMakerFee
+        : 0.02) / 100,
+    taker:
+      (Number.isFinite(parsedTakerFee) && parsedTakerFee >= 0
+        ? parsedTakerFee
+        : 0.05) / 100,
+  };
   const hasInflationRatio =
     summary !== undefined &&
     summary.inflation_x !== null &&
@@ -827,6 +840,14 @@ export default function AuditPage() {
           </div>
         )}
       </section>
+
+      {/* Proof-of-Check: Timestamp this Claimed vs Real Audit on Solana Devnet */}
+      <ProofOfCheckPanel
+        mode="audit"
+        signalText={signalText}
+        fees={currentFees}
+        audit={auditResult}
+      />
     </div>
   );
 }
