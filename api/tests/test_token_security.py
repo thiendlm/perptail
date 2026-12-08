@@ -41,10 +41,14 @@ def test_jup_security(api):
     assert body["is_honeypot"] is None  # GeckoTerminal says "unknown"
     assert body["top_10_holders_share"] == pytest.approx(0.646886)
     assert body["developer_holding_share"] == 0.0
-    # Top 10 holders own 64.7 % (> 50 %) and the honeypot status is unknown: warnings only.
-    assert failed(body) == {"token_top10_holders": False, "token_honeypot": False}
+    # Top 10 holders own 64.7 % (> 50 %): one warning. Honeypot unknown on a verified
+    # token is only an info note.
+    assert failed(body) == {"token_top10_holders": False}
     assert not body["blocked"]
-    assert body["verdict"][0].startswith("CAUTION: 2 warning")
+    assert body["verdict"][0].startswith("CAUTION: 1 warning")
+    honeypot = next(c for c in body["checks"] if c["id"] == "token_honeypot")
+    assert honeypot["ok"] and honeypot.get("info") is True
+    assert body["verdict"][-1].startswith("Info: Honeypot status not reported")
     assert texts(body) == [CG, GT]
     assert body["attributions"][1]["url"] == "https://www.geckoterminal.com"
 
@@ -53,8 +57,9 @@ def test_wif_security(api):
     body = api.get("/api/token-security", params={"symbol": "WIF"}).json()
     assert body["address"] == WIF_MINT and body["gt_score"] == pytest.approx(84, abs=1)
     assert body["top_10_holders_share"] == pytest.approx(0.451055)
-    assert failed(body) == {"token_honeypot": False}
+    assert failed(body) == {}
     assert not body["blocked"]
+    assert body["verdict"][0] == "No red flags in GeckoTerminal token info."
 
 
 def test_by_address_matches_by_symbol(api):
@@ -99,6 +104,9 @@ SAFE = {"symbol": "X", "gt_score": 80, "gt_verified": True, "mint_authority": "n
      {"token_top10_holders": False}),
     ({"developer_holding_percentage": "10.5"}, {"token_developer_holding": False}),
     ({"developer_holding_percentage": None}, {"token_developer_holding": False}),
+    ({"is_honeypot": "unknown"}, {}),  # verified: info note only
+    ({"is_honeypot": "unknown", "gt_verified": False}, {"token_honeypot": False}),
+    ({"is_honeypot": None, "gt_verified": None}, {"token_honeypot": False}),
 ])
 def test_security_rules(change, expected):
     checks = security_checks(normalize({**SAFE, **change}))
