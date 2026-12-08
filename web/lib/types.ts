@@ -293,6 +293,9 @@ export interface RiskResponse {
   funding_rate: number | null;
   funding_interval_h?: number;
   funding_source?: string;
+  /** Live price (CoinGecko) the entry was checked against (`entry_near_market`). */
+  market_price?: number | null;
+  market_price_source?: string;
   funding_drag_r: number | null;
   fee_r: number;
   r_multiple_targets: number[];

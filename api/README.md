@@ -176,7 +176,19 @@ fee_r      = taker × (entry + stop) × size_base / risk_usd               (in a
 ```
 
 Hard checks (`blocked` if any fails): stop beyond liquidation, funding drag > 0.25R,
-leverage above the venue max, risk_pct > 2 % (`risk_pct` is a decimal: 0.01 = 1 %).
+leverage above the venue max, risk_pct > 2 % (`risk_pct` is a decimal: 0.01 = 1 %), and
+`entry_near_market` (stale setup):
+
+```
+market_price = CoinGecko price of the venue's ticker when liquid, else median of liquid venues
+blocked when |entry − market_price| > max(1 % × market_price, 0.5 × |entry − stop|)
+```
+
+Message: "Setup is stale: entry X vs market Y; update entry." No live price also fails it.
+The response carries `market_price` and `market_price_source`. Why: sizing uses
+|entry − stop|; a past signal's entry far from the market makes the real stop distance (and
+the real risk) much larger than the 1 % the size was computed for. The web Trade page also
+re-runs `/api/risk` with `entry` = the actual order price right before the wallet signs.
 Funding unavailable also fails the funding check (we cannot prove it is safe).
 Soft checks (warnings): margin larger than the account, fees > 0.1R, and
 `stop_liq_buffer`:

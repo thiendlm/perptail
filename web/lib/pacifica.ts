@@ -17,6 +17,13 @@ export const PACIFICA_TESTNET_FAUCET_URL = "https://test-app.pacifica.fi/faucet"
 /** The testnet app's trade page holds the Deposit button. */
 export const PACIFICA_TESTNET_DEPOSIT_URL = "https://test-app.pacifica.fi/trade/SOL";
 
+/** Mock USDP mint the testnet faucet mints on Solana devnet (6 decimals). */
+export const PACIFICA_TESTNET_USDP_MINT = "USDPqRbLidFGufty2s3oizmDEKdqx7ePTqzDMbf5ZKM";
+/** Pacifica's minimum deposit, in USD. */
+export const PACIFICA_MIN_DEPOSIT_USD = 10;
+/** Devnet SOL needed to pay the deposit transaction fee (rough, generous). */
+export const MIN_DEVNET_SOL_FOR_FEES = 0.01;
+
 /** How long (ms) a signed message stays valid. Pacifica's default is 30 000. */
 export const DEFAULT_EXPIRY_WINDOW_MS = 30_000;
 
@@ -314,6 +321,69 @@ export function computePacificaOrderSize(params: {
 }
 
 // ---------------------------------------------------------------------------
+// Onboarding (wallet → mock USDP → first deposit)
+// ---------------------------------------------------------------------------
+
+export interface OnboardingStep {
+  id: "devnet_sol" | "usdp_in_wallet" | "deposited";
+  label: string;
+  /** true = done, false = not yet, null = still checking. */
+  done: boolean | null;
+  detail: string;
+}
+
+/**
+ * The three steps a new wallet needs before it can trade on Pacifica testnet.
+ * A missing Pacifica account is an expected state here, not an error.
+ */
+export function onboardingSteps(params: {
+  solBalance: number | null;
+  usdpBalance: number | null;
+  deposited: boolean | null;
+  depositPending?: boolean;
+}): OnboardingStep[] {
+  const { solBalance, usdpBalance, deposited, depositPending = false } = params;
+  const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return [
+    {
+      id: "devnet_sol",
+      label: "Devnet SOL for fees",
+      done: solBalance === null ? null : solBalance >= MIN_DEVNET_SOL_FOR_FEES,
+      detail:
+        solBalance === null ? "Checking…" : `${fmt(solBalance)} SOL on devnet`,
+    },
+    {
+      id: "usdp_in_wallet",
+      label: "Mock USDP in wallet (faucet)",
+      done:
+        deposited === true
+          ? true
+          : usdpBalance === null
+            ? null
+            : usdpBalance >= PACIFICA_MIN_DEPOSIT_USD,
+      detail:
+        usdpBalance === null
+          ? "Checking…"
+          : `${fmt(usdpBalance)} USDP in wallet` +
+            (deposited === true ? "" : ` (need ≥ ${PACIFICA_MIN_DEPOSIT_USD})`),
+    },
+    {
+      id: "deposited",
+      label: "Deposited on Pacifica testnet",
+      done: deposited,
+      detail:
+        deposited === true
+          ? "Pacifica testnet account active"
+          : depositPending
+            ? "Deposit seen, waiting for Pacifica to credit it…"
+            : deposited === false
+              ? `No deposit yet (minimum $${PACIFICA_MIN_DEPOSIT_USD})`
+              : "Checking…",
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
 // REST client (testnet only)
 // ---------------------------------------------------------------------------
 
@@ -364,6 +434,14 @@ export interface PacificaOpenOrder {
   cancelled_amount: string;
   order_type: string;
   reduce_only: boolean;
+  created_at: number;
+}
+
+export interface PacificaBalanceEvent {
+  amount: string;
+  balance: string;
+  pending_balance: string;
+  event_type: string;
   created_at: number;
 }
 
@@ -460,6 +538,35 @@ export class PacificaTestnetClient {
     return this.request<PacificaAccountInfo>(
       `/account?account=${encodeURIComponent(account)}`
     );
+  }
+
+  /**
+   * Balance events (deposits, trades, funding). Unlike GET /account, it answers 200 with []
+   * for a wallet that never deposited, so polling it does not produce 404s.
+   */
+  getBalanceHistory(account: string, limit = 1): Promise<PacificaBalanceEvent[]> {
+    return this.request<PacificaBalanceEvent[]>(
+      `/account/balance/history?account=${encodeURIComponent(account)}&limit=${limit}`
+    );
+  }
+
+  /**
+   * Account info, or null when the wallet has no Pacifica testnet account yet (expected
+   * before the first deposit). Checks balance history first to avoid a 404 request.
+   */
+  async getAccountIfRegistered(
+    account: string
+  ): Promise<{ info: PacificaAccountInfo | null; depositPending: boolean }> {
+    const history = await this.getBalanceHistory(account);
+    if (history.length === 0) return { info: null, depositPending: false };
+    try {
+      return { info: await this.getAccount(account), depositPending: false };
+    } catch (err) {
+      if (err instanceof PacificaApiError && err.isNotRegistered) {
+        return { info: null, depositPending: true };
+      }
+      throw err;
+    }
   }
 
   getPositions(account: string): Promise<PacificaPosition[]> {
