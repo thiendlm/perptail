@@ -20,7 +20,7 @@ from perptail.coingecko import ATTRIBUTION, CoinGecko
 from perptail.config import REPO_ROOT
 from perptail.funding_intervals import VenueIntervals
 from perptail.http import UpstreamError
-from perptail.monitor import Monitor
+from perptail.monitor import MIN_OI_USD, MIN_VOL_USD, Monitor
 from perptail.risk import VENUE_RULES, RiskRequest, assess, hourly_funding
 
 CASE_STUDIES = REPO_ROOT / "docs" / "data" / "case-studies.json"
@@ -68,11 +68,15 @@ def create_app(services: Services | None = None) -> FastAPI:
         return {"ok": True, "coingecko": status, "version": __version__}
 
     @app.get("/api/monitor")
-    def monitor(symbols: str = "BTC,ETH,SOL") -> dict[str, Any]:
+    def monitor(symbols: str = "BTC,ETH,SOL", min_oi: float = MIN_OI_USD,
+                min_vol: float = MIN_VOL_USD) -> dict[str, Any]:
         wanted = [s for s in symbols.split(",") if s.strip()]
         if not wanted or len(wanted) > 20:
             raise HTTPException(422, "give 1 to 20 comma-separated symbols")
-        return {**svc().monitor.rows(wanted), "attribution": ATTRIBUTION}
+        if min_oi < 0 or min_vol < 0:
+            raise HTTPException(422, "min_oi and min_vol must be >= 0 (USD)")
+        rows = svc().monitor.rows(wanted, min_oi=min_oi, min_vol=min_vol)
+        return {**rows, "attribution": ATTRIBUTION}
 
     @app.post("/api/audit")
     def audit(body: AuditRequest) -> dict[str, Any]:
