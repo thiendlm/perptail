@@ -98,6 +98,7 @@ function buildTradeHref(trade: AuditedTrade): string | null {
     targets: (trade.targets ?? []).map(formatInputNumber).join(","),
     leverage: String(trade.leverage ?? 5),
     from: "audit",
+    historical: "1",
   });
   return `/trade?${params.toString()}`;
 }

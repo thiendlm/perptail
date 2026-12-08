@@ -127,6 +127,7 @@ function AnalyzerContent() {
         targets: latestSignal.targets.map(formatInputNumber).join(","),
         leverage: String(latestSignal.leverage ?? 5),
         from: "analyzer",
+        historical: "1",
       });
       router.push(`/trade?${params.toString()}`);
       return;
@@ -140,6 +141,7 @@ function AnalyzerContent() {
         targets: fallbackSignal.targets.map(formatInputNumber).join(","),
         leverage: "5",
         from: "analyzer",
+        historical: "1",
       });
       router.push(`/trade?${params.toString()}`);
     }

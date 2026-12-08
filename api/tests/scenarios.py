@@ -19,11 +19,11 @@ ETH long entry 1700 sl 1750 tp 1800 @2026-12-01T00:00Z
 RISK_BODY = {"symbol": "SOL", "side": "long", "entry": 59.3, "stop": 57.5,
              "targets": [61, 63], "account_usd": 1000, "risk_pct": 0.01, "leverage": 10,
              "venue": "drift", "hold_hours": 72}
-RISK_BODY_WIF = {"symbol": "WIF", "side": "long", "entry": 0.40, "stop": 0.38,
-                 "targets": [0.44], "account_usd": 1000, "risk_pct": 0.01, "leverage": 3,
+RISK_BODY_WIF = {"symbol": "WIF", "side": "long", "entry": 0.122, "stop": 0.116,
+                 "targets": [0.134], "account_usd": 1000, "risk_pct": 0.01, "leverage": 3,
                  "venue": "drift", "hold_hours": 24}
-RISK_BODY_BTC = {"symbol": "BTC", "side": "short", "entry": 90000, "stop": 92000,
-                 "targets": [86000], "account_usd": 1000, "risk_pct": 0.01, "leverage": 5,
+RISK_BODY_BTC = {"symbol": "BTC", "side": "short", "entry": 46800, "stop": 48000,
+                 "targets": [44500], "account_usd": 1000, "risk_pct": 0.01, "leverage": 5,
                  "venue": "drift", "hold_hours": 24}
 CLOCKS = ["perptail.candles.now_ms", "perptail.binance.now_ms", "perptail.analyze.now_ms",
           "perptail.audit.now_ms"]

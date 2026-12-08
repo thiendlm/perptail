@@ -122,7 +122,9 @@ shows every item of `attributions` next to the data (logo optional, official ass
 "funding_drag_r","fee_r","r_multiple_targets":[number],"checks":[{"id","ok","message"}],
 "token_security": TokenSecurity, "blocked":bool }`. **`blocked` = true if any hard check
 fails**: stop beyond liquidation, funding drag over the hold > 25 % of 1R, leverage above the
-venue max, risk_pct > 2 %, and the Solana token hard checks below. The token-security
+venue max, risk_pct > 2 %, a stale setup (`entry_near_market`: the gap between entry and the
+live CoinGecko price is over max(1 %, 0.5 × |entry − stop|); the response adds
+`market_price`, `market_price_source`), and the Solana token hard checks below. The token-security
 `checks` are appended to `checks` (ids start with `token_`). For a coin with no Solana mint
 (BTC, ETH...) one passing `token_security` check says "Not applicable: ...". When token info
 cannot be read, a failing **soft** `token_security` check says so (it never blocks).

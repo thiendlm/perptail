@@ -63,7 +63,8 @@ interface PacificaExecutionPanelProps {
   leverage?: number;
   /** Venue the /api/risk numbers were computed for (Pacifica has its own leverage/maintenance rules). */
   riskVenue?: string;
-  onRecheckRisk: () => Promise<RiskResponse | null>;
+  /** Re-run /api/risk; `entry` overrides the form entry with the actual order price. */
+  onRecheckRisk: (overrides?: { entry?: number }) => Promise<RiskResponse | null>;
 }
 
 interface LastOrder {
@@ -354,10 +355,24 @@ export function PacificaExecutionPanel({
     setError(null);
     setBusy("recheck");
     try {
-      // Re-check the live risk guardrails right before asking the wallet to sign.
-      const latest = await onRecheckRisk();
+      // 1. The actual order price: the limit price near the fresh mark, or the mark itself.
+      const freshPrices = await client.getPrices();
+      setPrices(freshPrices);
+      const freshMark = Number(freshPrices.find((p) => p.symbol === cleanSymbol)?.mark);
+      if (!Number.isFinite(freshMark) || freshMark <= 0) {
+        setError(`No Pacifica testnet mark price for ${cleanSymbol}. Nothing was signed.`);
+        return;
+      }
+      const limitPx = limitPriceNearMark(pacSide, freshMark, market.tick_size, LIMIT_OFFSET_PCT);
+      const orderPrice = orderMode === "limit" ? Number(limitPx) : freshMark;
+
+      // 2. Re-check the risk guardrails with entry = that order price, so the size and the
+      //    2 % rule use the real distance to the stop (not a stale form entry).
+      const latest = await onRecheckRisk({ entry: orderPrice });
       if (!latest) {
-        setError("Pre-sign /api/risk re-check failed. Nothing was signed.");
+        setError(
+          `Pre-sign /api/risk re-check at the order price ${orderPrice} failed (is the stop still on the right side?). Nothing was signed.`
+        );
         return;
       }
       if (latest.blocked) {
@@ -365,16 +380,13 @@ export function PacificaExecutionPanel({
           .filter((c) => !c.ok && c.hard !== false && !c.info)
           .map((c) => c.message);
         setError(
-          `Blocked on pre-sign /api/risk re-check: ${hard.join(" · ") || "a hard guardrail failed."}`
+          `Blocked on pre-sign /api/risk re-check at the order price ${orderPrice}: ${hard.join(" · ") || "a hard guardrail failed."}`
         );
         return;
       }
-      const freshPrices = await client.getPrices();
-      setPrices(freshPrices);
-      const freshMark = Number(freshPrices.find((p) => p.symbol === cleanSymbol)?.mark);
       const fresh = computePacificaOrderSize({
         sizeBase: latest.size_base,
-        markPrice: Number.isFinite(freshMark) ? freshMark : null,
+        markPrice: freshMark,
         market,
         availableToSpendUsd: availableUsd,
         leverage: leverage ?? null,
@@ -389,7 +401,7 @@ export function PacificaExecutionPanel({
       let description: string;
       let result: unknown;
       if (orderMode === "limit") {
-        const px = limitPriceNearMark(pacSide, freshMark, market.tick_size, LIMIT_OFFSET_PCT);
+        const px = limitPx;
         description = `LIMIT ${pacSide === "bid" ? "BUY" : "SELL"} ${fresh.amount} ${cleanSymbol} @ ${px}`;
         result = await signAndSend(
           "create_order",
@@ -676,7 +688,8 @@ export function PacificaExecutionPanel({
           />
         </div>
         <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
-          Size comes from <code className="font-mono">/api/risk</code> size_base, rounded down to the
+          Size comes from <code className="font-mono">/api/risk</code> size_base (re-run at the
+          actual order price right before signing), rounded down to the
           Pacifica lot size{sized.cappedByMargin ? " and capped by your available margin × leverage" : ""}.
           {orderMode === "limit"
             ? " A LIMIT priced slightly through the mark fills on the thin testnet book but never at a worse price."

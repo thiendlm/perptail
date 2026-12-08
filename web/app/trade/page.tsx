@@ -19,6 +19,7 @@ import type {
   TradeSide,
 } from "@/lib/types";
 import {
+  formatInputNumber,
   formatPct,
   formatPrice,
   formatUsd,
@@ -40,10 +41,17 @@ import { TermTooltip } from "@/components/TermTooltip";
 import { TokenSecurityPanel } from "@/components/TokenSecurityPanel";
 import { ExecutionVenueTabs } from "@/components/ExecutionVenueTabs";
 import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
+import { carryHistoricalSetup, type CarriedSetup } from "@/lib/carryOver";
 
 function TradeContent() {
   const searchParams = useSearchParams();
   const sourceParam = searchParams.get("from");
+  // Audit and Analyzer setups are past signals: re-anchor them on the live price.
+  const isHistoricalSetup =
+    searchParams.get("historical") === "1" ||
+    sourceParam === "audit" ||
+    sourceParam === "analyzer";
+  const [carried, setCarried] = useState<CarriedSetup | null>(null);
 
   const [symbol, setSymbol] = useState(
     (searchParams.get("symbol") ?? "SOL").toUpperCase()
@@ -88,6 +96,7 @@ function TradeContent() {
     if (qStop) setStop(qStop);
     if (qTargets !== null) setTargetsText(qTargets);
     if (qLev) setLeverage(qLev);
+    setCarried(null);
   }, [searchParams]);
 
   const parsedTargets = useMemo(
@@ -99,8 +108,15 @@ function TradeContent() {
     [targetsText]
   );
 
-  const evaluateRisk = useCallback(async (): Promise<RiskResponse | null> => {
-    const entryNum = parseDecimal(entry);
+  /**
+   * Run /api/risk on the form. With `overrides.entry` (the actual order price, used right
+   * before signing) it is a pure check: the result is returned, not shown in the form.
+   */
+  const evaluateRisk = useCallback(async (
+    overrides?: { entry?: number }
+  ): Promise<RiskResponse | null> => {
+    const isOverride = overrides?.entry !== undefined;
+    const entryNum = overrides?.entry ?? parseDecimal(entry);
     const stopNum = parseDecimal(stop);
     const accountNum = parseDecimal(accountUsd);
     const riskPctNum = parseDecimal(riskPctDisplay);
@@ -119,6 +135,7 @@ function TradeContent() {
       !Number.isFinite(levNum) ||
       levNum <= 0
     ) {
+      if (isOverride) return null;
       setRisk(null);
       setError(
         "Enter positive numbers for entry, stop, account, risk %, and leverage."
@@ -126,8 +143,10 @@ function TradeContent() {
       return null;
     }
 
-    setLoading(true);
-    setError(null);
+    if (!isOverride) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await postRisk({
         symbol: symbol.trim().toUpperCase() || "SOL",
@@ -144,9 +163,10 @@ function TradeContent() {
         venue,
         hold_hours: Number.isFinite(holdNum) && holdNum >= 0 ? holdNum : 72,
       });
-      setRisk(res);
+      if (!isOverride) setRisk(res);
       return res;
     } catch (err) {
+      if (isOverride) return null;
       setRisk(null);
       setError(
         err instanceof Error
@@ -155,7 +175,7 @@ function TradeContent() {
       );
       return null;
     } finally {
-      setLoading(false);
+      if (!isOverride) setLoading(false);
     }
   }, [
     symbol,
@@ -176,6 +196,34 @@ function TradeContent() {
     }, 220);
     return () => window.clearTimeout(handle);
   }, [evaluateRisk]);
+
+  // Historical setup: once /api/risk reports the live price, use it as the entry and keep
+  // the stop / targets only where they are still on the correct side.
+  useEffect(() => {
+    if (!isHistoricalSetup || carried || !risk?.market_price) return;
+    if (risk.symbol?.toUpperCase() !== symbol.trim().toUpperCase()) return;
+    const next = carryHistoricalSetup({
+      side,
+      originalEntry: parseDecimal(entry),
+      stop: parseDecimal(stop),
+      targets: parsedTargets,
+      marketPrice: Number(formatInputNumber(risk.market_price)),
+    });
+    setCarried(next);
+    setEntry(formatInputNumber(next.entry));
+    if (next.droppedTargets.length > 0) {
+      setTargetsText(next.targets.map(formatInputNumber).join(","));
+    }
+  }, [isHistoricalSetup, carried, risk, symbol, side, entry, stop, parsedTargets]);
+
+  const carryOverBlock =
+    carried && carried.entry === parseDecimal(entry)
+      ? !carried.stopOk
+        ? `Historical stop ${stop} is on the wrong side of the live price ${formatInputNumber(carried.entry)}; set a new stop.`
+        : parsedTargets.length === 0
+          ? `Every historical target is on the wrong side of the live price ${formatInputNumber(carried.entry)}; set new targets.`
+          : null
+      : null;
 
   useEffect(() => {
     const cleanSymbol = symbol.trim().toUpperCase();
@@ -225,8 +273,15 @@ function TradeContent() {
         (risk.side && risk.side !== side))
   );
   const blocked =
-    !risk || isRiskStale || risk.blocked || Boolean(error) || loading;
-  const blockedReasons = error
+    !risk ||
+    isRiskStale ||
+    risk.blocked ||
+    Boolean(error) ||
+    loading ||
+    Boolean(carryOverBlock);
+  const blockedReasons = carryOverBlock
+    ? [carryOverBlock]
+    : error
     ? [error]
     : (loading || isRiskStale) && (!risk || isRiskStale)
       ? ["Waiting for live risk check…"]
@@ -316,6 +371,15 @@ function TradeContent() {
             {sourceParam && (
               <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
                 Setup carried from {sourceParam}
+              </span>
+            )}
+            {carried && (
+              <span className="pt-pill border border-[var(--warn-border)] text-[var(--warn-text)]">
+                Historical entry {formatInputNumber(carried.originalEntry)} replaced by live price{" "}
+                {formatInputNumber(carried.entry)}
+                {carried.droppedTargets.length > 0
+                  ? ` · dropped targets ${carried.droppedTargets.map(formatInputNumber).join(", ")}`
+                  : ""}
               </span>
             )}
           </div>

@@ -50,7 +50,8 @@ interface DriftExecutionPanelProps {
   estimatedMarginUsd?: number | null;
   entryPrice?: number;
   leverage?: number;
-  onRecheckRisk: () => Promise<RiskResponse | null>;
+  /** Re-run /api/risk; `entry` overrides the form entry with the actual order price. */
+  onRecheckRisk: (overrides?: { entry?: number }) => Promise<RiskResponse | null>;
 }
 
 function decodeBase64Transaction(base64: string): Transaction {
