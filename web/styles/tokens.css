@@ -1,0 +1,121 @@
+/* PerpTail Design Tokens — single source of truth for colors, spacing, radius, and type scale.
+ * Dark "trading terminal" theme is default; light theme activates via [data-theme="light"].
+ */
+
+:root {
+  /* Color palette — Dark trading terminal (default) */
+  --bg-canvas: #090c11;
+  --bg-surface: #10151e;
+  --bg-surface-2: #161d29;
+  --bg-surface-3: #1e2738;
+  --border-subtle: #232d3f;
+  --border-strong: #34435c;
+
+  --text-primary: #eef2f8;
+  --text-secondary: #9aa7bd;
+  --text-muted: #7c8aa3;
+  --text-inverse: #090c11;
+
+  /* Semantic trading colors */
+  --profit: #22c55e;
+  --profit-text: #4ade80;
+  --profit-bg: rgba(34, 197, 94, 0.13);
+  --profit-border: rgba(74, 222, 128, 0.32);
+
+  --loss: #ef4444;
+  --loss-text: #f87171;
+  --loss-bg: rgba(239, 68, 68, 0.13);
+  --loss-border: rgba(248, 113, 113, 0.34);
+
+  --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-border: rgba(251, 191, 36, 0.38);
+
+  /* Interactive & Solana highlights */
+  --accent: #38bdf8;
+  --accent-strong: #0ea5e9;
+  --accent-bg: rgba(56, 189, 248, 0.13);
+  --accent-border: rgba(56, 189, 248, 0.36);
+
+  --solana: #a855f7;
+  --solana-text: #c084fc;
+  --solana-bg: rgba(168, 85, 247, 0.14);
+  --solana-border: rgba(192, 132, 252, 0.42);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+  --space-12: 3rem;    /* 48px */
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  /* Typography */
+  --font-sans: var(--font-inter, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --font-mono: var(--font-jetbrains-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
+
+  --text-xs: 0.75rem;    /* 12px */
+  --text-sm: 0.875rem;   /* 14px */
+  --text-base: 0.9375rem;/* 15px */
+  --text-lg: 1.125rem;   /* 18px */
+  --text-xl: 1.375rem;   /* 22px */
+  --text-2xl: 1.75rem;   /* 28px */
+  --text-3xl: 2.25rem;   /* 36px */
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f3f6fb;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #edf1f7;
+  --bg-surface-3: #e1e8f2;
+  --border-subtle: #d5dfec;
+  --border-strong: #b4c2d6;
+
+  --text-primary: #0d1421;
+  --text-secondary: #394861;
+  --text-muted: #52637d;
+  --text-inverse: #ffffff;
+
+  --profit: #15803d;
+  --profit-text: #166534;
+  --profit-bg: rgba(21, 128, 61, 0.11);
+  --profit-border: rgba(21, 128, 61, 0.32);
+
+  --loss: #dc2626;
+  --loss-text: #b91c1c;
+  --loss-bg: rgba(220, 38, 38, 0.11);
+  --loss-border: rgba(220, 38, 38, 0.32);
+
+  --warn: #d97706;
+  --warn-text: #92400e;
+  --warn-bg: rgba(217, 119, 6, 0.13);
+  --warn-border: rgba(217, 119, 6, 0.36);
+
+  --accent: #0284c7;
+  --accent-strong: #0369a1;
+  --accent-bg: rgba(2, 132, 199, 0.10);
+  --accent-border: rgba(2, 132, 199, 0.32);
+
+  --solana: #7e22ce;
+  --solana-text: #6b21a8;
+  --solana-bg: rgba(126, 34, 206, 0.10);
+  --solana-border: rgba(126, 34, 206, 0.35);
+
+  --shadow-sm: 0 1px 2px rgba(13, 20, 33, 0.08);
+  --shadow-md: 0 8px 24px rgba(13, 20, 33, 0.12);
+}
