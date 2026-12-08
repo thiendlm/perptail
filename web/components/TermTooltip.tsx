@@ -17,7 +17,7 @@ const GLOSSARY: Record<GlossaryKey, { title: string; body: string }> = {
   },
   funding: {
     title: "What is Funding?",
-    body: "A periodic payment between longs and shorts (usually every 8 hours) that keeps perpetual futures anchored to spot. Positive funding means longs pay shorts; high APR can quietly eat your R if you hold for days.",
+    body: "A periodic payment between longs and shorts (1h, 4h, or 8h depending on the venue) that keeps perpetual futures anchored to spot. Positive funding means longs pay shorts; high APR can quietly eat your R if you hold for days.",
   },
   basis: {
     title: "What is Basis?",
@@ -25,11 +25,11 @@ const GLOSSARY: Record<GlossaryKey, { title: string; body: string }> = {
   },
   liquidation: {
     title: "What is Liquidation?",
-    body: "The price where your margin is depleted and the exchange forcibly closes your position with extra penalty fees. Your stop-loss must ALWAYS sit safely before the liquidation price.",
+    body: "The price where your margin is depleted and the exchange forcibly closes your position with extra penalty fees. Your stop-loss must always sit safely before the liquidation price.",
   },
   inflation: {
     title: "What is Claimed vs Real Inflation?",
-    body: "Signal channels often count the highest target touched on 100% of the position with zero fees or funding. Real R accounts for partial take-profits, fees, funding, and worst-case candle ordering.",
+    body: "Signal channels often count the highest target touched on 100% of the position with zero fees or funding. Real R accounts for partial take-profits, fees, funding, and worst-case same-minute ordering.",
   },
 };
 
@@ -67,14 +67,14 @@ export function TermTooltip({ term, label }: TermTooltipProps) {
         onClick={() => setOpen((v) => !v)}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:text-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+        className="inline-flex h-4 w-4 items-center justify-center text-[var(--text-muted)] transition-colors duration-150 hover:text-[var(--accent)]"
       >
         <HelpCircle className="h-3.5 w-3.5" />
       </button>
       {open && (
         <span
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-50 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 text-left text-xs font-normal leading-relaxed text-[var(--text-secondary)] shadow-[var(--shadow-md)]"
+          className="absolute bottom-full left-1/2 z-50 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 border border-[var(--border-strong)] bg-[var(--bg-surface-3)] p-3 text-left font-sans text-xs font-normal leading-relaxed tracking-normal normal-case text-[var(--text-body)]"
         >
           <span className="mb-1 block font-semibold text-[var(--text-primary)]">
             {entry.title}

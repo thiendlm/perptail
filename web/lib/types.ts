@@ -30,19 +30,24 @@ export interface VenueFunding {
   volume_24h_usd: number | null;
   funding_interval_h: number;
   funding_interval_source?: string;
+  liquid?: boolean;
+  liquidity_reason?: string | null;
 }
 
 export interface MonitorRow {
   symbol: string;
   coin_id: string | null;
   venues: VenueFunding[];
-  max_funding_spread_apr: number;
-  note: string;
+  max_funding_spread_apr: number | null;
+  note: string | null;
+  max_funding_spread_apr_all?: number | null;
+  note_all?: string | null;
 }
 
 export interface MonitorResponse {
   as_of: string;
   source: string;
+  liquidity?: { min_oi_usd: number; min_vol_usd: number };
   rows: MonitorRow[];
   errors?: string[];
   attribution?: Attribution;

@@ -19,13 +19,12 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
 
   if (closedTrades.length === 0) {
     return (
-      <div className="flex h-52 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
+      <div className="flex h-52 items-center justify-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
         No closed trades to plot yet.
       </div>
     );
   }
 
-  // Build cumulative Claimed R and Real R series starting at 0R
   const claimedPoints: number[] = [0];
   const realPoints: number[] = [0];
   let claimedAcc = 0;
@@ -67,7 +66,10 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
   const zeroY = yScale(0);
   const realFinal = realPoints[realPoints.length - 1] ?? 0;
   const claimedFinal = claimedPoints[claimedPoints.length - 1] ?? 0;
-  const realStroke = realFinal >= 0 ? "var(--profit)" : "var(--loss)";
+
+  // Per docs/DESIGN.md: Claimed R in gray dashed, Real R in Signal Lime
+  const claimedStroke = "var(--text-muted)";
+  const realStroke = "var(--accent)";
 
   const yTicks = [yMax, (yMax + 0) / 2, 0, (yMin + 0) / 2, yMin].filter(
     (v, i, arr) => i === 0 || Math.abs(v - (arr[i - 1] ?? v)) > 0.2
@@ -75,18 +77,19 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
 
   return (
     <div className="w-full">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-            <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--warn)]" />
-            Claimed R ({formatR(claimedFinal)})
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-5">
+          <span className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
+            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[var(--text-muted)]" />
+            <span className="font-mono tabular-nums">
+              Claimed R ({formatR(claimedFinal)})
+            </span>
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
-            <span
-              className="inline-block h-0.5 w-4"
-              style={{ backgroundColor: realStroke }}
-            />
-            Real R ({formatR(realFinal)})
+          <span className="inline-flex items-center gap-2 font-medium text-[var(--text-primary)]">
+            <span className="inline-block h-0.5 w-5 bg-[var(--accent)]" />
+            <span className="font-mono tabular-nums text-[var(--accent)]">
+              Real R ({formatR(realFinal)})
+            </span>
           </span>
         </div>
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -100,7 +103,6 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
         aria-label="Equity curve comparing Claimed R versus Real R"
         className="h-56 w-full select-none"
       >
-        {/* Horizontal gridlines + Y labels */}
         {yTicks.map((tick, idx) => {
           const y = yScale(tick);
           return (
@@ -132,7 +134,6 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           );
         })}
 
-        {/* Zero line emphasis */}
         <line
           x1={margin.left}
           x2={width - margin.right}
@@ -142,16 +143,16 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           strokeWidth="1.25"
         />
 
-        {/* Claimed R line (dashed amber) */}
+        {/* Claimed R line (dashed gray) */}
         <path
           d={toPath(claimedPoints)}
           fill="none"
-          stroke="var(--warn)"
+          stroke={claimedStroke}
           strokeWidth="2"
           strokeDasharray="6 4"
         />
 
-        {/* Real R line (solid profit/loss) */}
+        {/* Real R line (solid Signal Lime) */}
         <path
           d={toPath(realPoints)}
           fill="none"
@@ -159,12 +160,11 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           strokeWidth="2.5"
         />
 
-        {/* End dots */}
         <circle
           cx={xScale(claimedPoints.length - 1)}
           cy={yScale(claimedFinal)}
           r="3.5"
-          fill="var(--warn)"
+          fill={claimedStroke}
         />
         <circle
           cx={xScale(realPoints.length - 1)}
@@ -173,7 +173,6 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           fill={realStroke}
         />
 
-        {/* X axis labels */}
         <text
           x={margin.left}
           y={height - 6}

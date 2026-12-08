@@ -4,11 +4,9 @@ import { Suspense, useCallback, useEffect, useState, type FormEvent } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
-  ArrowRight,
   AlertTriangle,
   ShieldAlert,
   CheckCircle2,
-  Sparkles,
   ExternalLink,
 } from "lucide-react";
 import { getAnalyze, API_BASE_URL } from "@/lib/api";
@@ -120,52 +118,56 @@ function AnalyzerContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-            03 · Chart Analyzer
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            PerpTail Confluence Engine
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
-            Candles with PerpTail Confluence signals, entry/SL/TP levels, and
-            this engine&apos;s own honest historical track record on the
-            selected coin.
-          </p>
+      <header className="space-y-4">
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
+          <span className="pt-stamp">[ CHART ANALYZER ]</span>
+          <span className="pt-stamp">B 03</span>
         </div>
 
-        {data && (
-          <div className="flex flex-wrap items-center gap-2 self-start">
-            <div
-              title={data.source_detail ?? data.source}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
-            >
-              <span>Candle source:</span>
-              <span
-                className={`rounded px-1.5 py-0.5 font-mono font-semibold ${
-                  data.source === "coingecko"
-                    ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                    : "bg-[var(--warn-bg)] text-[var(--warn-text)]"
-                }`}
-              >
-                {data.source}
-              </span>
-            </div>
-            <a
-              href={attribution.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
-            >
-              <span>{attribution.text}</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
+              PerpTail <em className="pt-accent-word">Confluence</em> Engine
+            </h1>
+            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
+              Real candles with PerpTail Confluence signals, entry/stop/target
+              levels, and this engine&apos;s own honest historical track record
+              on the selected coin.
+            </p>
           </div>
-        )}
-      </div>
+
+          {data && (
+            <div className="flex flex-wrap items-center gap-2 self-start">
+              <div
+                title={data.source_detail ?? data.source}
+                className="inline-flex items-center gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+              >
+                <span>Candle source</span>
+                <span
+                  className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                    data.source === "coingecko"
+                      ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                      : "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                  }`}
+                >
+                  {data.source}
+                </span>
+              </div>
+              <a
+                href={attribution.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                <span>{attribution.text}</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          )}
+        </div>
+      </header>
 
       {/* Controls */}
       <div className="pt-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -177,15 +179,12 @@ function AnalyzerContent() {
                 type="text"
                 value={symbolInput}
                 onChange={(e) => setSymbolInput(e.target.value)}
-                placeholder="Coin (e.g. SOL)"
+                placeholder="Coin (SOL)"
                 aria-label="Search coin symbol"
                 className="pt-input w-36 pl-9 font-mono uppercase"
               />
             </div>
-            <button
-              type="submit"
-              className="rounded-md bg-[var(--accent-strong)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:brightness-110"
-            >
+            <button type="submit" className="pt-btn-outline px-3.5 py-2 text-xs">
               Load
             </button>
           </form>
@@ -199,9 +198,9 @@ function AnalyzerContent() {
                   setSymbolInput(coin);
                   setActiveSymbol(coin);
                 }}
-                className={`rounded-md border px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors ${
+                className={`rounded-[4px] border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 ${
                   activeSymbol === coin
-                    ? "border-[var(--accent-border)] bg-[var(--accent-bg)] text-[var(--accent)]"
+                    ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -212,15 +211,15 @@ function AnalyzerContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-0.5">
+          <div className="flex items-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-0.5">
             {TIMEFRAMES.map((frame) => (
               <button
                 key={frame}
                 type="button"
                 onClick={() => setTf(frame)}
-                className={`rounded px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+                className={`px-2.5 py-1 font-mono text-xs font-medium transition-colors duration-150 ${
                   tf === frame
-                    ? "bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm"
+                    ? "bg-[var(--bg-void)] text-[var(--accent)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -245,12 +244,12 @@ function AnalyzerContent() {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-md border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]"
+          className="flex items-start gap-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <div className="font-semibold">Unable to load analysis</div>
-            <p className="mt-0.5 text-xs text-[var(--text-primary)]">{error}</p>
+            <p className="mt-0.5 text-xs text-[var(--text-body)]">{error}</p>
           </div>
         </div>
       )}
@@ -258,39 +257,36 @@ function AnalyzerContent() {
       {/* Chart + Right Rail */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Candlestick chart */}
-        <section className="pt-card p-4 xl:col-span-8">
+        <section className="pt-card p-5 xl:col-span-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-mono text-base font-bold text-[var(--text-primary)]">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-mono text-base font-semibold text-[var(--text-primary)]">
                 {data?.symbol ?? activeSymbol}-PERP · {tf}
               </h2>
-              <span className="inline-flex items-center gap-1 rounded bg-[var(--bg-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                PerpTail Confluence
-              </span>
+              <span className="pt-stamp">[ PERPTAIL CONFLUENCE ]</span>
               {loading && data && (
                 <span className="font-mono text-[11px] text-[var(--accent)]">
                   Updating…
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-[#38bdf8]" /> Entry
+            <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3 bg-[var(--text-primary)]" /> Entry
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 border-t border-dashed border-[#f87171]" />{" "}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3 border-t border-dashed border-[var(--loss)]" />{" "}
                 Stop
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-0.5 w-3 border-t border-dotted border-[#4ade80]" />{" "}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3 border-t border-dotted border-[var(--accent)]" />{" "}
                 Targets
               </span>
             </div>
           </div>
 
           {loading && !data ? (
-            <div className="flex h-[400px] items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
+            <div className="flex h-[448px] items-center justify-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
               Loading candles and PerpTail Confluence signals…
             </div>
           ) : (
@@ -302,13 +298,13 @@ function AnalyzerContent() {
           )}
 
           {data?.source_detail && (
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
               <span className="break-all font-mono">
                 Chart: {data.source} ({data.source_detail})
               </span>
               {data.history_candles && (
                 <span className="break-all font-mono">
-                  Audit replay: {data.history_candles}
+                  Replay: {data.history_candles}
                 </span>
               )}
             </div>
@@ -316,21 +312,19 @@ function AnalyzerContent() {
         </section>
 
         {/* Right column: Latest setup + Honest Track Record */}
-        <div className="space-y-4 xl:col-span-4">
+        <div className="space-y-6 xl:col-span-4">
           {/* Latest signal setup */}
-          <section className="pt-card p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                {latestSignal
-                  ? "Active PerpTail Confluence Setup"
-                  : "Latest PerpTail Confluence Signal"}
+          <section className="pt-card p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+                {latestSignal ? "Active Setup" : "Latest Signal"}
               </h2>
               {(latestSignal ?? fallbackSignal) && (
                 <span
-                  className={`rounded px-2 py-0.5 font-mono text-xs font-bold uppercase ${
+                  className={`rounded-[2px] border px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
                     (latestSignal?.side ?? fallbackSignal?.side) === "long"
-                      ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                      : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                      ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                      : "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
                   }`}
                 >
                   {latestSignal?.side ?? fallbackSignal?.side}
@@ -341,25 +335,31 @@ function AnalyzerContent() {
             {latestSignal ? (
               <>
                 <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                  Triggered: {formatUtcTime(latestSignal.posted_at)} · Open
+                  Triggered {formatUtcTime(latestSignal.posted_at)} · Open
                 </p>
 
-                <dl className="mt-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Entry</dt>
-                    <dd className="font-mono font-bold tabular-nums text-[var(--accent)]">
+                <dl className="mt-4 divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs">
+                  <div className="flex items-center justify-between px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Entry
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                       {formatPrice(latestSignal.entries[0])}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Stop-Loss</dt>
-                    <dd className="font-mono font-bold tabular-nums text-[var(--loss-text)]">
+                  <div className="flex items-center justify-between px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Stop-Loss
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[var(--loss-text)]">
                       {formatPrice(latestSignal.stop)}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Targets</dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--profit-text)]">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Targets
+                    </dt>
+                    <dd className="text-right font-mono font-semibold tabular-nums text-[var(--profit-text)]">
                       {latestSignal.targets
                         .map((tp) => formatPrice(tp))
                         .join(" · ")}
@@ -370,36 +370,40 @@ function AnalyzerContent() {
                 <button
                   type="button"
                   onClick={handleCheckRisk}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:brightness-110"
+                  className="pt-btn-primary mt-4 w-full px-4 py-3 text-sm"
                 >
-                  <span>Check risk in Trade</span>
-                  <ArrowRight className="h-4 w-4" />
+                  Check risk in Trade
                 </button>
               </>
             ) : fallbackSignal ? (
               <>
                 <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                  No open trade right now. Last signal:{" "}
-                  {formatUtcTime(fallbackSignal.t)} (
+                  No open trade. Last signal {formatUtcTime(fallbackSignal.t)} (
                   {fallbackSignal.outcome ?? "closed"})
                 </p>
 
-                <dl className="mt-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Entry</dt>
-                    <dd className="font-mono font-bold tabular-nums text-[var(--accent)]">
+                <dl className="mt-4 divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs">
+                  <div className="flex items-center justify-between px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Entry
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                       {formatPrice(fallbackSignal.entry)}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Stop-Loss</dt>
-                    <dd className="font-mono font-bold tabular-nums text-[var(--loss-text)]">
+                  <div className="flex items-center justify-between px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Stop-Loss
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[var(--loss-text)]">
                       {formatPrice(fallbackSignal.stop)}
                     </dd>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-[var(--bg-surface-2)] px-3 py-2">
-                    <dt className="text-[var(--text-secondary)]">Targets</dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--profit-text)]">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                      Targets
+                    </dt>
+                    <dd className="text-right font-mono font-semibold tabular-nums text-[var(--profit-text)]">
                       {fallbackSignal.targets
                         .map((tp) => formatPrice(tp))
                         .join(" · ")}
@@ -410,10 +414,9 @@ function AnalyzerContent() {
                 <button
                   type="button"
                   onClick={handleCheckRisk}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-[var(--accent-border)] bg-[var(--accent-bg)] px-4 py-2 text-xs font-semibold text-[var(--accent)] transition-colors hover:brightness-110"
+                  className="pt-btn-outline mt-4 w-full px-4 py-2.5 text-xs"
                 >
-                  <span>Load levels into Risk Check</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  Load levels into Risk Check
                 </button>
               </>
             ) : (
@@ -425,7 +428,7 @@ function AnalyzerContent() {
 
           {/* Honest Track Record Card */}
           <section
-            className={`pt-card p-4 ${
+            className={`pt-card p-5 ${
               isNegativeTrackRecord
                 ? "border-[var(--loss-border)]"
                 : "border-[var(--profit-border)]"
@@ -433,8 +436,8 @@ function AnalyzerContent() {
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Track record of this engine on {data?.symbol ?? activeSymbol}
+                <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+                  Engine Track Record ({data?.symbol ?? activeSymbol})
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                   Self-audited over {lookbackDays}d ({tf}) incl. fees &amp;
@@ -450,13 +453,13 @@ function AnalyzerContent() {
 
             {history ? (
               <>
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <div className="rounded-md bg-[var(--bg-surface-2)] p-2.5">
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)]">
+                  <div className="bg-[var(--bg-surface-2)] p-3">
+                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       <TermTooltip term="r" label="Real Total R" />
                     </div>
                     <div
-                      className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
+                      className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
                         history.real_r_total >= 0
                           ? "text-[var(--profit-text)]"
                           : "text-[var(--loss-text)]"
@@ -466,12 +469,12 @@ function AnalyzerContent() {
                     </div>
                   </div>
 
-                  <div className="rounded-md bg-[var(--bg-surface-2)] p-2.5">
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="bg-[var(--bg-surface-2)] p-3">
+                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       Avg R / trade
                     </div>
                     <div
-                      className={`mt-0.5 font-mono text-xl font-bold tabular-nums ${
+                      className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
                         history.real_r_per_trade >= 0
                           ? "text-[var(--profit-text)]"
                           : "text-[var(--loss-text)]"
@@ -481,21 +484,21 @@ function AnalyzerContent() {
                     </div>
                   </div>
 
-                  <div className="rounded-md bg-[var(--bg-surface-2)] p-2.5">
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      TP1 vs Net Win Rate
+                  <div className="bg-[var(--bg-surface-2)] p-3">
+                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                      TP1 vs Net WR
                     </div>
-                    <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
                       {formatPct(history.tp1_hit_rate, 0)} /{" "}
                       {formatPct(history.win_rate_net, 0)}
                     </div>
                   </div>
 
-                  <div className="rounded-md bg-[var(--bg-surface-2)] p-2.5">
-                    <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="bg-[var(--bg-surface-2)] p-3">
+                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
                       Closed · Max DD
                     </div>
-                    <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                    <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
                       {history.closed ?? history.filled} ·{" "}
                       {history.max_drawdown_r.toFixed(1)}R
                     </div>
@@ -503,26 +506,26 @@ function AnalyzerContent() {
                 </div>
 
                 {/* Claimed vs Real comparison (inflation or losing-book gap) */}
-                <div className="mt-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-2 text-xs">
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3.5 py-2.5 text-xs">
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                     Claimed vs Real Audit
                   </div>
                   {hasInflationRatio ? (
-                    <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--warn-text)]">
+                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--warn-text)]">
                       {history.inflation_x!.toFixed(1)}× inflated · Claimed{" "}
                       {formatR(history.claimed_r_total)} vs Real{" "}
                       {formatR(history.real_r_total)} (gap{" "}
                       {getRGapTotal(history).toFixed(2)} R)
                     </div>
                   ) : (
-                    <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
+                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
                       {formatLosingBookGap(history)}
                     </div>
                   )}
                 </div>
 
                 {isNegativeTrackRecord && (
-                  <div className="mt-3 rounded-md border border-[var(--loss-border)] bg-[var(--loss-bg)] p-2.5 text-xs text-[var(--loss-text)]">
+                  <div className="mt-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs leading-relaxed text-[var(--loss-text)]">
                     <strong>Honesty warning:</strong> PerpTail Confluence is net
                     negative ({formatR(history.real_r_total)}) on {data?.symbol}{" "}
                     {tf} over this window. Check risk carefully before trading.
