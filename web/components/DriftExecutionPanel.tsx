@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Ban,
   Terminal,
+  ChevronDown,
 } from "lucide-react";
 import type { RiskResponse, TradeSide } from "@/lib/types";
 import { formatUsd, parseDecimal, sanitizeDecimalInput } from "@/lib/format";
@@ -89,6 +90,8 @@ export function DriftExecutionPanel({
   const cleanSymbol = symbol.trim().toUpperCase();
 
   const [status, setStatus] = useState<DriftStatusResponse | null>(null);
+  /** When devnet oracles are stale the panel starts collapsed to the notice. */
+  const [showStaleDetails, setShowStaleDetails] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [marketInfo, setMarketInfo] = useState<DriftMarketInfo | null>(null);
   const [marketLoading, setMarketLoading] = useState(false);
@@ -574,6 +577,40 @@ export function DriftExecutionPanel({
     oracleStale ||
     sizeInvalid ||
     (connected && status !== null && (collateralInsufficient || needsSolForFees));
+
+  // Stale devnet oracles: show only the honest notice (no failing steps, no errors).
+  if (oracleStale && !showStaleDetails) {
+    return (
+      <section className="pt-card p-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+            Execute on Drift Devnet
+          </h2>
+          <span className="pt-pill border border-[var(--warn-border)] text-[var(--warn-text)]">
+            [ Paused · devnet oracles stale ]
+          </span>
+        </div>
+        <div className="mt-3 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3.5 py-3 text-xs leading-relaxed text-[var(--warn-text)]">
+          <strong>Devnet oracle notice:</strong> Drift devnet oracles for {displayMarket} are
+          stale, so orders cannot fill on devnet. On mainnet this same flow places the order.
+          Use the <strong>Pacifica testnet</strong> tab to execute a real test order now.
+          {marketInfo?.oracleReason ? (
+            <span className="mt-1 block font-mono text-[11px] text-[var(--text-secondary)]">
+              {marketInfo.oracleReason}
+            </span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowStaleDetails(true)}
+          className="pt-btn-ghost mt-3 px-2.5 py-1.5 text-xs"
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+          <span>Show Drift devnet steps anyway</span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="pt-card p-5">
