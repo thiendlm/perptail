@@ -3,7 +3,7 @@
     cd api && PERPTAIL_ENV_FILE=/path/to/.env uv run python tests/record_fixtures.py
 
 Only bodies are saved; headers (and so the API key) are not. Big ticker lists are trimmed
-to BTC/ETH/SOL to keep the files small.
+to BTC/ETH/SOL/WIF to keep the files small.
 """
 
 import json
@@ -15,7 +15,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).parent))
 from fixture_http import HTTP_DIR, NOW_MS, fixture_name  # noqa: E402
 
-KEEP = {"BTC", "ETH", "SOL"}
+KEEP = {"BTC", "ETH", "SOL", "WIF"}
 
 
 def trim(request: httpx.Request, body):

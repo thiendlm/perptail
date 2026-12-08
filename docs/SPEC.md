@@ -53,15 +53,27 @@ header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
 
 `GET /api/health` → `{ "ok": true, "coingecko": "ok"|"error", "version": "0.1.0" }`
 
-`GET /api/monitor?symbols=BTC,ETH,SOL` →
+`GET /api/monitor?symbols=BTC,ETH,SOL&min_oi=250000&min_vol=100000` →
 ```json
 { "as_of": "...", "source": "coingecko",
+  "liquidity": { "min_oi_usd": 250000, "min_vol_usd": 100000 },
   "rows": [ { "symbol": "SOL", "coin_id": "solana", "venues": [
       { "venue": "Binance (Futures)", "exchange_id": "binance_futures", "is_solana": false,
         "price": 0, "index": 0, "basis": 0, "funding_rate": 0, "funding_apr": 0,
-        "open_interest_usd": 0, "volume_24h_usd": 0, "funding_interval_h": 8 } ],
-    "max_funding_spread_apr": 0, "note": "short X / long Y spread" } ] }
+        "open_interest_usd": 0, "volume_24h_usd": 0, "funding_interval_h": 8,
+        "liquid": true, "liquidity_reason": null } ],
+    "max_funding_spread_apr": 0|null, "note": "short X / long Y spread",
+    "max_funding_spread_apr_all": 0|null, "note_all": "short X / long Z spread" } ] }
 ```
+
+- A venue is `liquid` when `open_interest_usd >= min_oi` and `volume_24h_usd >= min_vol`
+  (USD; defaults 250 000 and 100 000). Otherwise `liquidity_reason` says why, e.g.
+  `"open interest $4,333 < $250,000; 24h volume $2,589 < $100,000"`. Funding exactly 0 on a
+  venue below `min_vol` adds `"funding not reported (exactly 0 on a thin market)"`.
+- `max_funding_spread_apr` / `note` use **liquid venues only**; `null` when fewer than two
+  liquid venues have funding. `max_funding_spread_apr_all` / `note_all` use every venue
+  (transparency; `null` with fewer than two). Rows sort by the liquid spread, nulls last.
+- Thin venues (Solana ones included) stay in `venues`; the UI greys them out, it never hides them.
 
 `POST /api/audit` body `{ "signals": [Signal], "fees": {"maker":0.0002,"taker":0.0005} }` →
 `{ "trades":[AuditedTrade], "summary": {"n":0,"filled":0,"tp1_hit_rate":0,"win_rate_net":0,
