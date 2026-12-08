@@ -196,8 +196,30 @@ liquidation comes before the stop. The hard "stop beyond liquidation" check is u
 | Venue | Max leverage | Maintenance margin (mmr) | Taker | Funding |
 |---|---|---|---|---|
 | `drift` | BTC/ETH/SOL 20x, others 10x | 3 % majors, 5 % others (**conservative default, not read from chain**) | 0.05 % (conservative) | median hourly rate of the **liquid** CoinGecko venues (Drift is not on CoinGecko); `unavailable` (fails the funding check) when none is liquid |
-| `hyperliquid` | BTC 40x, ETH 25x, SOL 20x, others 10x | 1 / (2 × max leverage) | 0.045 % | CoinGecko `hyperliquid` |
-| `pacifica` | BTC/ETH 50x, SOL 20x, others 10x | 1 / (2 × max leverage), assumed | 0.04 %, assumed | CoinGecko `pacifica` |
+| `hyperliquid` | BTC 40x, ETH 25x, SOL 20x, others 10x | 1 / (2 × max leverage) | 0.045 % | CoinGecko `hyperliquid` when liquid, else the liquid-venue median |
+| `pacifica` | per market, see below; others 10x | 1 / (2 × max leverage) (Pacifica docs) | 0.04 % (tier 1) | CoinGecko `pacifica` when liquid, else the liquid-venue median |
+
+The venue's own CoinGecko funding is used only when that market passes the Monitor liquidity
+filter (`liquid`); otherwise `funding_source` is `coingecko:median-of-N-liquid-venues`.
+
+**Pacifica rules and their sources** (`perptail.risk.PACIFICA_MAX_LEVERAGE`):
+
+- Max leverage per market: Pacifica public market info, `GET https://api.pacifica.fi/api/v1/info`
+  field `max_leverage` (read-only, mainnet perps, snapshot 2026-12-08). BTC, ETH, EURUSD,
+  USDJPY 50x; SOL, BNB, DOGE, HYPE, XRP, QQQ, SP500 20x; ICP, KAITO, PENGU, STRK, VIRTUAL, WIF,
+  WLD, WLFI, ZK, ZRO 5x; 2Z, BP, CHIP, MEGA, MON, PIPPIN, PONS, USELESS, XTEN 3x; every other
+  market 10x.
+- Maintenance margin: "½ the initial margin requirement on all markets, defined by
+  1 / max_leverage" ([Liquidations](https://docs.pacifica.fi/trading-on-pacifica/liquidations)),
+  so mmr = 1 / (2 × max leverage): BTC 1 %, SOL 2.5 %, 10x markets 5 %. Pacifica's own
+  liquidation formula is the same as ours above.
+- Taker fee 0.04 %: tier 1 in [Trading Fees](https://docs.pacifica.fi/trading-on-pacifica/trading-fees).
+- Funding is hourly on Pacifica ([Funding Rates](https://docs.pacifica.fi/trading-on-pacifica/funding-rates)).
+
+The web Trade page executes on the Pacifica **testnet**. Testnet caps can differ from mainnet
+(on 2026-12-08: DOGE 15x, BNB 10x, PUMP 5x, ASTER 3x on testnet), so the Trade page also
+reads the testnet market's own `max_leverage` and caps the order size with it. Refresh the
+snapshot if Pacifica changes a market's max leverage.
 
 A higher mmr puts the liquidation price closer to entry, so the "stop beyond liquidation"
 check errs on the safe side.

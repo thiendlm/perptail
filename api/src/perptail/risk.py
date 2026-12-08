@@ -63,16 +63,35 @@ class VenueRules:
 # maintenance ratios, so our liquidation price is never further away than the real one.
 # Hyperliquid: max leverage from its public meta (BTC 40x, ETH 25x, SOL 20x); maintenance
 # = half the initial margin at max leverage, i.e. 1 / (2 * max_leverage), per its docs.
-# Pacifica: max leverage from its public market info; same half-of-initial rule, assumed.
+# Pacifica: max leverage per market from its public market info (GET /api/v1/info, mainnet
+# perps, snapshot 2026-12-08; every market not listed is 10x). Maintenance margin =
+# 1 / (2 * max_leverage) and tier-1 taker fee 0.04 %, both from Pacifica's docs
+# (Liquidations, Trading Fees).
+PACIFICA_MAX_LEVERAGE: dict[str, float] = {
+    "BTC": 50, "ETH": 50, "EURUSD": 50, "USDJPY": 50,
+    "SOL": 20, "BNB": 20, "DOGE": 20, "HYPE": 20, "XRP": 20, "QQQ": 20, "SP500": 20,
+    "ICP": 5, "KAITO": 5, "PENGU": 5, "STRK": 5, "VIRTUAL": 5, "WIF": 5, "WLD": 5,
+    "WLFI": 5, "ZK": 5, "ZRO": 5,
+    "2Z": 3, "BP": 3, "CHIP": 3, "MEGA": 3, "MON": 3, "PIPPIN": 3, "PONS": 3,
+    "USELESS": 3, "XTEN": 3,
+}
+PACIFICA_DEFAULT_MAX_LEVERAGE = 10
+
+
+def _half_initial_margin(max_leverage: dict[str, float]) -> dict[str, float]:
+    """Maintenance margin ratio = half the initial margin at max leverage."""
+    return {symbol: 1 / (2 * lev) for symbol, lev in max_leverage.items()}
+
+
 VENUE_RULES = {
     "drift": VenueRules("Drift", {"BTC": 20, "ETH": 20, "SOL": 20}, 10,
                         {"BTC": 0.03, "ETH": 0.03, "SOL": 0.03}, 0.05, None, 0.0005),
     "hyperliquid": VenueRules("Hyperliquid", {"BTC": 40, "ETH": 25, "SOL": 20}, 10,
                               {"BTC": 1 / 80, "ETH": 1 / 50, "SOL": 1 / 40}, 0.05,
                               "hyperliquid", 0.00045),
-    "pacifica": VenueRules("Pacifica", {"BTC": 50, "ETH": 50, "SOL": 20}, 10,
-                           {"BTC": 0.01, "ETH": 0.01, "SOL": 0.025}, 0.05, "pacifica",
-                           0.0004),
+    "pacifica": VenueRules("Pacifica", PACIFICA_MAX_LEVERAGE, PACIFICA_DEFAULT_MAX_LEVERAGE,
+                           _half_initial_margin(PACIFICA_MAX_LEVERAGE),
+                           1 / (2 * PACIFICA_DEFAULT_MAX_LEVERAGE), "pacifica", 0.0004),
 }
 
 
@@ -133,14 +152,16 @@ class FundingQuote:
 
 
 def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQuote:
-    """Current funding per hour from CoinGecko for the venue (or a liquid-venue median)."""
+    """Current funding per hour from CoinGecko: the venue's own rate when its market is liquid,
+    else the median of the liquid venues (a thin market's rate is not trusted)."""
     try:
         row = monitor.rows([symbol])["rows"][0]
     except (UpstreamError, IndexError):
         return FundingQuote(None, "unavailable")
     priced = [v for v in row["venues"] if v["funding_rate"] is not None]
     hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"] for v in priced}
-    if venue.coingecko_id and venue.coingecko_id in hourly:
+    liquid_ids = {v["exchange_id"] for v in priced if v.get("liquid")}
+    if venue.coingecko_id and venue.coingecko_id in liquid_ids:
         return FundingQuote(hourly[venue.coingecko_id], f"coingecko:{venue.coingecko_id}")
     # Median of liquid venues only: a thin market's extreme rate must not set the drag.
     liquid = [hourly[v["exchange_id"]] for v in priced if v.get("liquid")]
