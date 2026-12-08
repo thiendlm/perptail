@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.session
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.next/
+out/
+*.log
+.DS_Store
+api/.cache/

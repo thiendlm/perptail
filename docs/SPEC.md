@@ -1,0 +1,107 @@
+# PerpTail — product & technical spec (v0, 08/12/2026)
+
+> **Tagline:** *Which perp signal is telling the truth?* PerpTail audits perp trade signals with
+> CoinGecko market data, shows the real risk (fees, funding, liquidation) and lets you sign the
+> trade on Solana (Drift devnet) only when the guardrails pass.
+
+Hackathon: Superteam "Long Tail" (CoinGecko API × Solana), track **Trading & Financial Markets**.
+Judging lens: *are the numbers right, and is the risk handled?* Build window 01–15/12/2026.
+Feature freeze **13/12**, video **14/12**, submit **15/12 evening (UTC+7)**.
+
+## Hard rules (everyone)
+
+1. **CoinGecko is the core data source.** Every screen shows data that came from CoinGecko, with
+   the attribution "Data provided by CoinGecko" + link. Other sources (Drift API, Binance public
+   klines) are allowed only as clearly labelled complements.
+2. **Solana is real:** wallet connect, transaction signing on Drift **devnet**. Never mainnet,
+   never real funds.
+3. **No fabricated numbers.** Every number in the UI is computed by code in this repo from data
+   fetched at runtime or from a file in `docs/data/` whose provenance is documented.
+4. **No private data.** This repo must never contain Telegram messages, channel names, caller
+   names, screenshots, or code/data from other people's repos. Case studies are **aggregated and
+   anonymised** ("Caller A", "Paid indicator B") — see `docs/data/case-studies.json`.
+5. **No secrets in git.** Keys live in `.env` (git-ignored); `.env.example` lists names only. Never
+   print a key in logs, errors, tests or the browser. The CoinGecko key is used **server-side
+   only** (the web app calls our API, never CoinGecko directly).
+6. Tests never hit the network (fixtures / fakes). `ruff` + `pytest` (api) and `lint` +
+   `typecheck` + `build` (web) must pass before a PR.
+
+## Architecture
+
+```text
+web/  Next.js (App Router, TypeScript)  ── fetch ──▶  api/  FastAPI (Python 3.12, uv)
+ ├─ wallet adapter + @drift-labs/sdk (devnet)          ├─ perptail.coingecko   (client, cache, rate limit)
+ ├─ lightweight-charts                                  ├─ perptail.monitor     (funding/basis/OI)
+ └─ pages: Monitor · Audit · Analyzer · Trade           ├─ perptail.candles     (OHLCV: CoinGecko first)
+                                                        ├─ perptail.engine      (1-minute trade simulator)
+                                                        ├─ perptail.confluence  (signal engine = owner's indicator)
+                                                        ├─ perptail.audit       (signal → real R vs "channel R")
+                                                        └─ perptail.risk        (sizing, liquidation, funding drag)
+```
+
+## CoinGecko usage (key: `COINGECKO_API_KEY`, Pro root `https://pro-api.coingecko.com/api/v3`,
+header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
+
+| Feature | Endpoints |
+|---|---|
+| Funding & Basis Monitor | `/derivatives`, `/derivatives/exchanges`, `/derivatives/exchanges/{id}?include_tickers=all` (incl. Solana venues `pacifica`, `gmx-perpetuals-v2-solana`) |
+| Coin lookup / prices | `/search`, `/coins/markets`, `/simple/price` |
+| Candles | `/coins/{id}/ohlc`, `/coins/{id}/market_chart/range`; Solana long-tail tokens via `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` |
+| Trending / hot list | `/search/trending`, `/coins/markets?order=volume_desc` |
+
+## API contract (JSON; all times ISO-8601 UTC; all rates as decimals, e.g. 0.0001 = 0.01 %)
+
+`GET /api/health` → `{ "ok": true, "coingecko": "ok"|"error", "version": "0.1.0" }`
+
+`GET /api/monitor?symbols=BTC,ETH,SOL` →
+```json
+{ "as_of": "...", "source": "coingecko",
+  "rows": [ { "symbol": "SOL", "coin_id": "solana", "venues": [
+      { "venue": "Binance (Futures)", "exchange_id": "binance_futures", "is_solana": false,
+        "price": 0, "index": 0, "basis": 0, "funding_rate": 0, "funding_apr": 0,
+        "open_interest_usd": 0, "volume_24h_usd": 0, "funding_interval_h": 8 } ],
+    "max_funding_spread_apr": 0, "note": "short X / long Y spread" } ] }
+```
+
+`POST /api/audit` body `{ "signals": [Signal], "fees": {"maker":0.0002,"taker":0.0005} }` →
+`{ "trades":[AuditedTrade], "summary": {"n":0,"filled":0,"tp1_hit_rate":0,"win_rate_net":0,
+"real_r_total":0,"real_r_per_trade":0,"claimed_r_total":0,"inflation_x":0,"max_drawdown_r":0,
+"fees_r_per_trade":0,"funding_r_per_trade":0} }`
+
+- `Signal`: `{ "symbol","side":"long|short","posted_at","entries":[number],"entry_now":bool,
+  "stop":number,"targets":[number],"tp_split":[number]?, "leverage":number? }`. Also accept a
+  plain-text block (one signal per line, documented format) via `{"text": "..."}`.
+- `claimed_r` = how signal channels usually count: the highest TP touched before SL, on the
+  **whole** position, no fees. `real_r` = engine result with partials, fees, funding, expiry and
+  worst-case same-candle ordering.
+
+`GET /api/analyze?symbol=SOL&tf=15m&lookback_days=30` →
+`{ "symbol","tf","candles":[{t,o,h,l,c,v}], "signals":[{t,side,entry,stop,targets,confidence}],
+"latest": Signal|null, "history": AuditSummary, "source": "coingecko"|"binance-fallback" }`
+— runs the **PerpTail Confluence** engine and audits its own past signals on the same data.
+
+`POST /api/risk` body `{ "symbol","side","entry","stop","targets","account_usd","risk_pct",
+"leverage","venue":"drift","hold_hours":72 }` →
+`{ "size_usd","size_base","margin_usd","liq_price","stop_beyond_liq":bool,"funding_rate",
+"funding_drag_r","fee_r","r_multiple_targets":[number],"checks":[{"id","ok","message"}],
+"blocked":bool }`. **`blocked` = true if any hard check fails**: stop beyond liquidation, funding
+drag over the hold > 25 % of 1R, leverage above the venue max, risk_pct > 2 %.
+
+`GET /api/case-studies` → contents of `docs/data/case-studies.json`.
+
+## Pages (web)
+
+1. **Monitor** — table/heatmap of funding APR across venues for hot perps, Solana venues
+   highlighted, biggest spreads first.
+2. **Audit** — paste/upload signals → "Claimed vs Real" hero numbers, equity curve, trade table.
+   Preloaded with the two anonymised case studies.
+3. **Analyzer** — pick a coin + timeframe → candle chart with Confluence signals, latest setup
+   and *this engine's own track record* on that coin (honest, may be negative).
+4. **Trade** — Risk panel (from Analyzer/Audit setup or manual) → checks list → **Execute on Drift
+   devnet** button, disabled while `blocked`. Shows the devnet tx signature + explorer link.
+
+## Naming
+
+The signal engine is the owner's own indicator, published here as **PerpTail Confluence**
+(trend + momentum + volume + volatility confluence score, MTF filter, ATR-based stops).
+Do not use any other name for it.
