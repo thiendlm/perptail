@@ -15,6 +15,8 @@ Rules (shares are decimals, 0.5 = 50 %):
 - SOFT (warning): mint authority set; freeze authority set on a verified token;
   gt_score < 50; top 10 holders > 50 %; developer holding > 10 %.
 - A value GeckoTerminal does not report never blocks: it shows as a warning ("not reported").
+  Exception: an unknown honeypot status on a GeckoTerminal-verified token is only an info
+  note (check passes, `info: true`); on an unverified token it stays a warning.
 """
 
 from __future__ import annotations
@@ -181,11 +183,20 @@ def security_checks(f: dict[str, Any]) -> list[dict[str, Any]]:
     verified = f["gt_verified"] is True
     honeypot, freeze, mint = f["is_honeypot"], f["freeze_authority"], f["mint_authority"]
     score, top10, dev = f["gt_score"], f["top_10_holders_share"], f["developer_holding_share"]
+    if honeypot is None and verified:
+        honeypot_check = {**_check(
+            "token_honeypot", True, False,
+            "Honeypot status not reported by GeckoTerminal (unknown); the token is "
+            "GeckoTerminal-verified, so this is an info note, not a warning."), "info": True}
+    else:
+        honeypot_check = _check(
+            "token_honeypot", honeypot is False, honeypot is True,
+            "GeckoTerminal flags this token as a honeypot: you may not be able to sell."
+            if honeypot else "Not flagged as a honeypot." if honeypot is False else
+            "Honeypot status not reported by GeckoTerminal (unknown) and the token is not "
+            "verified.")
     checks = [
-        _check("token_honeypot", honeypot is False, honeypot is True,
-               "GeckoTerminal flags this token as a honeypot: you may not be able to sell."
-               if honeypot else "Not flagged as a honeypot." if honeypot is False else
-               "Honeypot status not reported by GeckoTerminal (unknown)."),
+        honeypot_check,
         _check("token_freeze_authority", freeze is False, freeze is True and not verified,
                ("Freeze authority is set and the token is not GeckoTerminal-verified: "
                 "your tokens can be frozen." if not verified else
@@ -212,7 +223,7 @@ def security_checks(f: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def verdict(checks: list[dict[str, Any]]) -> list[str]:
-    """Plain-English summary: a headline, then every failed check."""
+    """Plain-English summary: a headline, every failed check, then info notes."""
     hard = [c for c in checks if c["hard"] and not c["ok"]]
     soft = [c for c in checks if not c["hard"] and not c["ok"]]
     if hard:
@@ -221,4 +232,5 @@ def verdict(checks: list[dict[str, Any]]) -> list[str]:
         head = f"CAUTION: {len(soft)} warning(s) from GeckoTerminal token info."
     else:
         head = "No red flags in GeckoTerminal token info."
-    return [head] + [c["message"] for c in hard + soft]
+    notes = [f"Info: {c['message']}" for c in checks if c.get("info")]
+    return [head] + [c["message"] for c in hard + soft] + notes
