@@ -1,0 +1,1 @@
+{"host":"pro-api.coingecko.com","path":"/api/v3/coins/bitcoin","params":[["community_data","false"],["developer_data","false"],["localization","false"],["market_data","false"],["tickers","false"]],"status":200,"body":{"id":"bitcoin","symbol":"btc","name":"Bitcoin","platforms":{"":""}}}
