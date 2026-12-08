@@ -96,7 +96,7 @@ function TradeContent() {
     [targetsText]
   );
 
-  const evaluateRisk = useCallback(async () => {
+  const evaluateRisk = useCallback(async (): Promise<RiskResponse | null> => {
     const entryNum = parseDecimal(entry);
     const stopNum = parseDecimal(stop);
     const accountNum = parseDecimal(accountUsd);
@@ -120,7 +120,7 @@ function TradeContent() {
       setError(
         "Enter positive numbers for entry, stop, account, risk %, and leverage."
       );
-      return;
+      return null;
     }
 
     setLoading(true);
@@ -142,6 +142,7 @@ function TradeContent() {
         hold_hours: Number.isFinite(holdNum) && holdNum >= 0 ? holdNum : 72,
       });
       setRisk(res);
+      return res;
     } catch (err) {
       setRisk(null);
       setError(
@@ -149,6 +150,7 @@ function TradeContent() {
           ? err.message
           : `Failed to reach PerpTail API at ${API_BASE_URL}`
       );
+      return null;
     } finally {
       setLoading(false);
     }
@@ -213,10 +215,17 @@ function TradeContent() {
   const failedSoftChecks = (risk?.checks ?? []).filter(
     (c) => !c.ok && c.hard === false && !c.info
   );
-  const blocked = !risk || risk.blocked || Boolean(error) || loading;
+  const isRiskStale = Boolean(
+    risk &&
+      ((risk.symbol &&
+        risk.symbol.toUpperCase() !== symbol.trim().toUpperCase()) ||
+        (risk.side && risk.side !== side))
+  );
+  const blocked =
+    !risk || isRiskStale || risk.blocked || Boolean(error) || loading;
   const blockedReasons = error
     ? [error]
-    : loading && !risk
+    : (loading || isRiskStale) && (!risk || isRiskStale)
       ? ["Waiting for live risk check…"]
       : failedHardChecks.map((c) => c.message);
 
@@ -774,7 +783,12 @@ function TradeContent() {
             blockedReasons={blockedReasons}
             symbol={symbol}
             side={side}
-            suggestedBaseSize={risk?.size_base ?? 0.1}
+            suggestedBaseSize={isRiskStale ? null : (risk?.size_base ?? null)}
+            estimatedSizeUsd={isRiskStale ? null : (risk?.size_usd ?? null)}
+            estimatedMarginUsd={isRiskStale ? null : (risk?.margin_usd ?? null)}
+            entryPrice={parseDecimal(entry)}
+            leverage={parseDecimal(leverage)}
+            onRecheckRisk={evaluateRisk}
           />
         </div>
       </div>
