@@ -26,7 +26,7 @@ def test_health(api):
 def test_monitor_numbers_follow_coingecko(api):
     body = api.get("/api/monitor", params={"symbols": "BTC,ETH,SOL"}).json()
     assert body["source"] == "coingecko"
-    assert body["attribution"]["text"] == "Data provided by CoinGecko"
+    assert body["attribution"]["text"] == "Data by CoinGecko API"
     rows = {r["symbol"]: r for r in body["rows"]}
     assert set(rows) == {"BTC", "ETH", "SOL"}
     spreads = [r["max_funding_spread_apr"] for r in body["rows"]]

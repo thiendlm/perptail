@@ -11,8 +11,11 @@ Feature freeze **13/12**, video **14/12**, submit **15/12 evening (UTC+7)**.
 ## Hard rules (everyone)
 
 1. **CoinGecko is the core data source.** Every screen shows data that came from CoinGecko, with
-   the attribution "Data provided by CoinGecko" + link. Other sources (Drift API, Binance public
-   klines) are allowed only as clearly labelled complements.
+   the credits the API returns in `attributions` (see *Attribution* below): "Data by CoinGecko
+   API" + link, and "On-chain data provided by GeckoTerminal" + link whenever on-chain data
+   was used. Other sources (Drift API, Binance public klines/funding, venue APIs) are allowed
+   only as clearly labelled complements, never labelled as CoinGecko. Never imply a
+   partnership with or endorsement by CoinGecko.
 2. **Solana is real:** wallet connect, transaction signing on Drift **devnet**. Never mainnet,
    never real funds.
 3. **No fabricated numbers.** Every number in the UI is computed by code in this repo from data
@@ -36,7 +39,9 @@ web/  Next.js (App Router, TypeScript)  ── fetch ──▶  api/  FastAPI (P
                                                         ├─ perptail.engine      (1-minute trade simulator)
                                                         ├─ perptail.confluence  (signal engine = owner's indicator)
                                                         ├─ perptail.audit       (signal → real R vs "channel R")
-                                                        └─ perptail.risk        (sizing, liquidation, funding drag)
+                                                        ├─ perptail.risk        (sizing, liquidation, funding drag)
+                                                        ├─ perptail.token_security (Solana token info checks)
+                                                        └─ perptail.attribution (data-source credits)
 ```
 
 ## CoinGecko usage (key: `COINGECKO_API_KEY`, Pro root `https://pro-api.coingecko.com/api/v3`,
@@ -48,8 +53,24 @@ header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
 | Coin lookup / prices | `/search`, `/coins/markets`, `/simple/price` |
 | Candles | `/coins/{id}/ohlc`, `/coins/{id}/market_chart/range`; Solana long-tail tokens via `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` |
 | Trending / hot list | `/search/trending`, `/coins/markets?order=volume_desc` |
+| Solana token security | `/coins/{id}` (`platforms.solana`), `/onchain/search/pools` (fallback), `/onchain/networks/solana/tokens/{address}/info` |
 
 ## API contract (JSON; all times ISO-8601 UTC; all rates as decimals, e.g. 0.0001 = 0.01 %)
+
+### Attribution (every data response)
+
+Every endpoint that returns market data adds `attributions`, a list in this fixed order, with
+only the sources actually used:
+
+| `source` | `text` | `url` | When |
+|---|---|---|---|
+| `coingecko` | `Data by CoinGecko API` | `https://www.coingecko.com/en/api` | aggregated / derivatives data (`/derivatives*`, `/coins/*`, `/search`) |
+| `geckoterminal` | `On-chain data provided by GeckoTerminal` | `https://www.geckoterminal.com` | any on-chain data (pool OHLCV, token info) |
+| `binance` | `Complementary data from the Binance public futures API (not CoinGecko)` | Binance API docs | Binance klines (`binance-fallback`) or funding history |
+| `venue-api` | `Funding intervals from the Binance, Bybit and OKX public APIs (not CoinGecko)` | `null` | monitor intervals read from venue APIs |
+
+`attribution` (single object) is kept for older clients: it equals `attributions[0]`. The UI
+shows every item of `attributions` next to the data (logo optional, official assets only).
 
 `GET /api/health` → `{ "ok": true, "coingecko": "ok"|"error", "version": "0.1.0" }`
 
@@ -99,8 +120,38 @@ header `x-cg-pro-api-key`; plan allows 500 req/min — still cache aggressively)
 "leverage","venue":"drift","hold_hours":72 }` →
 `{ "size_usd","size_base","margin_usd","liq_price","stop_beyond_liq":bool,"funding_rate",
 "funding_drag_r","fee_r","r_multiple_targets":[number],"checks":[{"id","ok","message"}],
-"blocked":bool }`. **`blocked` = true if any hard check fails**: stop beyond liquidation, funding
-drag over the hold > 25 % of 1R, leverage above the venue max, risk_pct > 2 %.
+"token_security": TokenSecurity, "blocked":bool }`. **`blocked` = true if any hard check
+fails**: stop beyond liquidation, funding drag over the hold > 25 % of 1R, leverage above the
+venue max, risk_pct > 2 %, and the Solana token hard checks below. The token-security
+`checks` are appended to `checks` (ids start with `token_`). For a coin with no Solana mint
+(BTC, ETH...) one passing `token_security` check says "Not applicable: ...". When token info
+cannot be read, a failing **soft** `token_security` check says so (it never blocks).
+
+`GET /api/token-security?symbol=JUP` or `?address=<solana mint>` (exactly one) →
+```json
+{ "symbol": "JUP", "network": "solana", "applicable": true,
+  "address": "JUPyiw...", "coin_id": "jupiter-exchange-solana",
+  "resolved_by": "wrapped-sol|coingecko-platforms|onchain-search|address|none", "note": null,
+  "token_name": "Jupiter", "token_symbol": "JUP", "gt_score": 89.6, "gt_score_details": {},
+  "gt_verified": true, "mint_authority": false, "freeze_authority": false,
+  "is_honeypot": null, "developer_holding_share": 0.0, "holders_count": 824891,
+  "top_10_holders_share": 0.6469, "holders_distribution": {"top_10": 0.6469, "11_20": 0.0643},
+  "holders_updated_at": "...",
+  "checks": [{"id","ok","hard","message"}], "verdict": ["CAUTION: ...", "..."],
+  "blocked": false, "attributions": [...] }
+```
+- Mint: SOL → wrapped SOL; known coin → CoinGecko `platforms.solana`; a symbol CoinGecko does
+  not know → `/onchain/search/pools` (note warns it may be a copycat). No Solana mint →
+  `applicable: false`, `note` "Not applicable: ...", one passing `token_security` check.
+- Authorities and honeypot: `true` / `false`, `null` when GeckoTerminal says "unknown".
+  Shares are decimals (0.5 = 50 %).
+- **HARD** (`blocked`): `token_honeypot` (is_honeypot true), `token_freeze_authority`
+  (freeze authority set and not `gt_verified`).
+- **SOFT** (warnings): `token_mint_authority` set, freeze authority on a verified token,
+  `token_gt_score` < 50, `token_top10_holders` > 50 %, `token_developer_holding` > 10 %.
+- A value that is not reported never blocks; it fails as a warning ("not reported").
+- `verdict`: headline (`BLOCK:` / `CAUTION:` / `No red flags...`) then each failed check.
+- 422 when both or neither of `symbol` / `address` are given or the address is not base58.
 
 `GET /api/case-studies` → contents of `docs/data/case-studies.json`.
 
