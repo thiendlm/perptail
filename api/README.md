@@ -4,8 +4,11 @@ FastAPI service behind the PerpTail web app. Python 3.12, managed with `uv`.
 The contract is in [`../docs/SPEC.md`](../docs/SPEC.md); sample responses for the web team
 are in [`examples/`](examples/).
 
-Market data provided by [CoinGecko](https://www.coingecko.com/en/api). Every response that
-carries CoinGecko data includes an `attribution` object; show it on screen.
+Data by [CoinGecko API](https://www.coingecko.com/en/api); on-chain data provided by
+[GeckoTerminal](https://www.geckoterminal.com). Every data response includes `attributions`,
+a list of the sources actually used (CoinGecko, GeckoTerminal, Binance, venue APIs, each
+labelled with its real name); show every item on screen. The older single `attribution`
+equals `attributions[0]`. Wording and rules: [`../docs/SPEC.md`](../docs/SPEC.md#attribution-every-data-response).
 
 ## Run
 
@@ -33,10 +36,13 @@ uv run ruff check . && uv run pytest -q
 
 Tests never use the network. They replay recorded responses from `tests/fixtures/http/`
 with the clock frozen at 2026-12-07T00:00Z. To record them again (needs a key):
-`PERPTAIL_ENV_FILE=... uv run python tests/record_fixtures.py`. Only response bodies are
+`PERPTAIL_ENV_FILE=... uv run python tests/record_fixtures.py` (add `--missing` to fetch only
+requests that have no fixture yet and leave the others untouched). Only response bodies are
 saved; request headers (where the key lives) never are. The WIF tickers in the six
 `/derivatives/exchanges/*` fixtures were added live on 2026-12-08 (thin GMX / Pacifica
-markets for `tests/test_liquidity.py`).
+markets for `tests/test_liquidity.py`). The token-info fixtures (wrapped SOL, JUP, WIF) and
+the JUP / WIF coin details were added live on 2026-12-08 with `--missing`; token info is
+trimmed to the security fields (no description, images or social links).
 
 `tests/test_parity.py` proves the trade engine and PerpTail Confluence behave exactly like
 the owner's original code: `tests/fixtures/parity.json` holds the original's results on the
@@ -51,13 +57,14 @@ seeded synthetic candles from `tests/parity_data.py`.
 | POST | `/api/audit` | `{signals:[Signal]}` or `{text}` → trades + summary |
 | GET | `/api/analyze?symbol=SOL&tf=15m&lookback_days=30` | candles, Confluence signals, own track record |
 | POST | `/api/risk` | sizing, liquidation, funding drag, checks, `blocked` |
+| GET | `/api/token-security?symbol=JUP` or `?address=<mint>` | Solana token security (GeckoTerminal token info): fields, checks, plain-English `verdict` |
 | GET | `/api/case-studies` | `docs/data/case-studies.json` |
 
 Fields beyond the contract (safe to ignore): monitor `ticker`, `funding_interval_source`,
 `errors`; audit summary `closed`, `open`, `equity_r`, trade details (`fills`, `flags`,
 `candle_source`...); analyze `source_detail`, `history_candles`, per-signal
 `outcome/real_r/claimed_r`; risk `risk_usd`, `maintenance_margin_ratio`, `funding_source`,
-`funding_interval_h`, `liq_price_with_fees`, `liq_buffer`, check `hard`.
+`funding_interval_h`, `liq_price_with_fees`, `liq_buffer`, check `hard`, attribution `source`.
 
 `inflation_x` is `null` when `real_r_total <= 0` (a ratio is meaningless there).
 `r_gap_total` = `claimed_r_total − real_r_total` and `r_gap_per_trade` = `r_gap_total /
@@ -194,6 +201,36 @@ liquidation comes before the stop. The hard "stop beyond liquidation" check is u
 
 A higher mmr puts the liquidation price closer to entry, so the "stop beyond liquidation"
 check errs on the safe side.
+
+### Solana token security (`perptail.token_security`)
+
+1. **Mint.** SOL → wrapped SOL (`So111...112`). A symbol CoinGecko knows → its coin detail
+   `platforms.solana`. A symbol CoinGecko does not know → the first pool of
+   `/onchain/search/pools?network=solana` whose base token has that symbol (`resolved_by:
+   "onchain-search"`, with a note that it may be a copycat; pass `address=` to be sure).
+   No Solana mint (BTC, ETH...) → `applicable: false`, "Not applicable: ...".
+2. **Token info.** `/onchain/networks/solana/tokens/{mint}/info` (cached 1 hour).
+   `mint_authority` / `freeze_authority` / `is_honeypot` arrive as `"yes"` / `"no"` /
+   `"unknown"` and become `true` / `false` / `null`. Percentages become decimal shares.
+3. **Checks** (same shape as risk checks; added to `/api/risk` for the trade's symbol):
+
+   | id | Fails when | Kind |
+   |---|---|---|
+   | `token_honeypot` | `is_honeypot` true | **hard** |
+   | `token_freeze_authority` | freeze authority set, token not `gt_verified` | **hard** |
+   | `token_freeze_authority` | freeze authority set, token verified (e.g. USDC-style) | soft |
+   | `token_mint_authority` | mint authority set (supply can grow) | soft |
+   | `token_gt_score` | GeckoTerminal score < 50 | soft |
+   | `token_top10_holders` | top 10 holders own > 50 % | soft |
+   | `token_developer_holding` | developer wallet holds > 10 % | soft |
+
+   A field GeckoTerminal does not report never blocks; the check fails as a warning
+   ("not reported"). GeckoTerminal currently answers `is_honeypot: "unknown"` for JUP and
+   WIF, so both show that warning. If token info cannot be read at all, `/api/risk` adds a
+   failing soft `token_security` check (the trade is not blocked by an outage).
+4. `verdict`: a headline (`BLOCK:` / `CAUTION: n warning(s)` / `No red flags ...`) and the
+   message of every failed check. Examples: [`examples/token_security_JUP.json`](examples/token_security_JUP.json),
+   `token_security_WIF.json`, `token_security_BTC.json`, `risk_wif.json`.
 
 ### Analyzer (`perptail.analyze`, `perptail.confluence`)
 

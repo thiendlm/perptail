@@ -16,7 +16,8 @@ Formulas (isolated margin, linear USD-quoted perp):
     short: liq_fees = entry * (1 + 1/leverage - taker) / (1 + mmr + taker)
 
 Hard checks (any failure sets `blocked`): stop beyond liquidation, funding drag over the hold
-> 25 % of 1R, leverage above the venue max, risk_pct > 2 %.
+> 25 % of 1R, leverage above the venue max, risk_pct > 2 %, and the Solana token-security
+hard checks (honeypot; freeze authority on a non-verified token, see `perptail.token_security`).
 Soft check `stop_liq_buffer` (warning only): the stop is closer to liquidation than 10 % of
 the entry-to-liquidation distance, or fees move liquidation in front of the stop.
 """
@@ -149,8 +150,9 @@ def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQ
     return FundingQuote(None, "unavailable")
 
 
-def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
-    """The /api/risk payload."""
+def assess(request: RiskRequest, funding: FundingQuote,
+           token: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The /api/risk payload; `token` is a /api/token-security report (its checks are added)."""
     rules = VENUE_RULES[request.venue]
     sign = 1 if request.side == "long" else -1
     distance = abs(request.entry - request.stop)
@@ -195,6 +197,8 @@ def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
         _check("fees", fee_r <= MAX_FEE_R, False,
                f"Entry and stop fees cost {fee_r:.3f}R (warning above {MAX_FEE_R}R)."),
     ]
+    if token is not None:
+        checks += token["checks"]
     return {
         "symbol": request.symbol, "side": request.side, "venue": request.venue,
         "risk_usd": risk_usd,
@@ -206,6 +210,7 @@ def assess(request: RiskRequest, funding: FundingQuote) -> dict[str, Any]:
         "funding_drag_r": drag, "fee_r": fee_r,
         "r_multiple_targets": [sign * (t - request.entry) / distance for t in request.targets],
         "checks": checks,
+        "token_security": token,
         "blocked": any(c["hard"] and not c["ok"] for c in checks),
     }
 

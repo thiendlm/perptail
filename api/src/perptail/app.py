@@ -13,15 +13,17 @@ from fastapi.responses import JSONResponse
 
 from perptail import __version__
 from perptail.analyze import Analyzer
+from perptail.attribution import sources_from_detail, with_attributions
 from perptail.audit import Auditor, AuditRequest
 from perptail.binance import Binance
 from perptail.candles import CandleService
-from perptail.coingecko import ATTRIBUTION, CoinGecko
+from perptail.coingecko import CoinGecko
 from perptail.config import REPO_ROOT
 from perptail.funding_intervals import VenueIntervals
 from perptail.http import UpstreamError
 from perptail.monitor import MIN_OI_USD, MIN_VOL_USD, Monitor
 from perptail.risk import VENUE_RULES, RiskRequest, assess, hourly_funding
+from perptail.token_security import TokenSecurity, unavailable
 
 CASE_STUDIES = REPO_ROOT / "docs" / "data" / "case-studies.json"
 
@@ -39,6 +41,7 @@ class Services:
         self.monitor = Monitor(self.coingecko, self.binance, intervals=self.intervals)
         self.auditor = Auditor(self.candles, self.binance)
         self.analyzer = Analyzer(self.candles, self.binance)
+        self.token_security = TokenSecurity(self.coingecko)
 
 
 def create_app(services: Services | None = None) -> FastAPI:
@@ -76,7 +79,11 @@ def create_app(services: Services | None = None) -> FastAPI:
         if min_oi < 0 or min_vol < 0:
             raise HTTPException(422, "min_oi and min_vol must be >= 0 (USD)")
         rows = svc().monitor.rows(wanted, min_oi=min_oi, min_vol=min_vol)
-        return {**rows, "attribution": ATTRIBUTION}
+        sources = {"coingecko"}
+        if any(v["funding_interval_source"] == "venue-api"
+               for row in rows["rows"] for v in row["venues"]):
+            sources.add("venue-api")
+        return with_attributions(rows, sources)
 
     @app.post("/api/audit")
     def audit(body: AuditRequest) -> dict[str, Any]:
@@ -86,7 +93,12 @@ def create_app(services: Services | None = None) -> FastAPI:
             result = svc().auditor.audit(body)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        return {**result, "attribution": ATTRIBUTION}
+        sources: set[str] = set()
+        for trade in result["trades"]:
+            sources |= sources_from_detail(trade.get("candle_detail") or "")
+            if trade.get("funding_source") == "binance":
+                sources.add("binance")
+        return with_attributions(result, sources)
 
     @app.get("/api/analyze")
     def analyze(symbol: str = "SOL", tf: str = "15m",
@@ -95,12 +107,36 @@ def create_app(services: Services | None = None) -> FastAPI:
             result = svc().analyzer.analyze(symbol, tf, lookback_days)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        return {**result, "attribution": ATTRIBUTION}
+        sources = sources_from_detail(result["source_detail"])
+        sources |= sources_from_detail(result["history_candles"])
+        if result["signals"]:
+            sources.add("binance")  # track-record funding: Binance settlement history
+        return with_attributions(result, sources)
 
     @app.post("/api/risk")
     def risk(body: RiskRequest) -> dict[str, Any]:
         funding = hourly_funding(svc().monitor, body.symbol, VENUE_RULES[body.venue])
-        return {**assess(body, funding), "attribution": ATTRIBUTION}
+        try:
+            token = svc().token_security.report(symbol=body.symbol)
+        except UpstreamError as error:
+            token = unavailable(body.symbol, str(error))
+        sources = {"coingecko"}
+        if token.get("applicable"):
+            sources.add("geckoterminal")
+        return with_attributions(assess(body, funding, token), sources)
+
+    @app.get("/api/token-security")
+    def token_security(symbol: str | None = None, address: str | None = None) -> dict[str, Any]:
+        if bool(symbol) == bool(address):
+            raise HTTPException(422, "give exactly one of 'symbol' or 'address'")
+        try:
+            report = svc().token_security.report(symbol=symbol, address=address)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        sources = {"coingecko"} if symbol else set()
+        if report["applicable"]:
+            sources.add("geckoterminal")
+        return with_attributions(report, sources)
 
     @app.get("/api/case-studies")
     def case_studies() -> Any:
