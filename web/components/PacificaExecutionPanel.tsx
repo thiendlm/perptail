@@ -252,6 +252,14 @@ export function PacificaExecutionPanel({
   if (blocked) disableReasons.push(...blockedReasons);
   if (marketError) disableReasons.push(marketError);
   if (markets && !market) disableReasons.push(`${cleanSymbol} is not listed on Pacifica testnet.`);
+  if (riskVenue && riskVenue !== "pacifica") {
+    disableReasons.push(`Risk checks used ${riskVenue} rules; switch the risk venue to Pacifica.`);
+  }
+  if (market && leverage !== undefined && leverage > market.max_leverage) {
+    disableReasons.push(
+      `Leverage ${leverage}x is above the Pacifica testnet max for ${cleanSymbol} (${market.max_leverage}x).`
+    );
+  }
   disableReasons.push(...sized.problems.filter((p) => !disableReasons.includes(p)));
   if (!connected) disableReasons.push("Connect a Solana wallet.");
   else if (!signMessage) disableReasons.push("This wallet cannot sign messages (signMessage).");
@@ -580,15 +588,6 @@ export function PacificaExecutionPanel({
             value={orderMode === "limit" ? (limitPrice ?? "—") : `${MARKET_SLIPPAGE_PCT}%`}
           />
         </div>
-        {riskVenue && riskVenue !== "pacifica" && (
-          <p className="mt-2 flex items-start gap-1.5 border border-[var(--warn-border)] px-2.5 py-1.5 leading-relaxed text-[var(--warn-text)]">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              The risk check used the {riskVenue} rules. Set the risk form&apos;s venue to Pacifica so
-              liquidation, max leverage and funding match this venue.
-            </span>
-          </p>
-        )}
         <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
           Size comes from <code className="font-mono">/api/risk</code> size_base, rounded down to the
           Pacifica lot size{sized.cappedByMargin ? " and capped by your available margin × leverage" : ""}.

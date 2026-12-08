@@ -60,7 +60,8 @@ function TradeContent() {
     searchParams.get("leverage") ?? "10"
   );
   const [holdHours, setHoldHours] = useState("72");
-  const [venue, setVenue] = useState("drift");
+  // Risk venue = execution venue (kept in sync with the execution tab below).
+  const [venue, setVenue] = useState("pacifica");
 
   const [risk, setRisk] = useState<RiskResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -298,7 +299,6 @@ function TradeContent() {
                 setRiskPctDisplay("1.0");
                 setLeverage("10");
                 setHoldHours("72");
-                setVenue("drift");
               }}
               className="rounded-[4px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--profit-text)] transition-colors duration-150 hover:brightness-110"
             >
@@ -316,7 +316,6 @@ function TradeContent() {
                 setRiskPctDisplay("3.0");
                 setLeverage("25");
                 setHoldHours("72");
-                setVenue("drift");
               }}
               className="rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--loss-text)] transition-colors duration-150 hover:brightness-110"
             >
@@ -520,8 +519,8 @@ function TradeContent() {
                   onChange={(e) => setVenue(e.target.value)}
                   className="pt-input mt-1.5 w-full"
                 >
+                  <option value="pacifica">Pacifica (Solana testnet)</option>
                   <option value="drift">Drift (Solana devnet)</option>
-                  <option value="pacifica">Pacifica (Solana)</option>
                   <option value="hyperliquid">Hyperliquid</option>
                 </select>
               </label>
@@ -790,6 +789,7 @@ function TradeContent() {
             leverage={parseDecimal(leverage)}
             onRecheckRisk={evaluateRisk}
             riskVenue={venue}
+            onVenueChange={setVenue}
           />
         </div>
       </div>
