@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
+import Link from "next/link";
 import {
   Upload,
   Play,
@@ -8,30 +9,95 @@ import {
   BookOpen,
   FileText,
   Scale,
+  ArrowRight,
+  ExternalLink,
 } from "lucide-react";
 import { getCaseStudies, postAudit, API_BASE_URL } from "@/lib/api";
 import type {
   AuditResponse,
+  AuditedTrade,
   CaseStudiesResponse,
   CaseStudy,
-  Signal,
 } from "@/lib/types";
 import {
+  formatHoldDuration,
+  formatInputNumber,
+  formatLosingBookGap,
   formatPct,
   formatPrice,
   formatR,
   formatShortDate,
+  getRGapTotal,
+  getTradeExitPrice,
+  getTradeHoldHours,
+  parseDecimal,
+  sanitizeDecimalInput,
 } from "@/lib/format";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { TermTooltip } from "@/components/TermTooltip";
 
-const SAMPLE_SIGNAL_TEXT = `# One signal per line: SYMBOL SIDE ENTRY STOP TP1,TP2,TP3 POSTED_AT_UTC
-SOL long 200 190 210,220,230 2026-12-01T00:00:00Z
-BTC long 100000 98000 102000,104000,106000 2026-12-02T00:00:00Z
-ETH short 3000 3075 2925,2850,2775 2026-12-03T00:00:00Z
-SOL long 200 195 205,210,215 2026-12-04T00:00:00Z
-JUP long 1.00 0.95 1.05,1.10,1.15 2026-12-05T00:00:00Z
-SOL short 200 205 195,190,185 2026-12-06T00:00:00Z`;
+const SIGNAL_PLACEHOLDER =
+  "SOL long entry 180-182 sl 175 tp 186/190/195 @2026-12-01T08:00Z";
+
+const SAMPLE_SIGNAL_TEXT = `# One signal per line: SYMBOL SIDE [now] [entry A[-B]] sl STOP tp T1/T2/T3 [split 50/25/25] [lev 10] @TIME
+SOL long entry 72-73 sl 70 tp 74.5/76/78 @2026-12-01T12:00Z
+BTC short now sl 61500 tp 59000/57000/55000 @2026-12-02T12:00Z
+ETH long entry 1640-1650 sl 1600 tp 1700/1750 split 70/30 @2026-12-02T00:00Z
+SOL short entry 60-61 sl 63.5 tp 57/55 @2026-12-06T00:00Z
+JUP long now sl 0.15 tp 0.25 @2026-12-05T00:00Z`;
+
+const LOSING_BOOK_TEXT = `# Losing-book sample (real R <= 0 → inflation_x is null, displays Claimed vs Real gap)
+SOL long entry 72-73 sl 70 tp 74.5/76/78 @2026-12-01T12:00Z
+ETH long entry 1640-1650 sl 1600 tp 1700/1750 split 70/30 @2026-12-02T00:00Z`;
+
+function formatTradeOutcome(trade: AuditedTrade): string {
+  const hits = trade.tp_hits ?? 0;
+  const totalTps = trade.targets?.length ?? 0;
+  switch (trade.status) {
+    case "tp":
+      return totalTps > 0 ? `TP (${hits}/${totalTps})` : "TP";
+    case "sl":
+      return hits > 0 ? `SL after TP${hits}` : "Stopped (SL)";
+    case "forced":
+      return "Forced (7d)";
+    case "incomplete":
+      return "Open";
+    case "expired":
+      return "Expired (unfilled)";
+    case "invalid":
+      return trade.error ? `Invalid: ${trade.error}` : "Invalid";
+    case "no_data":
+      return trade.error ? `No data: ${trade.error}` : "No data";
+    case "not_started":
+      return "Not started";
+    case "missing_candles":
+      return "Missing candles";
+    default:
+      return trade.status;
+  }
+}
+
+function buildTradeHref(trade: AuditedTrade): string | null {
+  const entry =
+    trade.planned_entry ?? trade.entry_avg ?? trade.entries?.[0] ?? null;
+  if (
+    entry === null ||
+    trade.stop === undefined ||
+    trade.status === "invalid"
+  ) {
+    return null;
+  }
+  const params = new URLSearchParams({
+    symbol: trade.symbol,
+    side: trade.side,
+    entry: formatInputNumber(entry),
+    stop: formatInputNumber(trade.stop),
+    targets: (trade.targets ?? []).map(formatInputNumber).join(","),
+    leverage: String(trade.leverage ?? 5),
+    from: "audit",
+  });
+  return `/trade?${params.toString()}`;
+}
 
 export default function AuditPage() {
   const [signalText, setSignalText] = useState(SAMPLE_SIGNAL_TEXT);
@@ -41,7 +107,9 @@ export default function AuditPage() {
   const [caseStudies, setCaseStudies] = useState<CaseStudiesResponse | null>(
     null
   );
-  const [activeCaseStudy, setActiveCaseStudy] = useState<CaseStudy | null>(null);
+  const [activeCaseStudy, setActiveCaseStudy] = useState<CaseStudy | null>(
+    null
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadedName, setUploadedName] = useState<string | null>(null);
@@ -56,26 +124,16 @@ export default function AuditPage() {
     setLoading(true);
     setError(null);
     try {
+      const parsedMaker = parseDecimal(makerPct);
+      const parsedTaker = parseDecimal(takerPct);
       const fees = {
-        maker: (parseFloat(makerPct) || 0.02) / 100,
-        taker: (parseFloat(takerPct) || 0.05) / 100,
+        maker: (Number.isFinite(parsedMaker) && parsedMaker >= 0 ? parsedMaker : 0.02) / 100,
+        taker: (Number.isFinite(parsedTaker) && parsedTaker >= 0 ? parsedTaker : 0.05) / 100,
       };
 
-      // Support either JSON { signals: [...] } or plain-text block per docs/SPEC.md
-      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-        const parsed = JSON.parse(trimmed) as { signals?: Signal[] } | Signal[];
-        const signals = Array.isArray(parsed) ? parsed : parsed.signals;
-        if (!signals || !Array.isArray(signals)) {
-          throw new Error(
-            'JSON input must be an array of signals or {"signals": [...]}.'
-          );
-        }
-        const res = await postAudit({ signals, fees });
-        setAuditResult(res);
-      } else {
-        const res = await postAudit({ text: trimmed, fees });
-        setAuditResult(res);
-      }
+      // Always send raw text to the API parser (single source of truth; no browser parsing)
+      const res = await postAudit({ text: trimmed, fees });
+      setAuditResult(res);
     } catch (err) {
       setError(
         err instanceof Error
@@ -111,6 +169,14 @@ export default function AuditPage() {
   };
 
   const summary = auditResult?.summary;
+  const attribution = auditResult?.attribution ?? {
+    text: "Data provided by CoinGecko",
+    url: "https://www.coingecko.com/en/api",
+  };
+  const hasInflationRatio =
+    summary !== undefined &&
+    summary.inflation_x !== null &&
+    Number.isFinite(summary.inflation_x);
 
   return (
     <div className="space-y-6">
@@ -151,7 +217,9 @@ export default function AuditPage() {
                   }`}
                 >
                   <BookOpen className="h-3.5 w-3.5" />
-                  <span>{study.id === "caller-a" ? "Caller A" : "Paid indicator B"}</span>
+                  <span>
+                    {study.id === "caller-a" ? "Caller A" : "Paid indicator B"}
+                  </span>
                 </button>
               );
             })}
@@ -200,7 +268,9 @@ export default function AuditPage() {
             </div>
 
             <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3">
-              <div className="text-[11px] text-[var(--text-muted)]">Real Total R</div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Real Total R
+              </div>
               <div
                 className={`mt-1 font-mono text-lg font-bold tabular-nums ${
                   activeCaseStudy.real.r_total >= 0
@@ -276,32 +346,66 @@ export default function AuditPage() {
               <FileText className="h-4 w-4 text-[var(--accent)]" />
               <span>Audit Your Signal List</span>
             </h2>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]">
-              <Upload className="h-3.5 w-3.5" />
-              <span>Upload file</span>
-              <input
-                type="file"
-                accept=".txt,.csv,.json"
-                onChange={(e) => void handleFileUpload(e)}
-                className="sr-only"
-              />
-            </label>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSignalText(SAMPLE_SIGNAL_TEXT);
+                  setUploadedName(null);
+                  void runAudit(SAMPLE_SIGNAL_TEXT);
+                }}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Sample
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignalText(LOSING_BOOK_TEXT);
+                  setUploadedName(null);
+                  void runAudit(LOSING_BOOK_TEXT);
+                }}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Losing book
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload</span>
+                <input
+                  type="file"
+                  accept=".txt,.csv"
+                  onChange={(e) => void handleFileUpload(e)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
           </div>
 
-          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-            Format: <code className="font-mono">SYMBOL SIDE ENTRY STOP TP1,TP2,TP3 ISO_UTC</code> or JSON{" "}
-            <code className="font-mono">{`{"signals":[...]}`}</code>.
+          <div className="mt-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <div>
+              <strong className="text-[var(--text-primary)]">Format:</strong>{" "}
+              <code className="font-mono text-[var(--accent)]">
+                SYMBOL SIDE [now] [entry A[-B]] sl STOP tp T1/T2/T3 [split
+                50/25/25] [lev 10] @TIME
+              </code>
+            </div>
+            <div className="mt-1">
+              <strong className="text-[var(--text-primary)]">Example:</strong>{" "}
+              <code className="font-mono">{SIGNAL_PLACEHOLDER}</code>
+            </div>
             {uploadedName && (
-              <span className="ml-1 text-[var(--accent)]">
-                Loaded: {uploadedName}
-              </span>
+              <div className="mt-1 text-[var(--accent)]">
+                Loaded file: {uploadedName}
+              </div>
             )}
-          </p>
+          </div>
 
           <textarea
             value={signalText}
             onChange={(e) => setSignalText(e.target.value)}
-            rows={9}
+            placeholder={SIGNAL_PLACEHOLDER}
+            rows={8}
             aria-label="Signals to audit"
             className="pt-input mt-3 w-full flex-1 font-mono text-xs leading-relaxed"
           />
@@ -310,22 +414,30 @@ export default function AuditPage() {
             <label className="block text-xs text-[var(--text-secondary)]">
               <span>Maker fee (%)</span>
               <input
-                type="number"
-                step="0.01"
-                min="0"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
                 value={makerPct}
-                onChange={(e) => setMakerPct(e.target.value)}
+                onChange={(e) =>
+                  setMakerPct(sanitizeDecimalInput(e.target.value))
+                }
+                placeholder="0.02"
                 className="pt-input mt-1 w-full font-mono tabular-nums"
               />
             </label>
             <label className="block text-xs text-[var(--text-secondary)]">
               <span>Taker fee (%)</span>
               <input
-                type="number"
-                step="0.01"
-                min="0"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
                 value={takerPct}
-                onChange={(e) => setTakerPct(e.target.value)}
+                onChange={(e) =>
+                  setTakerPct(sanitizeDecimalInput(e.target.value))
+                }
+                placeholder="0.05"
                 className="pt-input mt-1 w-full font-mono tabular-nums"
               />
             </label>
@@ -362,8 +474,12 @@ export default function AuditPage() {
               </h2>
               <span className="font-mono text-xs text-[var(--text-muted)]">
                 {summary
-                  ? `${summary.filled} filled / ${summary.n} signals`
-                  : "Run an audit"}
+                  ? `${summary.closed ?? summary.filled} closed${
+                      summary.open ? ` · ${summary.open} open` : ""
+                    } / ${summary.n} signals`
+                  : loading
+                    ? "Simulating 1m candles…"
+                    : "Run an audit"}
               </span>
             </div>
 
@@ -406,16 +522,35 @@ export default function AuditPage() {
 
               <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3">
                 <div className="text-xs text-[var(--text-secondary)]">
-                  <TermTooltip term="inflation" label="Inflation" />
+                  <TermTooltip
+                    term="inflation"
+                    label={
+                      summary && !hasInflationRatio
+                        ? "Reality Gap"
+                        : "Inflation"
+                    }
+                  />
                 </div>
-                <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--warn-text)]">
-                  {summary && summary.inflation_x > 0
-                    ? `${summary.inflation_x.toFixed(1)}×`
-                    : "—"}
-                </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                  Claimed ÷ Real
-                </div>
+                {summary ? (
+                  hasInflationRatio ? (
+                    <>
+                      <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[var(--warn-text)]">
+                        {summary.inflation_x!.toFixed(1)}×
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                        Claimed ÷ Real (gap {getRGapTotal(summary).toFixed(2)} R)
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-1 font-mono text-xs font-bold leading-snug tabular-nums text-[var(--loss-text)]">
+                      {formatLosingBookGap(summary)}
+                    </div>
+                  )
+                ) : (
+                  <div className="mt-1 font-mono text-2xl font-bold text-[var(--text-muted)]">
+                    —
+                  </div>
+                )}
               </div>
 
               <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3">
@@ -424,31 +559,60 @@ export default function AuditPage() {
                 </div>
                 <div className="mt-1 font-mono text-xl font-bold tabular-nums text-[var(--text-primary)]">
                   {summary ? formatPct(summary.tp1_hit_rate, 0) : "—"}
-                  <span className="mx-1 text-xs text-[var(--text-muted)]">vs</span>
+                  <span className="mx-1 text-xs text-[var(--text-muted)]">
+                    vs
+                  </span>
                   {summary ? formatPct(summary.win_rate_net, 0) : "—"}
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  Max DD: {summary ? `${summary.max_drawdown_r.toFixed(2)}R` : "—"}
+                  Max DD:{" "}
+                  {summary ? `${summary.max_drawdown_r.toFixed(2)}R` : "—"}
                 </div>
               </div>
             </div>
 
             {summary && (
-              <div className="mt-3 flex flex-wrap gap-4 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                <span>
-                  Avg fee drag:{" "}
-                  <strong className="text-[var(--loss-text)]">
-                    -{summary.fees_r_per_trade.toFixed(2)}R
-                  </strong>
-                  /trade
-                </span>
-                <span>
-                  Avg funding drag:{" "}
-                  <strong className="text-[var(--warn-text)]">
-                    -{summary.funding_r_per_trade.toFixed(2)}R
-                  </strong>
-                  /trade
-                </span>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+                <div className="flex flex-wrap gap-4">
+                  <span>
+                    Avg fees:{" "}
+                    <strong className="text-[var(--loss-text)]">
+                      -{summary.fees_r_per_trade.toFixed(3)}R
+                    </strong>
+                    /trade
+                  </span>
+                  <span>
+                    Avg funding:{" "}
+                    <strong
+                      className={
+                        summary.funding_r_per_trade >= 0
+                          ? "text-[var(--profit-text)]"
+                          : "text-[var(--warn-text)]"
+                      }
+                    >
+                      {formatR(summary.funding_r_per_trade, 3)}
+                    </strong>
+                    /trade
+                  </span>
+                  {summary.r_gap_per_trade !== undefined && (
+                    <span>
+                      Avg R gap:{" "}
+                      <strong className="text-[var(--warn-text)]">
+                        {summary.r_gap_per_trade.toFixed(2)}R
+                      </strong>
+                      /trade
+                    </span>
+                  )}
+                </div>
+                <a
+                  href={attribution.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-[var(--accent)] hover:underline"
+                >
+                  <span>{attribution.text}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             )}
           </div>
@@ -465,7 +629,7 @@ export default function AuditPage() {
 
       {/* Trade-by-trade table */}
       <section className="pt-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             Audited Trades
           </h2>
@@ -475,7 +639,7 @@ export default function AuditPage() {
         </div>
 
         <div className="pt-scroll overflow-x-auto">
-          <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[820px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]">
                 <th className="px-4 py-2.5 font-semibold">Posted (UTC)</th>
@@ -490,66 +654,135 @@ export default function AuditPage() {
                 <th className="px-3 py-2.5 text-right font-semibold">
                   Fees + Fund
                 </th>
-                <th className="px-4 py-2.5 text-right font-semibold">Hold</th>
+                <th className="px-3 py-2.5 text-right font-semibold">Hold</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Trade</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] font-mono tabular-nums">
-              {(auditResult?.trades ?? []).map((t, idx) => (
-                <tr
-                  key={`${t.symbol}-${t.posted_at}-${idx}`}
-                  className={!t.filled ? "opacity-60" : ""}
-                >
-                  <td className="px-4 py-2.5 text-[var(--text-secondary)]">
-                    {formatShortDate(t.posted_at)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span className="font-bold text-[var(--text-primary)]">
-                      {t.symbol}
-                    </span>
-                    <span
-                      className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                        t.side === "long"
-                          ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                          : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+              {(auditResult?.trades ?? []).map((t, idx) => {
+                const entryPrice =
+                  t.entry_avg ?? t.planned_entry ?? t.entries?.[0] ?? null;
+                const exitPrice = getTradeExitPrice(t);
+                const holdHours = getTradeHoldHours(t);
+                const hasCosts =
+                  t.filled &&
+                  t.fees_r !== null &&
+                  t.fees_r !== undefined &&
+                  t.funding_r !== null &&
+                  t.funding_r !== undefined;
+                const netCostImpact = hasCosts
+                  ? (t.funding_r ?? 0) - (t.fees_r ?? 0)
+                  : null;
+                const tradeHref = buildTradeHref(t);
+
+                return (
+                  <tr
+                    key={`${t.symbol}-${t.posted_at}-${t.id ?? idx}`}
+                    className={!t.filled ? "opacity-65" : ""}
+                  >
+                    <td className="px-4 py-2.5 text-[var(--text-secondary)]">
+                      {formatShortDate(t.posted_at)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="font-bold text-[var(--text-primary)]">
+                        {t.symbol}
+                      </span>
+                      <span
+                        className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          t.side === "long"
+                            ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                            : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                        }`}
+                      >
+                        {t.side}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-[var(--text-primary)]">
+                      {formatPrice(entryPrice)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
+                      {formatPrice(exitPrice)}
+                    </td>
+                    <td className="px-3 py-2.5 font-sans text-[var(--text-secondary)]">
+                      <span>{formatTradeOutcome(t)}</span>
+                      {t.candle_source && (
+                        <span className="ml-1.5 rounded bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                          {t.candle_source}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-[var(--warn-text)]">
+                      {t.claimed_r !== null ? formatR(t.claimed_r) : "—"}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-bold ${
+                        t.real_r === null
+                          ? "text-[var(--text-muted)]"
+                          : t.real_r >= 0
+                            ? "text-[var(--profit-text)]"
+                            : "text-[var(--loss-text)]"
                       }`}
                     >
-                      {t.side}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-[var(--text-primary)]">
-                    {formatPrice(t.entry_price)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
-                    {formatPrice(t.exit_price)}
-                  </td>
-                  <td className="px-3 py-2.5 font-sans text-[var(--text-secondary)]">
-                    {t.exit_reason}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-[var(--warn-text)]">
-                    {t.filled ? formatR(t.claimed_r) : "—"}
-                  </td>
+                      {t.real_r !== null
+                        ? formatR(t.real_r)
+                        : t.filled
+                          ? "Open"
+                          : "Unfilled"}
+                    </td>
+                    <td
+                      title={
+                        hasCosts
+                          ? `Fees: -${(t.fees_r ?? 0).toFixed(3)}R · Funding: ${formatR(t.funding_r, 3)}`
+                          : undefined
+                      }
+                      className="px-3 py-2.5 text-right text-[var(--text-muted)]"
+                    >
+                      {netCostImpact !== null
+                        ? formatR(netCostImpact, 3)
+                        : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
+                      {formatHoldDuration(holdHours)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-sans">
+                      {tradeHref ? (
+                        <Link
+                          href={tradeHref}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <span>Check risk</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {!loading && (auditResult?.trades.length ?? 0) === 0 && (
+                <tr>
                   <td
-                    className={`px-3 py-2.5 text-right font-bold ${
-                      !t.filled
-                        ? "text-[var(--text-muted)]"
-                        : t.real_r >= 0
-                          ? "text-[var(--profit-text)]"
-                          : "text-[var(--loss-text)]"
-                    }`}
+                    colSpan={10}
+                    className="px-4 py-8 text-center font-sans text-sm text-[var(--text-muted)]"
                   >
-                    {t.filled ? formatR(t.real_r) : "Unfilled"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-[var(--text-muted)]">
-                    {t.filled ? `-${(t.fees_r + t.funding_r).toFixed(2)}R` : "—"}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-[var(--text-secondary)]">
-                    {t.filled ? `${t.hold_hours}h` : "—"}
+                    Paste signals above and click Run Signal Audit.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
+
+        {auditResult?.assumptions && auditResult.assumptions.length > 0 && (
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
+            <strong className="text-[var(--text-secondary)]">
+              Audit assumptions:
+            </strong>{" "}
+            {auditResult.assumptions.join(" ")}
+          </div>
+        )}
       </section>
     </div>
   );
