@@ -165,3 +165,38 @@ def test_disk_cache_roundtrip(tmp_path):
     assert Cache(folder=tmp_path).get("k") == [1, 2]
     cache.set("short", 1, ttl=5)
     assert Cache(folder=tmp_path).get("short") is None  # short TTLs stay in memory only
+
+
+class FakePools:
+    """Stub CoinGecko with two pools: the bigger one stopped trading two hours ago."""
+
+    def __init__(self, now_s: int) -> None:
+        self.now_s = now_s
+
+    def coin_id(self, symbol):
+        return "tok"
+
+    def coin(self, coin_id):
+        return {"platforms": {"solana": "MINT"}}
+
+    def solana_token_pools(self, address):
+        def pool(name, volume):
+            return {"attributes": {"address": name, "volume_usd": {"h24": volume}},
+                    "relationships": {
+                        "base_token": {"data": {"id": "solana_MINT"}},
+                        "quote_token": {"data": {
+                            "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"}}}}
+        return [pool("STALE", 9e6), pool("LIVE", 1e6)]
+
+    def pool_ohlcv(self, pool, timeframe, aggregate, before_s, limit, ttl):
+        age = 7200 if pool == "STALE" else 60
+        return [[self.now_s - age, 1, 1, 1, 1, 1]]
+
+
+def test_stale_pool_is_skipped(monkeypatch):
+    from perptail import candles as module
+
+    now = 1_796_601_600_000
+    monkeypatch.setattr(module, "now_ms", lambda: now)
+    service = module.CandleService(FakePools(now // 1000), binance=None)
+    assert service.solana_pool("TOK") == "LIVE"

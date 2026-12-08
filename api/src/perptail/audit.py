@@ -265,6 +265,7 @@ class Auditor:
         claim = ClaimTracker(setup)
         source = detail = ""
         checked = gap = False
+        last_seen = start
         chunk_start = start
         while chunk_start < end and not gap:
             chunk_end = min(chunk_start + DAY_MS, end)
@@ -277,6 +278,7 @@ class Auditor:
             for candle in data.candles:
                 if candle.open_time_ms <= start:
                     continue
+                last_seen = candle.open_time_ms
                 if not checked:
                     checked = True
                     problem = level_problem_at_open(signal, candle.open)
@@ -293,12 +295,17 @@ class Auditor:
             chunk_start = chunk_end
         if not checked:
             return failed("no_data", "no candles after posted_at")
-        result = simulation.finish() if gap else simulation.finish(end)
+        # A missing minute inside the data means we cannot know the outcome
+        # ("missing_candles"); data that simply ends (live edge) leaves the trade open
+        # ("incomplete").
+        result = simulation.finish() if gap else simulation.finish(last_seen + MINUTE_MS)
         risk = result.risk or 0.0
         real = result.net_r
         planned = setup.sl + (1 if setup.side == "LONG" else -1) * risk if (
             risk and setup.sl is not None) else None
-        claimed = claim.value(planned, risk) if result.filled and planned is not None else None
+        decided = claim.done or real is not None
+        claimed = claim.value(planned, risk) if (
+            result.filled and planned is not None and decided) else None
         entries = [f for f in result.fills if f.kind == "entry"]
         size_in = sum(f.size for f in entries)
         trade = {

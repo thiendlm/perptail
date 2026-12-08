@@ -4,7 +4,8 @@ Which path gives which candles (only closed candles are returned):
 
 1. CoinGecko on-chain pool OHLCV (`/onchain/networks/solana/pools/{pool}/ohlcv/...`) for SOL
    and tokens that live on Solana. Real OHLCV with volume at 1m, 5m, 15m, 1h, 4h, 12h, 1d
-   (30m = two 15m bars merged). Pool = the most traded pool of the token against USDC/USDT.
+   (30m = two 15m bars merged). Pool = the most traded pool of the token against USDC/USDT
+   whose newest bar is under an hour old (stale pools are skipped).
    Minutes without a trade are missing in the feed, so they are filled with flat zero-volume
    candles at the last price (at the first known open if the gap starts a page).
    Prices are DEX spot prices, which can differ slightly from perp prices (basis).
@@ -39,6 +40,8 @@ POOL_TIMEFRAMES = {"1m": ("minute", 1), "5m": ("minute", 5), "15m": ("minute", 1
                    "1h": ("hour", 1), "4h": ("hour", 4), "12h": ("hour", 12),
                    "1d": ("day", 1)}
 POOL_PAGE = 1000
+POOL_STALE_MS = 3_600_000  # newest pool bar older than this: pool not used
+POOL_RECHECK_MS = 3_600_000
 NAN = float("nan")
 Source = Literal["coingecko", "binance-fallback"]
 
@@ -58,7 +61,7 @@ class CandleService:
     def __init__(self, coingecko: CoinGecko, binance: Binance) -> None:
         self.cg = coingecko
         self.binance = binance
-        self._pools: dict[str, str | None] = {}
+        self._pools: dict[str, tuple[str | None, int]] = {}
 
     # --- source selection -------------------------------------------------------------
     def solana_address(self, symbol: str) -> str | None:
@@ -72,23 +75,38 @@ class CandleService:
         return platforms.get("solana") or None
 
     def solana_pool(self, symbol: str) -> str | None:
-        """Most traded pool of the token against USDC/USDT on Solana."""
+        """Most traded live pool of the token against USDC/USDT on Solana (rechecked hourly).
+
+        A pool counts as live when its latest 1-minute bar is less than an hour old; a
+        pool that stopped updating is skipped so we never chart stale prices.
+        """
         key = symbol.upper()
-        if key not in self._pools:
-            address = self.solana_address(key)
-            best, best_volume = None, 0.0
-            if address:
-                for pool in self.cg.solana_token_pools(address):
-                    rel = pool.get("relationships", {})
-                    base = rel.get("base_token", {}).get("data", {}).get("id", "")
-                    quote = rel.get("quote_token", {}).get("data", {}).get("id", "")
-                    if base != f"solana_{address}" or quote.removeprefix("solana_") not in STABLES:
-                        continue
-                    volume = float(pool["attributes"].get("volume_usd", {}).get("h24") or 0)
-                    if volume > best_volume:
-                        best, best_volume = pool["attributes"]["address"], volume
-            self._pools[key] = best
-        return self._pools[key]
+        cached = self._pools.get(key)
+        if cached is not None and now_ms() - cached[1] < POOL_RECHECK_MS:
+            return cached[0]
+        address = self.solana_address(key)
+        candidates: list[tuple[float, str]] = []
+        if address:
+            for pool in self.cg.solana_token_pools(address):
+                rel = pool.get("relationships", {})
+                base = rel.get("base_token", {}).get("data", {}).get("id", "")
+                quote = rel.get("quote_token", {}).get("data", {}).get("id", "")
+                if base != f"solana_{address}" or quote.removeprefix("solana_") not in STABLES:
+                    continue
+                volume = float(pool["attributes"].get("volume_usd", {}).get("h24") or 0)
+                candidates.append((volume, pool["attributes"]["address"]))
+        best = None
+        for _, pool in sorted(candidates, reverse=True)[:3]:
+            if self.pool_is_live(pool):
+                best = pool
+                break
+        self._pools[key] = (best, now_ms())
+        return best
+
+    def pool_is_live(self, pool: str) -> bool:
+        latest = now_ms()
+        rows = self.cg.pool_ohlcv(pool, "minute", 1, latest // 1000, 1, ttl=300)
+        return bool(rows) and latest - int(rows[0][0]) * 1000 < POOL_STALE_MS
 
     def get(self, symbol: str, interval: str, start_ms: int, end_ms: int,
             prefer: str = "auto") -> CandleSet:
