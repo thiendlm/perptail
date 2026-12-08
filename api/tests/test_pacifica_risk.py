@@ -6,8 +6,8 @@ from scenarios import RISK_BODY
 from perptail.risk import PACIFICA_MAX_LEVERAGE, VENUE_RULES, FundingQuote, RiskRequest, assess
 
 PACIFICA_SOL = {**RISK_BODY, "venue": "pacifica"}
-PACIFICA_WIF = {**RISK_BODY, "venue": "pacifica", "symbol": "WIF", "entry": 0.40,
-                "stop": 0.38, "targets": [0.44], "leverage": 3}
+PACIFICA_WIF = {**RISK_BODY, "venue": "pacifica", "symbol": "WIF", "entry": 0.122,
+                "stop": 0.116, "targets": [0.134], "leverage": 3}
 
 
 def test_pacifica_rules_follow_its_docs():

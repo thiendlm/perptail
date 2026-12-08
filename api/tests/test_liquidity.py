@@ -93,7 +93,7 @@ def test_monitor_rejects_negative_thresholds(api):
 
 
 def test_risk_median_uses_liquid_venues_only(api):
-    wif = {**RISK_BODY, "symbol": "WIF", "entry": 0.40, "stop": 0.38, "targets": [0.44]}
+    wif = {**RISK_BODY, "symbol": "WIF", "entry": 0.122, "stop": 0.116, "targets": [0.134]}
     body = api.post("/api/risk", json=wif).json()
     assert body["funding_source"] == "coingecko:median-of-4-liquid-venues"
     monitor = api.get("/api/monitor", params={"symbols": "WIF"}).json()["rows"][0]

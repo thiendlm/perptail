@@ -16,7 +16,9 @@ Formulas (isolated margin, linear USD-quoted perp):
     short: liq_fees = entry * (1 + 1/leverage - taker) / (1 + mmr + taker)
 
 Hard checks (any failure sets `blocked`): stop beyond liquidation, funding drag over the hold
-> 25 % of 1R, leverage above the venue max, risk_pct > 2 %, and the Solana token-security
+> 25 % of 1R, leverage above the venue max, risk_pct > 2 %, a stale setup
+(`entry_near_market`: |entry - live price| > max(1 % of price, 0.5 x |entry - stop|), or no
+live price), and the Solana token-security
 hard checks (honeypot; freeze authority on a non-verified token, see `perptail.token_security`).
 Soft check `stop_liq_buffer` (warning only): the stop is closer to liquidation than 10 % of
 the entry-to-liquidation distance, or fees move liquidation in front of the stop.
@@ -37,6 +39,9 @@ MAX_RISK_PCT = 0.02
 MAX_FUNDING_DRAG_R = 0.25
 MAX_FEE_R = 0.10
 MIN_LIQ_BUFFER = 0.10  # stop must keep 10 % of the entry-to-liquidation distance
+# A setup is stale when the entry is further from the live price than this (see entry_tolerance).
+ENTRY_TOL_PCT = 0.01
+ENTRY_TOL_STOP_SHARE = 0.5
 
 
 @dataclass(frozen=True)
@@ -147,8 +152,30 @@ def liq_buffer(side: str, entry: float, stop: float, liq: float) -> float:
 
 @dataclass
 class FundingQuote:
+    """Funding per hour and the live price (CoinGecko) used to check the entry."""
+
     hourly_rate: float | None
     source: str
+    market_price: float | None = None
+    market_price_source: str = "unavailable"
+
+
+def entry_tolerance(market_price: float, entry: float, stop: float) -> float:
+    """Largest allowed |entry - live price|: 1 % of the price or half the stop distance."""
+    return max(ENTRY_TOL_PCT * market_price, ENTRY_TOL_STOP_SHARE * abs(entry - stop))
+
+
+def _live_price(row: dict[str, Any], venue: VenueRules) -> tuple[float | None, str]:
+    """The venue's own CoinGecko price when liquid, else the median of liquid venues."""
+    priced = [v for v in row["venues"] if v.get("price")]
+    own = next((v for v in priced if v["exchange_id"] == venue.coingecko_id and v.get("liquid")),
+               None)
+    if own is not None:
+        return float(own["price"]), f"coingecko:{venue.coingecko_id}"
+    liquid = [float(v["price"]) for v in priced if v.get("liquid")]
+    if liquid:
+        return statistics.median(liquid), f"coingecko:median-of-{len(liquid)}-liquid-venues"
+    return None, "unavailable"
 
 
 def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQuote:
@@ -158,17 +185,20 @@ def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQ
         row = monitor.rows([symbol])["rows"][0]
     except (UpstreamError, IndexError):
         return FundingQuote(None, "unavailable")
+    price, price_source = _live_price(row, venue)
     priced = [v for v in row["venues"] if v["funding_rate"] is not None]
     hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"] for v in priced}
     liquid_ids = {v["exchange_id"] for v in priced if v.get("liquid")}
     if venue.coingecko_id and venue.coingecko_id in liquid_ids:
-        return FundingQuote(hourly[venue.coingecko_id], f"coingecko:{venue.coingecko_id}")
+        return FundingQuote(hourly[venue.coingecko_id], f"coingecko:{venue.coingecko_id}",
+                            price, price_source)
     # Median of liquid venues only: a thin market's extreme rate must not set the drag.
     liquid = [hourly[v["exchange_id"]] for v in priced if v.get("liquid")]
     if liquid:
         return FundingQuote(statistics.median(liquid),
-                            f"coingecko:median-of-{len(liquid)}-liquid-venues")
-    return FundingQuote(None, "unavailable")
+                            f"coingecko:median-of-{len(liquid)}-liquid-venues",
+                            price, price_source)
+    return FundingQuote(None, "unavailable", price, price_source)
 
 
 def assess(request: RiskRequest, funding: FundingQuote,
@@ -194,7 +224,18 @@ def assess(request: RiskRequest, funding: FundingQuote,
     if funding.hourly_rate is not None:
         drag = sign * funding.hourly_rate * request.hold_hours * size_usd / risk_usd
     cap = rules.leverage_cap(request.symbol)
+    mark = funding.market_price
+    if mark is None:
+        entry_ok = False
+        entry_msg = "Live price unavailable, cannot check that the entry is current."
+    else:
+        entry_ok = abs(request.entry - mark) <= entry_tolerance(mark, request.entry, request.stop)
+        entry_msg = (f"Entry {request.entry:.6g} vs market {mark:.6g}: setup is current."
+                     if entry_ok else
+                     f"Setup is stale: entry {request.entry:.6g} vs market {mark:.6g}; "
+                     "update entry.")
     checks = [
+        _check("entry_near_market", entry_ok, True, entry_msg),
         _check("stop_before_liquidation", not beyond, True,
                f"Liquidation at {liq:.6g}; stop at {request.stop:.6g} "
                + ("triggers first." if not beyond else "is beyond it, so you get liquidated.")),
@@ -228,6 +269,7 @@ def assess(request: RiskRequest, funding: FundingQuote,
         "maintenance_margin_ratio": mmr, "stop_beyond_liq": beyond,
         "funding_rate": funding.hourly_rate, "funding_interval_h": 1,
         "funding_source": funding.source,
+        "market_price": mark, "market_price_source": funding.market_price_source,
         "funding_drag_r": drag, "fee_r": fee_r,
         "r_multiple_targets": [sign * (t - request.entry) / distance for t in request.targets],
         "checks": checks,
