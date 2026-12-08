@@ -73,12 +73,12 @@ export function formatR(value: number | null | undefined, digits = 2): string {
   return `${sign}${value.toFixed(digits)}R`;
 }
 
-/** Formats signed R with a space before "R" and typographic minus for negative values. */
+/** Formats signed R with a non-breaking space before "R" and typographic minus for negative values. */
 export function formatSpacedR(value: number, digits = 2): string {
   const abs = Math.abs(value).toFixed(digits);
-  if (value < 0) return `−${abs} R`;
-  if (value > 0) return `+${abs} R`;
-  return `0.${"0".repeat(digits)} R`;
+  if (value < 0) return `−${abs}\u00A0R`;
+  if (value > 0) return `+${abs}\u00A0R`;
+  return `0.${"0".repeat(digits)}\u00A0R`;
 }
 
 /** Returns the R gap between claimed and real totals, preferring the API field when present. */
@@ -98,7 +98,7 @@ export function getRGapTotal(summary: AuditSummary): number {
  */
 export function formatLosingBookGap(summary: AuditSummary): string {
   const gap = getRGapTotal(summary);
-  return `Claimed ${formatSpacedR(summary.claimed_r_total)} vs Real ${formatSpacedR(summary.real_r_total)} (gap ${gap.toFixed(2)} R)`;
+  return `Claimed ${formatSpacedR(summary.claimed_r_total)} vs Real ${formatSpacedR(summary.real_r_total)} (gap\u00A0${gap.toFixed(2)}\u00A0R)`;
 }
 
 /** Formats a price cleanly for pre-filling text inputs or URL params without float noise. */

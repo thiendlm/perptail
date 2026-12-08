@@ -6,8 +6,6 @@ import {
   RefreshCw,
   ArrowUpDown,
   Search,
-  Sparkles,
-  ArrowRight,
   AlertTriangle,
   Pause,
   Play,
@@ -27,14 +25,24 @@ type SortMode = "spread" | "symbol" | "solana_apr";
 
 const DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL", "JUP", "HYPE", "WIF"];
 const AUTO_REFRESH_SECONDS = 60;
+const ILLIQUID_TOOLTIP_PREFIX = "low liquidity, excluded from spread";
 
-/** Returns subtle heatmap cell background/text styles based on annualized funding APR. */
-function fundingHeatStyle(apr: number | null): {
+function formatIlliquidTooltip(reason?: string | null): string {
+  return reason
+    ? `${ILLIQUID_TOOLTIP_PREFIX}: ${reason}`
+    : ILLIQUID_TOOLTIP_PREFIX;
+}
+
+/** Returns heatmap cell tones strictly within monochrome + Signal Lime + Muted Red (+ soft amber). */
+function fundingHeatStyle(
+  apr: number | null,
+  isIlliquid: boolean
+): {
   bg: string;
   text: string;
   border: string;
 } {
-  if (apr === null) {
+  if (isIlliquid || apr === null) {
     return {
       bg: "var(--bg-surface-2)",
       text: "var(--text-muted)",
@@ -43,30 +51,30 @@ function fundingHeatStyle(apr: number | null): {
   }
   if (apr >= 0.35) {
     return {
-      bg: "rgba(239, 68, 68, 0.22)",
+      bg: "var(--loss-bg)",
       text: "var(--loss-text)",
-      border: "rgba(248, 113, 113, 0.42)",
+      border: "var(--loss-border)",
     };
   }
   if (apr >= 0.15) {
     return {
-      bg: "rgba(245, 158, 11, 0.18)",
+      bg: "var(--warn-bg)",
       text: "var(--warn-text)",
-      border: "rgba(251, 191, 36, 0.38)",
+      border: "var(--warn-border)",
     };
   }
   if (apr <= -0.1) {
     return {
-      bg: "rgba(34, 197, 94, 0.20)",
+      bg: "var(--profit-bg)",
       text: "var(--profit-text)",
-      border: "rgba(74, 222, 128, 0.38)",
+      border: "var(--profit-border)",
     };
   }
   if (apr < 0) {
     return {
-      bg: "rgba(34, 197, 94, 0.10)",
+      bg: "var(--solana-bg)",
       text: "var(--profit-text)",
-      border: "var(--border-subtle)",
+      border: "var(--border-strong)",
     };
   }
   return {
@@ -123,7 +131,6 @@ export default function MonitorPage() {
     return () => window.clearInterval(timer);
   }, [autoRefresh, loadMonitor]);
 
-  // Unique venue list with Solana venues placed first
   const allVenueColumns = useMemo(() => {
     if (!data) return [];
     const seen = new Map<
@@ -172,7 +179,7 @@ export default function MonitorPage() {
 
     const maxSolanaApr = (row: MonitorRow) => {
       const solAprs = row.venues
-        .filter((v) => v.is_solana && v.funding_apr !== null)
+        .filter((v) => v.is_solana && v.funding_apr !== null && v.liquid !== false)
         .map((v) => Math.abs(v.funding_apr as number));
       if (solAprs.length === 0) return -Infinity;
       return Math.max(...solAprs);
@@ -181,7 +188,12 @@ export default function MonitorPage() {
     return [...filtered].sort((a, b) => {
       if (sortMode === "symbol") return a.symbol.localeCompare(b.symbol);
       if (sortMode === "solana_apr") return maxSolanaApr(b) - maxSolanaApr(a);
-      return b.max_funding_spread_apr - a.max_funding_spread_apr;
+      const aSpread = a.max_funding_spread_apr;
+      const bSpread = b.max_funding_spread_apr;
+      if (aSpread === null && bSpread === null) return 0;
+      if (aSpread === null) return 1;
+      if (bSpread === null) return -1;
+      return bSpread - aSpread;
     });
   }, [data, search, sortMode]);
 
@@ -201,112 +213,113 @@ export default function MonitorPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Page header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
-            01 · Funding &amp; Basis Monitor
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            Cross-Venue Perpetual Funding Heatmap
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
-            Compare annualized{" "}
-            <TermTooltip term="funding" label="funding APR" /> and{" "}
-            <TermTooltip term="basis" label="perp basis" /> across Solana and
-            major CEX venues, sorted by the widest cross-venue funding spread.
-          </p>
+      <header className="space-y-4">
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
+          <span className="pt-stamp">[ FUNDING &amp; BASIS MONITOR ]</span>
+          <span className="pt-stamp">B 01</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
-            <span>Updated: </span>
-            <span className="font-mono tabular-nums text-[var(--text-primary)]">
-              {data ? formatUtcTime(data.as_of) : "—"}
-            </span>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
+              Cross-Venue Funding <em className="pt-accent-word">Heatmap</em>
+            </h1>
+            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
+              Compare annualized{" "}
+              <TermTooltip term="funding" label="funding APR" /> and{" "}
+              <TermTooltip term="basis" label="perp basis" /> across Solana
+              venues and major CEXs, sorted by the widest cross-venue spread.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-          >
-            {autoRefresh ? (
-              <Pause className="h-3.5 w-3.5 text-[var(--accent)]" />
-            ) : (
-              <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            )}
-            <span className="tabular-nums">
-              {autoRefresh ? `Auto ${countdown}s` : "Paused"}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+              <span>Updated </span>
+              <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                {data ? formatUtcTime(data.as_of) : "—"}
+              </span>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => void loadMonitor()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent-border)] bg-[var(--accent-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:brightness-110 disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setAutoRefresh((v) => !v)}
+              className="pt-btn-ghost px-3 py-2 text-xs"
+            >
+              {autoRefresh ? (
+                <Pause className="h-3.5 w-3.5 text-[var(--accent)]" />
+              ) : (
+                <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              )}
+              <span className="font-mono tabular-nums">
+                {autoRefresh ? `Auto ${countdown}s` : "Paused"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void loadMonitor()}
+              disabled={loading}
+              className="pt-btn-outline px-3.5 py-2 text-xs disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Summary strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="pt-card p-4">
-          <div className="text-xs font-medium text-[var(--text-muted)]">
-            Widest Funding Spread
-          </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-[var(--warn-text)]">
+      {/* Summary strip — hairline grid */}
+      <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-3">
+        <div className="bg-[var(--bg-surface)] p-5">
+          <div className="pt-stamp">[ WIDEST FUNDING SPREAD ]</div>
+          <div className="mt-3 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--accent)]">
               {topSpread ? formatPct(topSpread.max_funding_spread_apr, 1) : "—"}
             </span>
             <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
               {topSpread ? topSpread.symbol : "—"}
             </span>
           </div>
-          <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
-            {topSpread?.note ?? (loading ? "Loading live funding feed…" : "No funding rows available")}
+          <p className="mt-1.5 truncate text-xs text-[var(--text-secondary)]">
+            {topSpread?.note ??
+              (loading
+                ? "Loading live funding feed…"
+                : "No funding rows available")}
           </p>
         </div>
 
-        <div className="pt-card p-4">
-          <div className="text-xs font-medium text-[var(--text-muted)]">
-            Solana Perp Venues Tracked
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-[var(--solana-text)]">
+        <div className="bg-[var(--bg-surface)] p-5">
+          <div className="pt-stamp">[ SOLANA PERP VENUES ]</div>
+          <div className="mt-3 flex items-baseline gap-2.5">
+            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
               {solanaVenues.length}
             </span>
-            <span className="text-xs text-[var(--text-secondary)]">
-              highlighted in purple
+            <span className="font-mono text-xs text-[var(--accent)]">
+              highlighted left
             </span>
           </div>
-          <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+          <p className="mt-1.5 truncate text-xs text-[var(--text-secondary)]">
             {solanaVenues.length > 0
               ? solanaVenues.map((v) => v.venue).join(" · ")
               : "Pacifica · GMX Perpetuals V2 (Solana)"}
           </p>
         </div>
 
-        <div className="pt-card p-4">
-          <div className="text-xs font-medium text-[var(--text-muted)]">
-            Markets Monitored
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+        <div className="bg-[var(--bg-surface)] p-5">
+          <div className="pt-stamp">[ MARKETS MONITORED ]</div>
+          <div className="mt-3 flex items-baseline gap-2.5">
+            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
               {sortedRows.length}
             </span>
-            <span className="font-mono text-xs text-[var(--text-secondary)]">
+            <span className="font-mono text-xs text-[var(--text-muted)]">
               source: {data?.source ?? "coingecko"}
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1.5 text-xs">
             <a
               href={attribution.url}
               target="_blank"
@@ -338,23 +351,22 @@ export default function MonitorPage() {
           <button
             type="button"
             onClick={() => setSolanaOnly((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`rounded-[4px] border px-3 py-2 font-sans text-xs font-medium uppercase tracking-[0.12em] transition-colors duration-150 ${
               solanaOnly
-                ? "border-[var(--solana-border)] bg-[var(--solana-bg)] text-[var(--solana-text)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Solana venues only</span>
+            [ Solana only ]
           </button>
 
-          <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-            <ArrowUpDown className="h-3.5 w-3.5" />
-            <span>Sort:</span>
+          <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <span className="uppercase tracking-[0.12em]">Sort</span>
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
-              className="pt-input py-1 text-xs"
+              className="pt-input py-1.5 text-xs"
             >
               <option value="spread">Biggest spread</option>
               <option value="solana_apr">Highest Solana APR</option>
@@ -367,13 +379,13 @@ export default function MonitorPage() {
       {error && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-md border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]"
+          className="flex items-start justify-between gap-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]"
         >
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <div className="font-semibold">Unable to load monitor data</div>
-              <p className="mt-0.5 text-xs text-[var(--text-primary)]">
+              <p className="mt-0.5 text-xs text-[var(--text-body)]">
                 {error}. Check that the FastAPI server is running at{" "}
                 <code className="font-mono">{API_BASE_URL}</code> or enable
                 offline fixtures with{" "}
@@ -384,7 +396,7 @@ export default function MonitorPage() {
           <button
             type="button"
             onClick={() => void loadMonitor()}
-            className="shrink-0 rounded-md border border-[var(--loss-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+            className="pt-btn-ghost shrink-0 px-3 py-1.5 text-xs"
           >
             Retry
           </button>
@@ -394,7 +406,7 @@ export default function MonitorPage() {
       {data?.errors && data.errors.length > 0 && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-md border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-text)]"
+          className="flex items-start gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3.5 py-2.5 text-xs text-[var(--warn-text)]"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Partial upstream venue errors: {data.errors.join(" · ")}</span>
@@ -403,60 +415,66 @@ export default function MonitorPage() {
 
       {/* Funding APR Heatmap Table */}
       <section className="pt-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Funding APR Matrix (Coin × Venue)
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+            Funding APR Matrix
           </h2>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[rgba(34,197,94,0.28)]" />
+          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 border border-[var(--profit-border)] bg-[var(--profit-bg)]" />
               Negative APR (longs paid)
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[rgba(245,158,11,0.28)]" />
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 border border-[var(--warn-border)] bg-[var(--warn-bg)]" />
               15–35% APR
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[rgba(239,68,68,0.30)]" />
-              &ge; 35% APR (heavy drag)
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 border border-[var(--loss-border)] bg-[var(--loss-bg)]" />
+              &ge; 35% APR
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 border border-dashed border-[var(--border-muted)] bg-[var(--bg-surface-2)] opacity-65" />
+              Low liquidity (excluded)
             </span>
           </div>
         </div>
 
         {loading && !data ? (
-          <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-sm text-[var(--text-muted)]">
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-14 text-sm text-[var(--text-muted)]">
             <RefreshCw className="h-5 w-5 animate-spin text-[var(--accent)]" />
             <span>Fetching live cross-venue funding rates from CoinGecko…</span>
           </div>
         ) : (
           <div className="pt-scroll overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
-                  <th className="px-4 py-3 font-semibold">Coin</th>
-                  <th className="px-3 py-3 text-right font-semibold">
-                    Max Spread (APR)
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                  <th className="px-5 py-3 font-medium">Coin</th>
+                  <th className="px-3 py-3 text-right font-medium">
+                    Max Spread
                   </th>
                   {venueColumns.map((col) => (
                     <th
                       key={col.exchange_id}
-                      className={`px-3 py-3 text-right font-semibold ${
-                        col.is_solana ? "bg-[var(--solana-bg)]" : ""
+                      className={`px-3 py-3 text-right font-medium ${
+                        col.is_solana
+                          ? "border-x border-[var(--solana-border)] bg-[var(--solana-bg)]"
+                          : ""
                       }`}
                     >
-                      <div className="inline-flex flex-col items-end">
-                        <span className="whitespace-nowrap text-[var(--text-primary)]">
+                      <div className="inline-flex flex-col items-end gap-1">
+                        <span className="whitespace-nowrap font-sans text-xs normal-case tracking-normal text-[var(--text-primary)]">
                           {col.venue}
                         </span>
                         {col.is_solana && (
-                          <span className="mt-0.5 rounded bg-[var(--solana-bg)] px-1.5 py-0.2 font-mono text-[10px] font-bold text-[var(--solana-text)]">
-                            SOLANA
+                          <span className="font-mono text-[10px] font-medium tracking-[0.16em] text-[var(--accent)]">
+                            [ SOLANA ]
                           </span>
                         )}
                       </div>
                     </th>
                   ))}
-                  <th className="px-4 py-3 text-right font-semibold">Action</th>
+                  <th className="px-5 py-3 text-right font-medium">Chart</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -469,22 +487,22 @@ export default function MonitorPage() {
                     <tr
                       key={row.symbol}
                       onClick={() => setSelectedSymbol(row.symbol)}
-                      className={`cursor-pointer transition-colors ${
+                      className={`cursor-pointer transition-colors duration-150 ${
                         isSelected
                           ? "bg-[var(--bg-surface-2)]"
-                          : "hover:bg-[var(--bg-surface-2)]/60"
+                          : "hover:bg-[var(--bg-surface-3)]/50"
                       }`}
                     >
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-sm font-bold text-[var(--text-primary)]">
+                      <td className="px-5 py-3.5">
+                        <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">
                           {row.symbol}
                         </div>
-                        <div className="max-w-[190px] truncate text-xs text-[var(--text-muted)]">
+                        <div className="max-w-[195px] truncate text-xs text-[var(--text-muted)]">
                           {row.note}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3 text-right font-mono font-bold tabular-nums text-[var(--warn-text)]">
+                      <td className="px-3 py-3.5 text-right font-mono text-sm font-semibold tabular-nums text-[var(--accent)]">
                         {formatPct(row.max_funding_spread_apr, 1)}
                       </td>
 
@@ -494,50 +512,67 @@ export default function MonitorPage() {
                           return (
                             <td
                               key={col.exchange_id}
-                              className={`px-3 py-3 text-right font-mono text-xs text-[var(--text-muted)] ${
-                                col.is_solana ? "bg-[var(--solana-bg)]/40" : ""
+                              className={`px-3 py-3.5 text-right font-mono text-xs text-[var(--text-muted)] ${
+                                col.is_solana ? "bg-[var(--solana-bg)]" : ""
                               }`}
                             >
                               —
                             </td>
                           );
                         }
-                        const style = fundingHeatStyle(v.funding_apr);
+                        const isIlliquid = v.liquid === false;
+                        const illiquidTip = isIlliquid
+                          ? formatIlliquidTooltip(v.liquidity_reason)
+                          : undefined;
+                        const style = fundingHeatStyle(
+                          v.funding_apr,
+                          isIlliquid
+                        );
                         return (
                           <td
                             key={col.exchange_id}
-                            className={`px-2 py-2 text-right ${
-                              col.is_solana ? "bg-[var(--solana-bg)]/40" : ""
+                            className={`px-2 py-2.5 text-right ${
+                              col.is_solana ? "bg-[var(--solana-bg)]" : ""
                             }`}
                           >
                             <div
+                              title={illiquidTip}
+                              aria-label={
+                                illiquidTip
+                                  ? `${v.venue} ${formatPct(v.funding_apr, 1, true)} — ${illiquidTip}`
+                                  : undefined
+                              }
                               style={{
                                 backgroundColor: style.bg,
                                 color: style.text,
-                                borderColor: style.border,
+                                borderColor: isIlliquid
+                                  ? "var(--border-muted)"
+                                  : style.border,
                               }}
-                              className="inline-block min-w-[92px] rounded border px-2 py-1 text-right"
+                              className={`inline-block min-w-[108px] border px-2.5 py-1.5 text-right ${
+                                isIlliquid ? "border-dashed opacity-65" : ""
+                              }`}
                             >
-                              <div className="font-mono text-xs font-bold tabular-nums">
+                              <div className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums">
                                 {formatPct(v.funding_apr, 1, true)}
                               </div>
-                              <div className="font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
-                                {formatPct(v.funding_rate, 4, true)} /{" "}
-                                {v.funding_interval_h}h
+                              <div className="whitespace-nowrap font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+                                {isIlliquid
+                                  ? "LOW LIQ"
+                                  : `${formatPct(v.funding_rate, 4, true)} / ${v.funding_interval_h}h`}
                               </div>
                             </div>
                           </td>
                         );
                       })}
 
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <Link
                           href={`/analyzer?symbol=${encodeURIComponent(row.symbol)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          className="pt-btn-ghost px-3 py-1.5 text-xs uppercase tracking-[0.1em]"
                         >
-                          <span>Analyze</span>
-                          <ArrowRight className="h-3 w-3" />
+                          Analyze
                         </Link>
                       </td>
                     </tr>
@@ -548,7 +583,7 @@ export default function MonitorPage() {
                   <tr>
                     <td
                       colSpan={venueColumns.length + 3}
-                      className="px-4 py-8 text-center text-sm text-[var(--text-muted)]"
+                      className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                     >
                       {search.trim()
                         ? `No markets match "${search.trim()}".`
@@ -565,112 +600,129 @@ export default function MonitorPage() {
       {/* Selected coin venue breakdown */}
       {activeRow && (
         <section className="pt-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
             <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                {activeRow.symbol} Venue Breakdown — Basis, Price &amp; Open
-                Interest
+              <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+                {activeRow.symbol} Venue Breakdown
               </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {activeRow.note}
               </p>
             </div>
             <Link
               href={`/analyzer?symbol=${encodeURIComponent(activeRow.symbol)}`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+              className="pt-btn-outline px-3.5 py-1.5 text-xs"
             >
-              <span>Open {activeRow.symbol} in Analyzer</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              Open {activeRow.symbol} chart
             </Link>
           </div>
 
           <div className="pt-scroll overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2.5 font-semibold">Venue</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                  <th className="px-5 py-3 font-medium">Venue</th>
+                  <th className="px-3 py-3 text-right font-medium">
                     Perp Price
                   </th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Index</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
+                  <th className="px-3 py-3 text-right font-medium">Index</th>
+                  <th className="px-3 py-3 text-right font-medium">
                     <TermTooltip term="basis" label="Basis" />
                   </th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
-                    Funding / Interval
+                  <th className="px-3 py-3 text-right font-medium">
+                    Funding / Int.
                   </th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
+                  <th className="px-3 py-3 text-right font-medium">
                     Funding APR
                   </th>
-                  <th className="px-3 py-2.5 text-right font-semibold">
+                  <th className="px-3 py-3 text-right font-medium">
                     Open Interest
                   </th>
-                  <th className="px-4 py-2.5 text-right font-semibold">
+                  <th className="px-5 py-3 text-right font-medium">
                     24h Volume
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] font-mono tabular-nums">
-                {activeRow.venues.map((v) => (
-                  <tr
-                    key={v.exchange_id}
-                    className={v.is_solana ? "bg-[var(--solana-bg)]/35" : ""}
-                  >
-                    <td className="px-4 py-2.5 font-sans">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {v.venue}
-                      </span>
-                      {v.is_solana && (
-                        <span className="ml-2 rounded border border-[var(--solana-border)] bg-[var(--solana-bg)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--solana-text)]">
-                          SOLANA
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[var(--text-primary)]">
-                      {formatPrice(v.price)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
-                      {formatPrice(v.index)}
-                    </td>
-                    <td
-                      className={`px-3 py-2.5 text-right ${
-                        v.basis !== null && v.basis > 0
-                          ? "text-[var(--profit-text)]"
-                          : v.basis !== null && v.basis < 0
-                            ? "text-[var(--loss-text)]"
-                            : "text-[var(--text-secondary)]"
-                      }`}
+                {activeRow.venues.map((v) => {
+                  const isIlliquid = v.liquid === false;
+                  const illiquidTip = isIlliquid
+                    ? formatIlliquidTooltip(v.liquidity_reason)
+                    : undefined;
+                  return (
+                    <tr
+                      key={v.exchange_id}
+                      title={illiquidTip}
+                      className={`${
+                        v.is_solana ? "bg-[var(--solana-bg)]" : ""
+                      } ${isIlliquid ? "opacity-65" : ""}`}
                     >
-                      {formatPct(v.basis, 3, true)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
-                      {v.funding_rate !== null
-                        ? `${formatPct(v.funding_rate, 4, true)} / ${v.funding_interval_h}h`
-                        : "—"}
-                    </td>
-                    <td
-                      className={`px-3 py-2.5 text-right font-semibold ${
-                        v.funding_apr === null
-                          ? "text-[var(--text-muted)]"
-                          : v.funding_apr >= 0.35
-                            ? "text-[var(--loss-text)]"
-                            : v.funding_apr >= 0.15
-                              ? "text-[var(--warn-text)]"
-                              : v.funding_apr < 0
-                                ? "text-[var(--profit-text)]"
-                                : "text-[var(--text-primary)]"
-                      }`}
-                    >
-                      {formatPct(v.funding_apr, 1, true)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right text-[var(--text-secondary)]">
-                      {formatUsdCompact(v.open_interest_usd)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-[var(--text-secondary)]">
-                      {formatUsdCompact(v.volume_24h_usd)}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="px-5 py-3 font-sans">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {v.venue}
+                          </span>
+                          {v.is_solana && (
+                            <span className="whitespace-nowrap font-mono text-[10px] tracking-[0.14em] text-[var(--accent)]">
+                              [ SOLANA ]
+                            </span>
+                          )}
+                          {isIlliquid && (
+                            <span
+                              title={illiquidTip}
+                              className="whitespace-nowrap rounded-[2px] border border-dashed border-[var(--border-muted)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]"
+                            >
+                              Illiquid
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right text-[var(--text-primary)]">
+                        {formatPrice(v.price)}
+                      </td>
+                      <td className="px-3 py-3 text-right text-[var(--text-secondary)]">
+                        {formatPrice(v.index)}
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right ${
+                          v.basis !== null && v.basis > 0
+                            ? "text-[var(--profit-text)]"
+                            : v.basis !== null && v.basis < 0
+                              ? "text-[var(--loss-text)]"
+                              : "text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {formatPct(v.basis, 3, true)}
+                      </td>
+                      <td className="px-3 py-3 text-right text-[var(--text-secondary)]">
+                        {v.funding_rate !== null
+                          ? `${formatPct(v.funding_rate, 4, true)} / ${v.funding_interval_h}h`
+                          : "—"}
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right font-semibold ${
+                          isIlliquid || v.funding_apr === null
+                            ? "text-[var(--text-muted)]"
+                            : v.funding_apr >= 0.35
+                              ? "text-[var(--loss-text)]"
+                              : v.funding_apr >= 0.15
+                                ? "text-[var(--warn-text)]"
+                                : v.funding_apr < 0
+                                  ? "text-[var(--profit-text)]"
+                                  : "text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {formatPct(v.funding_apr, 1, true)}
+                      </td>
+                      <td className="px-3 py-3 text-right text-[var(--text-secondary)]">
+                        {formatUsdCompact(v.open_interest_usd)}
+                      </td>
+                      <td className="px-5 py-3 text-right text-[var(--text-secondary)]">
+                        {formatUsdCompact(v.volume_24h_usd)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
