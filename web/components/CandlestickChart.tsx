@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries,
   ColorType,
@@ -12,13 +12,28 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, ConfluenceSignalMarker, Signal } from "@/lib/types";
-import { toUnixSeconds } from "@/lib/format";
+import {
+  formatPrice,
+  formatR,
+  formatShortDate,
+  toUnixSeconds,
+} from "@/lib/format";
 import { useTheme } from "@/components/ThemeProvider";
 
 interface CandlestickChartProps {
   candles: Candle[];
   signals: ConfluenceSignalMarker[];
   latest: Signal | null;
+}
+
+interface HoveredInfo {
+  time: number;
+  candle?: Candle;
+  signal?: ConfluenceSignalMarker;
+}
+
+function normalizeConfidencePct(raw: number): number {
+  return raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
 }
 
 export function CandlestickChart({
@@ -28,47 +43,82 @@ export function CandlestickChart({
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { theme } = useTheme();
+  const [hovered, setHovered] = useState<HoveredInfo | null>(null);
+
+  const signalByTime = useMemo(() => {
+    const map = new Map<number, ConfluenceSignalMarker>();
+    for (const s of signals) {
+      const ts = toUnixSeconds(s.t);
+      if (ts > 0) map.set(ts, s);
+    }
+    return map;
+  }, [signals]);
+
+  const candleByTime = useMemo(() => {
+    const map = new Map<number, Candle>();
+    for (const c of candles) {
+      const ts = toUnixSeconds(c.t);
+      if (ts > 0) map.set(ts, c);
+    }
+    return map;
+  }, [candles]);
+
+  const newestSignal =
+    signals.length > 0 ? signals[signals.length - 1] ?? null : null;
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const isLight = theme === "light";
+    const upColor = isLight ? "#3f5900" : "#c5ff4a";
+    const downColor = isLight ? "#c22525" : "#ff5d5d";
+    const entryColor = isLight ? "#0a0a0a" : "#ffffff";
+
     const chart = createChart(container, {
       width: container.clientWidth,
-      height: 400,
+      height: 410,
       layout: {
         background: {
           type: ColorType.Solid,
-          color: isLight ? "#ffffff" : "#10151e",
+          color: isLight ? "#ffffff" : "#060606",
         },
-        textColor: isLight ? "#394861" : "#9aa7bd",
+        textColor: isLight ? "#595959" : "#8f8f8f",
         fontFamily: "var(--font-mono)",
       },
       grid: {
-        vertLines: { color: isLight ? "#edf1f7" : "#1a2232" },
-        horzLines: { color: isLight ? "#edf1f7" : "#1a2232" },
+        vertLines: { color: isLight ? "#ebebea" : "#1a1a1a" },
+        horzLines: { color: isLight ? "#ebebea" : "#1a1a1a" },
+      },
+      crosshair: {
+        vertLine: {
+          color: isLight ? "#b4b4ae" : "#525252",
+          labelBackgroundColor: isLight ? "#0a0a0a" : "#252525",
+        },
+        horzLine: {
+          color: isLight ? "#b4b4ae" : "#525252",
+          labelBackgroundColor: isLight ? "#0a0a0a" : "#252525",
+        },
       },
       rightPriceScale: {
-        borderColor: isLight ? "#d5dfec" : "#232d3f",
+        borderColor: isLight ? "#d6d6d2" : "#2e2e2e",
       },
       timeScale: {
-        borderColor: isLight ? "#d5dfec" : "#232d3f",
+        borderColor: isLight ? "#d6d6d2" : "#2e2e2e",
         timeVisible: true,
         secondsVisible: false,
       },
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: isLight ? "#15803d" : "#22c55e",
-      downColor: isLight ? "#dc2626" : "#ef4444",
-      borderUpColor: isLight ? "#15803d" : "#22c55e",
-      borderDownColor: isLight ? "#dc2626" : "#ef4444",
-      wickUpColor: isLight ? "#15803d" : "#22c55e",
-      wickDownColor: isLight ? "#dc2626" : "#ef4444",
+      upColor,
+      downColor,
+      borderUpColor: upColor,
+      borderDownColor: downColor,
+      wickUpColor: upColor,
+      wickDownColor: downColor,
     });
 
-    // Sort and deduplicate timestamps (lightweight-charts requires strictly ascending times)
     const candleMap = new Map<
       number,
       { time: UTCTimestamp; open: number; high: number; low: number; close: number }
@@ -93,43 +143,30 @@ export function CandlestickChart({
       candleSeries.setData(formattedCandles);
     }
 
-    // Plot PerpTail Confluence signal markers (API returns confidence on 0-100 scale)
+    // Compact arrow-only markers prevent label collisions on 30d views;
+    // full signal metadata is shown on crosshair hover in the HUD bar above.
     const markers: SeriesMarker<Time>[] = signals
-      .map((s) => {
-        const confPct =
-          s.confidence <= 1
-            ? Math.round(s.confidence * 100)
-            : Math.round(s.confidence);
-        return {
-          time: toUnixSeconds(s.t) as UTCTimestamp,
-          position:
-            s.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
-          color:
-            s.side === "long"
-              ? isLight
-                ? "#15803d"
-                : "#4ade80"
-              : isLight
-                ? "#dc2626"
-                : "#f87171",
-          shape:
-            s.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
-          text: `${s.side.toUpperCase()} ${confPct}%`,
-        };
-      })
+      .map((s) => ({
+        time: toUnixSeconds(s.t) as UTCTimestamp,
+        position:
+          s.side === "long" ? ("belowBar" as const) : ("aboveBar" as const),
+        color: s.side === "long" ? upColor : downColor,
+        shape:
+          s.side === "long" ? ("arrowUp" as const) : ("arrowDown" as const),
+        size: 1,
+      }))
       .sort((a, b) => (a.time as number) - (b.time as number));
 
     if (markers.length > 0) {
       createSeriesMarkers(candleSeries, markers);
     }
 
-    // Plot Entry / Stop / TP price lines for the latest active signal
     if (latest) {
       const entry = latest.entries[0];
       if (entry !== undefined) {
         candleSeries.createPriceLine({
           price: entry,
-          color: isLight ? "#0284c7" : "#38bdf8",
+          color: entryColor,
           lineWidth: 2,
           lineStyle: LineStyle.Solid,
           axisLabelVisible: true,
@@ -139,7 +176,7 @@ export function CandlestickChart({
 
       candleSeries.createPriceLine({
         price: latest.stop,
-        color: isLight ? "#dc2626" : "#f87171",
+        color: downColor,
         lineWidth: 2,
         lineStyle: LineStyle.Dashed,
         axisLabelVisible: true,
@@ -149,7 +186,7 @@ export function CandlestickChart({
       latest.targets.forEach((tp, idx) => {
         candleSeries.createPriceLine({
           price: tp,
-          color: isLight ? "#15803d" : "#4ade80",
+          color: upColor,
           lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
@@ -159,6 +196,19 @@ export function CandlestickChart({
     }
 
     chart.timeScale().fitContent();
+
+    chart.subscribeCrosshairMove((param) => {
+      if (!param.time || typeof param.time !== "number") {
+        setHovered(null);
+        return;
+      }
+      const ts = param.time;
+      setHovered({
+        time: ts,
+        candle: candleByTime.get(ts),
+        signal: signalByTime.get(ts),
+      });
+    });
 
     const resizeObserver = new ResizeObserver(() => {
       if (containerRef.current) {
@@ -171,12 +221,92 @@ export function CandlestickChart({
       resizeObserver.disconnect();
       chart.remove();
     };
-  }, [candles, signals, latest, theme]);
+  }, [candles, signals, latest, theme, candleByTime, signalByTime]);
+
+  const activeSignal = hovered?.signal ?? newestSignal;
 
   return (
-    <div
-      ref={containerRef}
-      className="h-[400px] w-full overflow-hidden rounded-md border border-[var(--border-subtle)]"
-    />
+    <div className="space-y-2">
+      {/* Crosshair / Signal inspection HUD (keeps chart candles completely legible) */}
+      <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3 py-1.5 font-mono text-[11px] tabular-nums">
+        {hovered?.signal ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span
+              className={`font-semibold uppercase ${
+                hovered.signal.side === "long"
+                  ? "text-[var(--profit-text)]"
+                  : "text-[var(--loss-text)]"
+              }`}
+            >
+              {hovered.signal.side} {normalizeConfidencePct(hovered.signal.confidence)}%
+            </span>
+            <span className="text-[var(--text-muted)]">
+              {formatShortDate(hovered.signal.t)} UTC
+            </span>
+            <span className="text-[var(--text-body)]">
+              Entry {formatPrice(hovered.signal.entry)}
+            </span>
+            <span className="text-[var(--loss-text)]">
+              SL {formatPrice(hovered.signal.stop)}
+            </span>
+            {hovered.signal.outcome && (
+              <span className="text-[var(--text-secondary)]">
+                {hovered.signal.outcome}
+                {hovered.signal.real_r !== null &&
+                hovered.signal.real_r !== undefined
+                  ? ` (${formatR(hovered.signal.real_r)})`
+                  : ""}
+              </span>
+            )}
+          </div>
+        ) : hovered?.candle ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-secondary)]">
+            <span className="text-[var(--text-muted)]">
+              {formatShortDate(hovered.candle.t)} UTC
+            </span>
+            <span>O {formatPrice(hovered.candle.o)}</span>
+            <span>H {formatPrice(hovered.candle.h)}</span>
+            <span>L {formatPrice(hovered.candle.l)}</span>
+            <span className="text-[var(--text-primary)]">
+              C {formatPrice(hovered.candle.c)}
+            </span>
+          </div>
+        ) : activeSignal ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[var(--text-muted)]">Latest marker:</span>
+            <span
+              className={`font-semibold uppercase ${
+                activeSignal.side === "long"
+                  ? "text-[var(--profit-text)]"
+                  : "text-[var(--loss-text)]"
+              }`}
+            >
+              {activeSignal.side} {normalizeConfidencePct(activeSignal.confidence)}%
+            </span>
+            <span className="text-[var(--text-muted)]">
+              {formatShortDate(activeSignal.t)} UTC
+            </span>
+            <span className="text-[var(--text-body)]">
+              Entry {formatPrice(activeSignal.entry)}
+            </span>
+            <span className="text-[var(--loss-text)]">
+              SL {formatPrice(activeSignal.stop)}
+            </span>
+          </div>
+        ) : (
+          <span className="text-[var(--text-muted)]">
+            Hover chart candles to inspect OHLC and signal markers.
+          </span>
+        )}
+        <span className="text-[var(--text-muted)]">
+          {signals.length} signal markers · hover arrow for details
+        </span>
+      </div>
+
+      <div
+        ref={containerRef}
+        className="h-[410px] w-full overflow-hidden border border-[var(--border-subtle)]"
+      />
+    </div>
   );
 }

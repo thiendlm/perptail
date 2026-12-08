@@ -1,68 +1,79 @@
-/* PerpTail Design Tokens — single source of truth for colors, spacing, radius, and type scale.
- * Dark "trading terminal" theme is default; light theme activates via [data-theme="light"].
+/* PerpTail Design Tokens — Classified Broadsheet × Encrypted Trading Terminal.
+ * See docs/DESIGN.md for full specification.
+ * Dark theme is default; light theme activates via [data-theme="light"].
  */
 
 :root {
-  /* Color palette — Dark trading terminal (default) */
-  --bg-canvas: #090c11;
-  --bg-surface: #10151e;
-  --bg-surface-2: #161d29;
-  --bg-surface-3: #1e2738;
-  --border-subtle: #232d3f;
-  --border-strong: #34435c;
+  /* Monochrome surface stack */
+  --bg-void: #000000;
+  --bg-canvas: #060606;
+  --bg-surface: #1f1f1f;
+  --bg-surface-2: #252525;
+  --bg-surface-3: #313131;
 
-  --text-primary: #eef2f8;
-  --text-secondary: #9aa7bd;
-  --text-muted: #7c8aa3;
-  --text-inverse: #090c11;
+  --border-subtle: #2e2e2e;
+  --border-strong: #3d3d3d;
+  --border-muted: #525252;
 
-  /* Semantic trading colors */
-  --profit: #22c55e;
-  --profit-text: #4ade80;
-  --profit-bg: rgba(34, 197, 94, 0.13);
-  --profit-border: rgba(74, 222, 128, 0.32);
+  /* Text hierarchy (WCAG AA >= 4.5:1 on #060606 and #1f1f1f) */
+  --text-primary: #ffffff;
+  --text-body: #e5e5e5;
+  --text-secondary: #b5b5b5;
+  --text-muted: #8f8f8f;
+  --text-inverse: #000000;
 
-  --loss: #ef4444;
-  --loss-text: #f87171;
-  --loss-bg: rgba(239, 68, 68, 0.13);
-  --loss-border: rgba(248, 113, 113, 0.34);
+  /* Primary Signal Hue: Signal Lime #c5ff4a */
+  --accent: #c5ff4a;
+  --accent-strong: #c5ff4a;
+  --accent-dim: #597321;
+  --accent-deep: #314013;
+  --accent-bg: rgba(197, 255, 74, 0.09);
+  --accent-border: rgba(197, 255, 74, 0.42);
 
-  --warn: #f59e0b;
-  --warn-text: #fbbf24;
-  --warn-bg: rgba(245, 158, 11, 0.14);
-  --warn-border: rgba(251, 191, 36, 0.38);
+  /* Profit / Verified shares Signal Lime */
+  --profit: #c5ff4a;
+  --profit-text: #c5ff4a;
+  --profit-bg: rgba(197, 255, 74, 0.09);
+  --profit-border: rgba(197, 255, 74, 0.36);
 
-  /* Interactive & Solana highlights */
-  --accent: #38bdf8;
-  --accent-strong: #0ea5e9;
-  --accent-bg: rgba(56, 189, 248, 0.13);
-  --accent-border: rgba(56, 189, 248, 0.36);
+  /* Solana venues use Signal Lime (no extra purple hue) */
+  --solana: #c5ff4a;
+  --solana-text: #c5ff4a;
+  --solana-bg: rgba(197, 255, 74, 0.06);
+  --solana-border: rgba(197, 255, 74, 0.34);
 
-  --solana: #a855f7;
-  --solana-text: #c084fc;
-  --solana-bg: rgba(168, 85, 247, 0.14);
-  --solana-border: rgba(192, 132, 252, 0.42);
+  /* Single semantic danger hue: Muted Red */
+  --loss: #ff5d5d;
+  --loss-text: #ff7575;
+  --loss-bg: rgba(255, 93, 93, 0.10);
+  --loss-border: rgba(255, 93, 93, 0.38);
+
+  /* Soft warning amber (soft checks & moderate funding drag only) */
+  --warn: #e6b84c;
+  --warn-text: #f0c966;
+  --warn-bg: rgba(230, 184, 76, 0.10);
+  --warn-border: rgba(230, 184, 76, 0.36);
 
   /* Spacing scale */
-  --space-1: 0.25rem;  /* 4px */
-  --space-2: 0.5rem;   /* 8px */
-  --space-3: 0.75rem;  /* 12px */
-  --space-4: 1rem;     /* 16px */
-  --space-5: 1.25rem;  /* 20px */
-  --space-6: 1.5rem;   /* 24px */
-  --space-8: 2rem;     /* 32px */
-  --space-10: 2.5rem;  /* 40px */
-  --space-12: 3rem;    /* 48px */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
 
-  /* Radii */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Radii: sharp cards (0px), crisp controls (4px), pills (9999px) */
+  --radius-tag: 2px;
+  --radius-card: 0px;
+  --radius-btn: 4px;
   --radius-full: 9999px;
 
   /* Typography */
-  --font-sans: var(--font-inter, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --font-serif: var(--font-pt-serif, "PT Serif", Georgia, Cambria, serif);
+  --font-sans: var(--font-inter-tight, "Inter Tight", -apple-system, BlinkMacSystemFont, sans-serif);
   --font-mono: var(--font-jetbrains-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
 
   --text-xs: 0.75rem;    /* 12px */
@@ -73,49 +84,55 @@
   --text-2xl: 1.75rem;   /* 28px */
   --text-3xl: 2.25rem;   /* 36px */
 
-  /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  /* Single allowed glow (primary lime CTA + brand tile only) */
+  --glow-lime: 0 0 8px 0 rgba(197, 255, 74, 0.45);
+  --shadow-none: none;
 }
 
 [data-theme="light"] {
-  --bg-canvas: #f3f6fb;
+  --bg-void: #ffffff;
+  --bg-canvas: #f5f5f2;
   --bg-surface: #ffffff;
-  --bg-surface-2: #edf1f7;
-  --bg-surface-3: #e1e8f2;
-  --border-subtle: #d5dfec;
-  --border-strong: #b4c2d6;
+  --bg-surface-2: #ebebea;
+  --bg-surface-3: #e0e0de;
 
-  --text-primary: #0d1421;
-  --text-secondary: #394861;
-  --text-muted: #52637d;
-  --text-inverse: #ffffff;
+  --border-subtle: #d6d6d2;
+  --border-strong: #b4b4ae;
+  --border-muted: #9a9a94;
 
-  --profit: #15803d;
-  --profit-text: #166534;
-  --profit-bg: rgba(21, 128, 61, 0.11);
-  --profit-border: rgba(21, 128, 61, 0.32);
+  --text-primary: #0a0a0a;
+  --text-body: #242424;
+  --text-secondary: #4a4a4a;
+  --text-muted: #595959;
+  --text-inverse: #000000;
 
-  --loss: #dc2626;
-  --loss-text: #b91c1c;
-  --loss-bg: rgba(220, 38, 38, 0.11);
-  --loss-border: rgba(220, 38, 38, 0.32);
+  /* Deep olive for accessible text/borders on white; CTA keeps #c5ff4a fill + #000000 ink */
+  --accent: #3f5900;
+  --accent-strong: #c5ff4a;
+  --accent-dim: #597321;
+  --accent-deep: #314013;
+  --accent-bg: rgba(63, 89, 0, 0.08);
+  --accent-border: rgba(63, 89, 0, 0.38);
 
-  --warn: #d97706;
-  --warn-text: #92400e;
-  --warn-bg: rgba(217, 119, 6, 0.13);
-  --warn-border: rgba(217, 119, 6, 0.36);
+  --profit: #3f5900;
+  --profit-text: #3f5900;
+  --profit-bg: rgba(63, 89, 0, 0.08);
+  --profit-border: rgba(63, 89, 0, 0.34);
 
-  --accent: #0284c7;
-  --accent-strong: #0369a1;
-  --accent-bg: rgba(2, 132, 199, 0.10);
-  --accent-border: rgba(2, 132, 199, 0.32);
+  --solana: #3f5900;
+  --solana-text: #3f5900;
+  --solana-bg: rgba(63, 89, 0, 0.06);
+  --solana-border: rgba(63, 89, 0, 0.32);
 
-  --solana: #7e22ce;
-  --solana-text: #6b21a8;
-  --solana-bg: rgba(126, 34, 206, 0.10);
-  --solana-border: rgba(126, 34, 206, 0.35);
+  --loss: #c22525;
+  --loss-text: #b42020;
+  --loss-bg: rgba(194, 37, 37, 0.09);
+  --loss-border: rgba(194, 37, 37, 0.34);
 
-  --shadow-sm: 0 1px 2px rgba(13, 20, 33, 0.08);
-  --shadow-md: 0 8px 24px rgba(13, 20, 33, 0.12);
+  --warn: #9a6700;
+  --warn-text: #7d5200;
+  --warn-bg: rgba(154, 103, 0, 0.09);
+  --warn-border: rgba(154, 103, 0, 0.34);
+
+  --glow-lime: 0 0 0 1px #3f5900;
 }
