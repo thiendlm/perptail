@@ -51,13 +51,16 @@ seeded synthetic candles from `tests/parity_data.py`.
 | POST | `/api/risk` | sizing, liquidation, funding drag, checks, `blocked` |
 | GET | `/api/case-studies` | `docs/data/case-studies.json` |
 
-Fields beyond the contract (safe to ignore): monitor `ticker`, `errors`; audit summary
-`closed`, `open`, `equity_r`, trade details (`fills`, `flags`, `candle_source`...);
-analyze `source_detail`, `history_candles`, per-signal `outcome/real_r/claimed_r`;
-risk `risk_usd`, `maintenance_margin_ratio`, `funding_source`, `funding_interval_h`,
-check `hard`.
+Fields beyond the contract (safe to ignore): monitor `ticker`, `funding_interval_source`,
+`errors`; audit summary `closed`, `open`, `equity_r`, trade details (`fills`, `flags`,
+`candle_source`...); analyze `source_detail`, `history_candles`, per-signal
+`outcome/real_r/claimed_r`; risk `risk_usd`, `maintenance_margin_ratio`, `funding_source`,
+`funding_interval_h`, `liq_price_with_fees`, `liq_buffer`, check `hard`.
 
 `inflation_x` is `null` when `real_r_total <= 0` (a ratio is meaningless there).
+`r_gap_total` = `claimed_r_total − real_r_total` and `r_gap_per_trade` = `r_gap_total /
+closed` are always numbers (0 with no closed trade), so a losing book still gets a
+"claimed vs real" comparison: e.g. claimed +2R, real −3R → gap 5R.
 
 ### Plain-text signals (`POST /api/audit` with `{"text": "..."}`)
 
@@ -112,13 +115,29 @@ edges. A line needs `entry`, `now` or both. Times are ISO-8601 UTC.
 
 - Venues: Binance, Bybit, OKX, Hyperliquid, and the Solana venues **Pacifica** and
   **GMX v2 (Solana)** (`is_solana: true`), from `/derivatives/exchanges/{id}`, refined with
-  the more precise `/derivatives` row when the same ticker is there.
+  the more precise `/derivatives` row when the same ticker is there. The refinement only
+  replaces a field the `/derivatives` row actually has: a missing funding rate there keeps
+  the per-venue value instead of becoming `null`.
 - CoinGecko `funding_rate` is in percent per funding period; we return decimals.
 - `basis` = (price − index) / index (computed here).
 - `funding_apr` = rate × (24 / interval_h) × 365, simple.
-- Funding intervals: Binance 8h except symbols listed with another interval by Binance
-  `/fapi/v1/fundingInfo`; Bybit and OKX 8h (some alts are 4h there, not detected);
-  Hyperliquid 1h; Pacifica 1h; GMX v2 Solana 1h (GMX accrues continuously, quoted per hour).
+- Funding intervals (`perptail.funding_intervals`). CoinGecko gives the rate per funding
+  period but no field for the period's length, so we take it from each venue. Each venue
+  entry says where it came from in `funding_interval_source`:
+
+  | Venue | Interval | Source | Assumption |
+  |---|---|---|---|
+  | Binance | per symbol | `venue-api`: `/fapi/v1/fundingInfo` (public) | symbols not listed there are 8h, per Binance docs |
+  | Bybit | per symbol | `venue-api`: `/v5/market/instruments-info` `fundingInterval` (minutes) | – |
+  | OKX | per swap | `venue-api`: `/api/v5/public/funding-rate`, gap between `fundingTime` and `nextFundingTime` | – |
+  | Hyperliquid | 1h | `venue-docs` | hourly funding; CoinGecko shows the hourly rate |
+  | Pacifica | 1h | `venue-docs` | hourly funding; CoinGecko shows the hourly rate |
+  | GMX v2 (Solana) | 1h | `venue-docs` | GMX accrues continuously; CoinGecko quotes it per hour |
+
+  When a venue API fails or does not list the ticker, the interval is 8h with source
+  `assumed`: treat that APR as approximate. Venue calls are cached for an hour.
+  The risk endpoint divides each rate by its interval to get an hourly rate, so the same
+  interval feeds the funding drag.
 - Drift is not in the monitor: CoinGecko does not list it, and Drift's public data API
   (`data.api.drift.trade`) did not resolve from our machine on 2026-12-08.
 
@@ -135,7 +154,20 @@ fee_r      = taker × (entry + stop) × size_base / risk_usd               (in a
 Hard checks (`blocked` if any fails): stop beyond liquidation, funding drag > 0.25R,
 leverage above the venue max, risk_pct > 2 % (`risk_pct` is a decimal: 0.01 = 1 %).
 Funding unavailable also fails the funding check (we cannot prove it is safe).
-Soft checks (warnings): margin larger than the account, fees > 0.1R.
+Soft checks (warnings): margin larger than the account, fees > 0.1R, and
+`stop_liq_buffer`:
+
+```
+liq_price_with_fees  long  = entry × (1 − 1/lev + taker) / (1 − mmr − taker)
+                     short = entry × (1 + 1/lev − taker) / (1 + mmr + taker)
+liq_buffer = side × (stop − liq) / side × (entry − liq)   (1 = stop at entry, 0 = at liq)
+```
+
+The fee-aware price assumes the entry fee is paid from the margin and the closing taker fee
+is due at liquidation, so liquidation moves toward entry. `stop_liq_buffer` warns when the
+stop keeps less than 10 % of the entry-to-liquidation distance, or when the fee-aware
+liquidation comes before the stop. The hard "stop beyond liquidation" check is unchanged
+(fees ignored), so this never sets `blocked`.
 
 | Venue | Max leverage | Maintenance margin (mmr) | Taker | Funding |
 |---|---|---|---|---|
