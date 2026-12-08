@@ -13,10 +13,49 @@ export interface DriftMarketInfo {
   baseAssetSymbol: string | null;
   unitScale: number;
   marketStatus: string | null;
+  marketPaused: boolean;
   orderStepSize: number | null;
   minOrderSize: number | null;
+  initialMarginRatio: number | null;
+  oraclePriceUsd: number | null;
+  oracleSlot: number | null;
+  oracleDelaySlots: number | null;
+  oracleMaxStaleSlots: number | null;
+  oracleStale: boolean;
+  oracleReason: string | null;
   reason: string | null;
   availableActiveMarkets?: string[];
+}
+
+export interface DriftOpenPerpPosition {
+  marketIndex: number;
+  marketSymbol: string;
+  side: "long" | "short";
+  baseSize: number;
+  notionalUsd: number | null;
+  unrealizedPnlUsd: number | null;
+}
+
+export interface DriftStatusResponse {
+  cluster: "devnet";
+  wallet: string;
+  solBalance: number;
+  usdcBalance: number;
+  usdcAta: string;
+  driftUserPda: string;
+  driftAccountInitialized: boolean;
+  totalCollateralUsd: number;
+  freeCollateralUsd: number;
+  openPerpPositions: DriftOpenPerpPosition[];
+}
+
+export interface DriftSimulationErrorResponse {
+  error: string;
+  simulationFailed: true;
+  errorName: string;
+  errorCode: number | null;
+  errorMessage: string | null;
+  logs: string[];
 }
 
 export interface SizedDriftOrder {
