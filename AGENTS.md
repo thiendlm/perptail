@@ -22,4 +22,4 @@ Read `docs/SPEC.md` first. It holds the hard rules, architecture and API contrac
 | Feature Agent | Antigravity (gemini-4-neon) | `web/` features, ideas |
 | Bug Agent | Claude Sonnet 5.5 | `api/` correctness, fixes |
 | QA + Security Agent | Grok | tests, number checks, secret and privacy scan |
-| Backup | Codex | extra coding |
+| Backup | Antigravity (second worker; Codex is out of quota) | extra coding |
