@@ -37,7 +37,7 @@ import {
 import { AttributionBar } from "@/components/AttributionBar";
 import { TermTooltip } from "@/components/TermTooltip";
 import { TokenSecurityPanel } from "@/components/TokenSecurityPanel";
-import { DriftExecutionPanel } from "@/components/DriftExecutionPanel";
+import { ExecutionVenueTabs } from "@/components/ExecutionVenueTabs";
 
 function TradeContent() {
   const searchParams = useSearchParams();
@@ -777,8 +777,8 @@ function TradeContent() {
             error={secError}
           />
 
-          {/* Drift Devnet Execution */}
-          <DriftExecutionPanel
+          {/* Execution venues: Pacifica testnet (default) + Drift devnet */}
+          <ExecutionVenueTabs
             blocked={blocked}
             blockedReasons={blockedReasons}
             symbol={symbol}
@@ -789,6 +789,7 @@ function TradeContent() {
             entryPrice={parseDecimal(entry)}
             leverage={parseDecimal(leverage)}
             onRecheckRisk={evaluateRisk}
+            riskVenue={venue}
           />
         </div>
       </div>
