@@ -132,18 +132,20 @@ class FundingQuote:
 
 
 def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQuote:
-    """Current funding per hour from CoinGecko for the venue (or a cross-venue median)."""
+    """Current funding per hour from CoinGecko for the venue (or a liquid-venue median)."""
     try:
         row = monitor.rows([symbol])["rows"][0]
     except (UpstreamError, IndexError):
         return FundingQuote(None, "unavailable")
-    hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"]
-              for v in row["venues"] if v["funding_rate"] is not None}
+    priced = [v for v in row["venues"] if v["funding_rate"] is not None]
+    hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"] for v in priced}
     if venue.coingecko_id and venue.coingecko_id in hourly:
         return FundingQuote(hourly[venue.coingecko_id], f"coingecko:{venue.coingecko_id}")
-    if hourly:
-        return FundingQuote(statistics.median(hourly.values()),
-                            f"coingecko:median-of-{len(hourly)}-venues")
+    # Median of liquid venues only: a thin market's extreme rate must not set the drag.
+    liquid = [hourly[v["exchange_id"]] for v in priced if v.get("liquid")]
+    if liquid:
+        return FundingQuote(statistics.median(liquid),
+                            f"coingecko:median-of-{len(liquid)}-liquid-venues")
     return FundingQuote(None, "unavailable")
 
 

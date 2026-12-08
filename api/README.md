@@ -34,7 +34,9 @@ uv run ruff check . && uv run pytest -q
 Tests never use the network. They replay recorded responses from `tests/fixtures/http/`
 with the clock frozen at 2026-12-07T00:00Z. To record them again (needs a key):
 `PERPTAIL_ENV_FILE=... uv run python tests/record_fixtures.py`. Only response bodies are
-saved; request headers (where the key lives) never are.
+saved; request headers (where the key lives) never are. The WIF tickers in the six
+`/derivatives/exchanges/*` fixtures were added live on 2026-12-08 (thin GMX / Pacifica
+markets for `tests/test_liquidity.py`).
 
 `tests/test_parity.py` proves the trade engine and PerpTail Confluence behave exactly like
 the owner's original code: `tests/fixtures/parity.json` holds the original's results on the
@@ -45,7 +47,7 @@ seeded synthetic candles from `tests/parity_data.py`.
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/health` | `{ok, coingecko, version}` |
-| GET | `/api/monitor?symbols=BTC,ETH,SOL` | funding, basis, OI per venue, biggest spreads first |
+| GET | `/api/monitor?symbols=BTC,ETH,SOL[&min_oi=250000&min_vol=100000]` | funding, basis, OI per venue, liquidity flag, biggest liquid spreads first |
 | POST | `/api/audit` | `{signals:[Signal]}` or `{text}` → trades + summary |
 | GET | `/api/analyze?symbol=SOL&tf=15m&lookback_days=30` | candles, Confluence signals, own track record |
 | POST | `/api/risk` | sizing, liquidation, funding drag, checks, `blocked` |
@@ -138,6 +140,21 @@ edges. A line needs `entry`, `now` or both. Times are ISO-8601 UTC.
   `assumed`: treat that APR as approximate. Venue calls are cached for an hour.
   The risk endpoint divides each rate by its interval to get an hourly rate, so the same
   interval feeds the funding drag.
+- **Liquidity filter.** Thin markets quote extreme or stale funding (2026-12-08: GMX v2
+  (Solana) WIF at −100 % APR on $4.3K open interest and $2.6K volume), so each venue gets
+  `liquid` = `open_interest_usd >= min_oi` **and** `volume_24h_usd >= min_vol` (query params,
+  USD, defaults 250 000 and 100 000; negative values are a 422). Not liquid → a
+  `liquidity_reason` string. The response echoes the thresholds in `liquidity`.
+  - `max_funding_spread_apr` and `note` use liquid venues only and are `null` (note
+    `"need two liquid venues with funding"`) with fewer than two. `max_funding_spread_apr_all`
+    and `note_all` use every venue, for transparency. Rows sort by the liquid spread, nulls last.
+  - Thin venues stay listed, Solana ones still `is_solana: true`: show them, greyed out.
+  - **Funding of exactly 0.** CoinGecko's per-venue endpoint rounds funding to 0.001 % per
+    period (for an hourly venue that is a step of 8.76 % APR), and `/derivatives` has no row
+    for Pacifica or GMX, so a 0 is a value, not a missing field (missing is `null`). On a busy
+    market it is a real near-zero rate (Pacifica BTC: 0 on $344M volume); on a thin one it
+    usually means nobody sets funding. So 0 on a venue below `min_vol` adds
+    `"funding not reported (exactly 0 on a thin market)"` to the reason.
 - Drift is not in the monitor: CoinGecko does not list it, and Drift's public data API
   (`data.api.drift.trade`) did not resolve from our machine on 2026-12-08.
 
@@ -171,7 +188,7 @@ liquidation comes before the stop. The hard "stop beyond liquidation" check is u
 
 | Venue | Max leverage | Maintenance margin (mmr) | Taker | Funding |
 |---|---|---|---|---|
-| `drift` | BTC/ETH/SOL 20x, others 10x | 3 % majors, 5 % others (**conservative default, not read from chain**) | 0.05 % (conservative) | median hourly rate of the CoinGecko venues (Drift is not on CoinGecko) |
+| `drift` | BTC/ETH/SOL 20x, others 10x | 3 % majors, 5 % others (**conservative default, not read from chain**) | 0.05 % (conservative) | median hourly rate of the **liquid** CoinGecko venues (Drift is not on CoinGecko); `unavailable` (fails the funding check) when none is liquid |
 | `hyperliquid` | BTC 40x, ETH 25x, SOL 20x, others 10x | 1 / (2 × max leverage) | 0.045 % | CoinGecko `hyperliquid` |
 | `pacifica` | BTC/ETH 50x, SOL 20x, others 10x | 1 / (2 × max leverage), assumed | 0.04 %, assumed | CoinGecko `pacifica` |
 

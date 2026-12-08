@@ -15,6 +15,14 @@ GMX docs = 1h, else an 8h "assumed" default).
 
 A `/derivatives` row refines price, index, funding and OI only where it has a value: a
 missing field never overwrites the per-venue value.
+
+Liquidity: a venue is `liquid` when open interest >= `min_oi` and 24h volume >= `min_vol`
+(USD, defaults MIN_OI_USD / MIN_VOL_USD). The headline `max_funding_spread_apr` uses liquid
+venues only, so a thin market with an extreme rate cannot drive it;
+`max_funding_spread_apr_all` keeps every venue for transparency. A funding rate of exactly 0
+on a low-volume venue is flagged "funding not reported": CoinGecko rounds per-venue funding
+to 0.001 % per period, so 0 is a real (rounded) value on busy markets but on a thin market
+it usually just means no funding is being set.
 """
 
 from datetime import UTC, datetime
@@ -29,6 +37,8 @@ VENUES = ["binance_futures", "bybit", "okex_swap", "hyperliquid", "pacifica",
           "gmx-perpetuals-v2-solana"]
 SOLANA_VENUES = {"pacifica", "gmx-perpetuals-v2-solana"}
 QUOTES = {"USDT", "USDC", "USD"}
+MIN_OI_USD = 250_000.0
+MIN_VOL_USD = 100_000.0
 
 
 def _float(value: Any) -> float | None:
@@ -41,6 +51,21 @@ def _float(value: Any) -> float | None:
 def funding_apr(rate: float, interval_h: float) -> float:
     """Annualise a per-period decimal funding rate (simple)."""
     return rate * (24 / interval_h) * 365
+
+
+def liquidity(entry: dict[str, Any], min_oi: float = MIN_OI_USD,
+              min_vol: float = MIN_VOL_USD) -> tuple[bool, str | None]:
+    """(liquid, reason when not liquid) for one venue entry."""
+    open_interest = entry.get("open_interest_usd") or 0.0
+    volume = entry.get("volume_24h_usd") or 0.0
+    reasons = []
+    if open_interest < min_oi:
+        reasons.append(f"open interest ${open_interest:,.0f} < ${min_oi:,.0f}")
+    if volume < min_vol:
+        reasons.append(f"24h volume ${volume:,.0f} < ${min_vol:,.0f}")
+        if entry.get("funding_rate") == 0:
+            reasons.append("funding not reported (exactly 0 on a thin market)")
+    return (not reasons, "; ".join(reasons) or None)
 
 
 def basis(price: float | None, index: float | None) -> float | None:
@@ -103,8 +128,9 @@ class Monitor:
             "funding_interval_source": interval.source,
         }
 
-    def rows(self, symbols: list[str]) -> dict[str, Any]:
-        """The /api/monitor payload."""
+    def rows(self, symbols: list[str], min_oi: float = MIN_OI_USD,
+             min_vol: float = MIN_VOL_USD) -> dict[str, Any]:
+        """The /api/monitor payload; `min_oi` / `min_vol` (USD) set what counts as liquid."""
         wanted = [s.strip().upper() for s in symbols if s.strip()]
         precise = self.precise_rows()
         intervals = IntervalResolver(self.intervals, self.binance_intervals())
@@ -135,27 +161,36 @@ class Monitor:
                 entry = self.venue_entry(exchange_id, venue.get("name", exchange_id), ticker,
                                          precise.get((exchange_id, ticker.get("symbol", ""))),
                                          intervals)
+                entry["liquid"], entry["liquidity_reason"] = liquidity(entry, min_oi, min_vol)
                 per_symbol[base].append(entry)
         rows = []
         for symbol in wanted:
             venues = sorted(per_symbol[symbol], key=lambda v: -(v["open_interest_usd"] or 0))
+            everything = spread(venues)
             rows.append({"symbol": symbol, "coin_id": coin_ids[symbol], "venues": venues,
-                         **spread(venues)})
-        rows.sort(key=lambda r: -(r["max_funding_spread_apr"] or 0))
+                         **spread([v for v in venues if v["liquid"]], "liquid venues"),
+                         "max_funding_spread_apr_all": everything["max_funding_spread_apr"],
+                         "note_all": everything["note"]})
+        rows.sort(key=lambda r: (r["max_funding_spread_apr"] is None,
+                                 -(r["max_funding_spread_apr"] or 0)))
         payload: dict[str, Any] = {
             "as_of": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "source": "coingecko", "rows": rows,
+            "source": "coingecko", "liquidity": {"min_oi_usd": min_oi, "min_vol_usd": min_vol},
+            "rows": rows,
         }
         if errors:
             payload["errors"] = errors
         return payload
 
 
-def spread(venues: list[dict[str, Any]]) -> dict[str, Any]:
-    """Largest funding APR gap: short the highest-funding venue, long the lowest."""
+def spread(venues: list[dict[str, Any]], kind: str = "venues") -> dict[str, Any]:
+    """Largest funding APR gap: short the highest-funding venue, long the lowest.
+
+    None (with a note) when fewer than two of the given venues have a funding rate.
+    """
     priced = [v for v in venues if v["funding_apr"] is not None]
     if len(priced) < 2:
-        return {"max_funding_spread_apr": 0.0, "note": "need two venues with funding"}
+        return {"max_funding_spread_apr": None, "note": f"need two {kind} with funding"}
     high = max(priced, key=lambda v: v["funding_apr"])
     low = min(priced, key=lambda v: v["funding_apr"])
     return {
