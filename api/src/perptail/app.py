@@ -18,6 +18,7 @@ from perptail.binance import Binance
 from perptail.candles import CandleService
 from perptail.coingecko import ATTRIBUTION, CoinGecko
 from perptail.config import REPO_ROOT
+from perptail.funding_intervals import VenueIntervals
 from perptail.http import UpstreamError
 from perptail.monitor import Monitor
 from perptail.risk import VENUE_RULES, RiskRequest, assess, hourly_funding
@@ -31,10 +32,11 @@ class Services:
 
     coingecko: CoinGecko
     binance: Binance
+    intervals: VenueIntervals | None = None
 
     def __post_init__(self) -> None:
         self.candles = CandleService(self.coingecko, self.binance)
-        self.monitor = Monitor(self.coingecko, self.binance)
+        self.monitor = Monitor(self.coingecko, self.binance, intervals=self.intervals)
         self.auditor = Auditor(self.candles, self.binance)
         self.analyzer = Analyzer(self.candles, self.binance)
 
@@ -49,7 +51,7 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     def svc() -> Services:
         if "s" not in state:
-            state["s"] = services or Services(CoinGecko(), Binance())
+            state["s"] = services or Services(CoinGecko(), Binance(), VenueIntervals())
         return state["s"]
 
     @app.exception_handler(UpstreamError)

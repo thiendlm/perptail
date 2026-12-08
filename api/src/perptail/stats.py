@@ -35,6 +35,8 @@ def summarise(stats: Sequence[TradeStat]) -> dict[str, Any]:
     """AuditSummary. Rates use filled trades (tp1) or closed trades (R, win rate).
 
     `inflation_x` = claimed_r_total / real_r_total, only when real_r_total > 0 (else null).
+    `r_gap_total` = claimed_r_total - real_r_total and `r_gap_per_trade` (per closed trade)
+    are always numbers, so a losing book still has a "claimed vs real" comparison.
     """
     filled = [s for s in stats if s.filled]
     closed = sorted((s for s in filled if s.closed and s.real_r is not None),
@@ -54,6 +56,8 @@ def summarise(stats: Sequence[TradeStat]) -> dict[str, Any]:
         "real_r_per_trade": real_total / n_closed if n_closed else 0.0,
         "claimed_r_total": claimed_total,
         "inflation_x": claimed_total / real_total if real_total > 0 else None,
+        "r_gap_total": claimed_total - real_total,
+        "r_gap_per_trade": (claimed_total - real_total) / n_closed if n_closed else 0.0,
         "max_drawdown_r": max_drawdown(real),
         "fees_r_per_trade": sum(s.fees_r for s in closed) / n_closed if n_closed else 0.0,
         "funding_r_per_trade": sum(s.funding_r for s in closed) / n_closed if n_closed else 0.0,

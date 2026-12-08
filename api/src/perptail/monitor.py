@@ -8,13 +8,13 @@ Units: CoinGecko gives `funding_rate` in percent per funding period; we return d
 (0.0001 = 0.01 %). `basis` = (price - index) / index, computed here.
 `funding_apr` = funding_rate * (24 / funding_interval_h) * 365 (simple, not compounded).
 
-Funding intervals (hours) used, see FUNDING_INTERVAL_H:
-- Binance: 8h, except symbols Binance lists with another interval in `/fapi/v1/fundingInfo`
-  (public complement, e.g. 4h for some alts).
-- Bybit, OKX: 8h (their default; some alts use 4h, which we do not detect).
-- Hyperliquid: 1h (funding paid every hour; CoinGecko shows the hourly rate).
-- Pacifica: 1h (hourly funding; CoinGecko shows the hourly rate).
-- GMX v2 on Solana: 1h (GMX accrues funding continuously and quotes it per hour).
+Funding intervals: CoinGecko does not say how long a funding period is, so each venue
+entry carries `funding_interval_h` and `funding_interval_source` from
+`perptail.funding_intervals` (Binance / Bybit / OKX public APIs, Hyperliquid / Pacifica /
+GMX docs = 1h, else an 8h "assumed" default).
+
+A `/derivatives` row refines price, index, funding and OI only where it has a value: a
+missing field never overwrites the per-venue value.
 """
 
 from datetime import UTC, datetime
@@ -22,14 +22,12 @@ from typing import Any
 
 from perptail.binance import Binance
 from perptail.coingecko import CoinGecko
+from perptail.funding_intervals import IntervalResolver, VenueIntervals
 from perptail.http import UpstreamError
 
 VENUES = ["binance_futures", "bybit", "okex_swap", "hyperliquid", "pacifica",
           "gmx-perpetuals-v2-solana"]
 SOLANA_VENUES = {"pacifica", "gmx-perpetuals-v2-solana"}
-FUNDING_INTERVAL_H = {"binance_futures": 8, "bybit": 8, "okex_swap": 8, "hyperliquid": 1,
-                      "pacifica": 1, "gmx-perpetuals-v2-solana": 1}
-DEFAULT_INTERVAL_H = 8
 QUOTES = {"USDT", "USDC", "USD"}
 
 
@@ -55,24 +53,21 @@ class Monitor:
     """Build monitor rows from CoinGecko derivatives data."""
 
     def __init__(self, coingecko: CoinGecko, binance: Binance | None = None,
-                 venues: list[str] | None = None) -> None:
+                 venues: list[str] | None = None,
+                 intervals: VenueIntervals | None = None) -> None:
         self.cg = coingecko
         self.binance = binance
         self.venues = venues or VENUES
+        self.intervals = intervals
 
-    def binance_intervals(self) -> dict[str, int]:
+    def binance_intervals(self) -> dict[str, int] | None:
+        """Binance symbols with a non-8h interval; None when unavailable."""
         if self.binance is None:
-            return {}
+            return None
         try:
             return self.binance.funding_intervals()
         except UpstreamError:
-            return {}
-
-    def interval_h(self, exchange_id: str, ticker_symbol: str,
-                   binance_intervals: dict[str, int]) -> int:
-        if exchange_id == "binance_futures":
-            return binance_intervals.get(ticker_symbol, DEFAULT_INTERVAL_H)
-        return FUNDING_INTERVAL_H.get(exchange_id, DEFAULT_INTERVAL_H)
+            return None
 
     def precise_rows(self) -> dict[tuple[str, str], dict[str, Any]]:
         """`/derivatives` rows keyed by (exchange_id, ticker symbol)."""
@@ -83,7 +78,8 @@ class Monitor:
         return {(r.get("exchange_id", ""), r.get("symbol", "")): r for r in rows}
 
     def venue_entry(self, exchange_id: str, name: str, ticker: dict[str, Any],
-                    precise: dict[str, Any] | None, intervals: dict[str, int]) -> dict[str, Any]:
+                    precise: dict[str, Any] | None,
+                    intervals: IntervalResolver) -> dict[str, Any]:
         price = _float(ticker.get("last"))
         index = _float(ticker.get("index"))
         rate_pct = _float(ticker.get("funding_rate"))
@@ -91,25 +87,27 @@ class Monitor:
         if precise is not None:
             price = _float(precise.get("price")) or price
             index = _float(precise.get("index")) or index
-            rate_pct = _float(precise.get("funding_rate"))
+            precise_rate = _float(precise.get("funding_rate"))
+            rate_pct = precise_rate if precise_rate is not None else rate_pct
             open_interest = _float(precise.get("open_interest")) or open_interest
         rate = rate_pct / 100 if rate_pct is not None else None
-        interval = self.interval_h(exchange_id, ticker.get("symbol", ""), intervals)
+        interval = intervals.get(exchange_id, str(ticker.get("symbol", "")))
         return {
             "venue": name, "exchange_id": exchange_id, "is_solana": exchange_id in SOLANA_VENUES,
             "ticker": ticker.get("symbol"), "price": price, "index": index,
             "basis": basis(price, index), "funding_rate": rate,
-            "funding_apr": funding_apr(rate, interval) if rate is not None else None,
+            "funding_apr": funding_apr(rate, interval.hours) if rate is not None else None,
             "open_interest_usd": open_interest,
             "volume_24h_usd": _float((ticker.get("converted_volume") or {}).get("usd")),
-            "funding_interval_h": interval,
+            "funding_interval_h": interval.hours,
+            "funding_interval_source": interval.source,
         }
 
     def rows(self, symbols: list[str]) -> dict[str, Any]:
         """The /api/monitor payload."""
         wanted = [s.strip().upper() for s in symbols if s.strip()]
         precise = self.precise_rows()
-        intervals = self.binance_intervals()
+        intervals = IntervalResolver(self.intervals, self.binance_intervals())
         per_symbol: dict[str, list[dict[str, Any]]] = {s: [] for s in wanted}
         coin_ids: dict[str, str | None] = dict.fromkeys(wanted)
         errors = []

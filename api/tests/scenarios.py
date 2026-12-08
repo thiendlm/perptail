@@ -9,6 +9,7 @@ from perptail.app import Services, create_app
 from perptail.binance import Binance
 from perptail.cache import Cache
 from perptail.coingecko import CoinGecko
+from perptail.funding_intervals import VenueIntervals
 
 AUDIT_TEXT = """# PerpTail demo signals (made up for tests)
 SOL long entry 72-73 sl 70 tp 74.5/76/78 @2026-12-01T12:00Z
@@ -41,7 +42,8 @@ def services(client: httpx.Client, api_key: str | None = "test-key") -> Services
     no_sleep = {"sleep": lambda _: None}
     return Services(CoinGecko(api_key=api_key, plan="pro", cache=cache, client=client,
                               **no_sleep),
-                    Binance(cache=cache, client=client, **no_sleep))
+                    Binance(cache=cache, client=client, **no_sleep),
+                    VenueIntervals(cache=cache, client=client, **no_sleep))
 
 
 def run_all(client: httpx.Client, now_ms: int, api_key: str | None = "test-key") -> None:
