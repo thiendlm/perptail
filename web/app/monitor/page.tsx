@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Pause,
   Play,
-  ExternalLink,
 } from "lucide-react";
 import { getMonitor, API_BASE_URL } from "@/lib/api";
 import type { MonitorResponse, MonitorRow, VenueFunding } from "@/lib/types";
@@ -19,6 +18,11 @@ import {
   formatUsdCompact,
   formatUtcTime,
 } from "@/lib/format";
+import {
+  COINGECKO_API_ATTRIBUTION,
+  resolveAttributions,
+} from "@/lib/attribution";
+import { AttributionBar } from "@/components/AttributionBar";
 import { TermTooltip } from "@/components/TermTooltip";
 
 type SortMode = "spread" | "symbol" | "solana_apr";
@@ -207,10 +211,11 @@ export default function MonitorPage() {
   }, [sortedRows, selectedSymbol]);
 
   const topSpread = sortedRows[0];
-  const attribution = data?.attribution ?? {
-    text: "Data provided by CoinGecko",
-    url: "https://www.coingecko.com/en/api",
-  };
+  const attributions = resolveAttributions({
+    attributions: data?.attributions,
+    attribution: data?.attribution,
+    fallback: [COINGECKO_API_ATTRIBUTION],
+  });
 
   return (
     <div className="space-y-8">
@@ -319,17 +324,9 @@ export default function MonitorPage() {
               source: {data?.source ?? "coingecko"}
             </span>
           </div>
-          <p className="mt-1.5 text-xs">
-            <a
-              href={attribution.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
-            >
-              <span>{attribution.text}</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </p>
+          <div className="mt-1.5">
+            <AttributionBar items={attributions} />
+          </div>
         </div>
       </div>
 
@@ -595,6 +592,12 @@ export default function MonitorPage() {
             </table>
           </div>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
+          <span>
+            Perpetual funding &amp; open interest across Solana and CEX venues
+          </span>
+          <AttributionBar items={attributions} compact />
+        </div>
       </section>
 
       {/* Selected coin venue breakdown */}
@@ -725,6 +728,13 @@ export default function MonitorPage() {
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
+            <span>
+              {activeRow.symbol} venue prices, basis, open interest &amp; 24h
+              volume
+            </span>
+            <AttributionBar items={attributions} compact />
           </div>
         </section>
       )}

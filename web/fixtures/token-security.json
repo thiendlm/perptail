@@ -1,0 +1,282 @@
+{
+  "SOL": {
+    "symbol": "SOL",
+    "network": "solana",
+    "applicable": true,
+    "address": "So11111111111111111111111111111111111111112",
+    "coin_id": "solana",
+    "resolved_by": "wrapped-sol",
+    "token_name": "Wrapped SOL",
+    "token_symbol": "SOL",
+    "gt_score": 96.0,
+    "gt_verified": true,
+    "is_honeypot": false,
+    "mint_authority": false,
+    "freeze_authority": false,
+    "top_10_holders_share": 0.184,
+    "developer_holding_share": 0.0,
+    "holders_count": 2150000,
+    "blocked": false,
+    "note": "DEMO FIXTURE: Wrapped SOL (native Solana asset).",
+    "verdict": [
+      "PASS: No security flags from GeckoTerminal token info."
+    ],
+    "checks": [
+      {
+        "id": "token_honeypot",
+        "ok": true,
+        "hard": true,
+        "message": "No honeypot flag detected."
+      },
+      {
+        "id": "token_freeze_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No freeze authority."
+      },
+      {
+        "id": "token_mint_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No mint authority: supply is fixed."
+      },
+      {
+        "id": "token_gt_score",
+        "ok": true,
+        "hard": false,
+        "message": "GeckoTerminal score 96/100 (warning under 50)."
+      },
+      {
+        "id": "token_top10_holders",
+        "ok": true,
+        "hard": false,
+        "message": "Top 10 holders own 18.4% of supply (warning above 50%)."
+      },
+      {
+        "id": "token_developer_holding",
+        "ok": true,
+        "hard": false,
+        "message": "Developer wallet holds 0.0% of supply (warning above 10%)."
+      }
+    ],
+    "attributions": [
+      {
+        "source": "coingecko",
+        "text": "Data by CoinGecko API",
+        "url": "https://www.coingecko.com/en/api"
+      },
+      {
+        "source": "geckoterminal",
+        "text": "On-chain data provided by GeckoTerminal",
+        "url": "https://www.geckoterminal.com"
+      }
+    ]
+  },
+  "JUP": {
+    "symbol": "JUP",
+    "network": "solana",
+    "applicable": true,
+    "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "coin_id": "jupiter-exchange-solana",
+    "resolved_by": "coingecko-platforms",
+    "token_name": "Jupiter",
+    "token_symbol": "JUP",
+    "gt_score": 90.0,
+    "gt_verified": true,
+    "is_honeypot": null,
+    "mint_authority": false,
+    "freeze_authority": false,
+    "top_10_holders_share": 0.647,
+    "developer_holding_share": 0.0,
+    "holders_count": 824891,
+    "blocked": false,
+    "note": null,
+    "verdict": [
+      "CAUTION: 1 warning(s) from GeckoTerminal token info.",
+      "Top 10 holders own 64.7% of supply (warning above 50%).",
+      "Info: Honeypot status not reported by GeckoTerminal (unknown); token is GeckoTerminal-verified."
+    ],
+    "checks": [
+      {
+        "id": "token_honeypot",
+        "ok": true,
+        "hard": false,
+        "info": true,
+        "message": "Honeypot status not reported by GeckoTerminal (unknown); token is GeckoTerminal-verified."
+      },
+      {
+        "id": "token_freeze_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No freeze authority."
+      },
+      {
+        "id": "token_mint_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No mint authority: supply is fixed."
+      },
+      {
+        "id": "token_gt_score",
+        "ok": true,
+        "hard": false,
+        "message": "GeckoTerminal score 90/100 (warning under 50)."
+      },
+      {
+        "id": "token_top10_holders",
+        "ok": false,
+        "hard": false,
+        "message": "Top 10 holders own 64.7% of supply (warning above 50%)."
+      },
+      {
+        "id": "token_developer_holding",
+        "ok": true,
+        "hard": false,
+        "message": "Developer wallet holds 0.0% of supply (warning above 10%)."
+      }
+    ],
+    "attributions": [
+      {
+        "source": "coingecko",
+        "text": "Data by CoinGecko API",
+        "url": "https://www.coingecko.com/en/api"
+      },
+      {
+        "source": "geckoterminal",
+        "text": "On-chain data provided by GeckoTerminal",
+        "url": "https://www.geckoterminal.com"
+      }
+    ]
+  },
+  "WIF": {
+    "symbol": "WIF",
+    "network": "solana",
+    "applicable": true,
+    "address": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "coin_id": "dogwifcoin",
+    "resolved_by": "coingecko-platforms",
+    "token_name": "dogwifhat",
+    "token_symbol": "$WIF",
+    "gt_score": 84.0,
+    "gt_verified": true,
+    "is_honeypot": null,
+    "mint_authority": false,
+    "freeze_authority": false,
+    "top_10_holders_share": 0.451,
+    "developer_holding_share": 0.0,
+    "holders_count": 264985,
+    "blocked": false,
+    "note": null,
+    "verdict": [
+      "OK: All reported GeckoTerminal checks passed.",
+      "Info: Honeypot status not reported by GeckoTerminal (unknown); token is GeckoTerminal-verified."
+    ],
+    "checks": [
+      {
+        "id": "token_honeypot",
+        "ok": true,
+        "hard": false,
+        "info": true,
+        "message": "Honeypot status not reported by GeckoTerminal (unknown); token is GeckoTerminal-verified."
+      },
+      {
+        "id": "token_freeze_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No freeze authority."
+      },
+      {
+        "id": "token_mint_authority",
+        "ok": true,
+        "hard": false,
+        "message": "No mint authority: supply is fixed."
+      },
+      {
+        "id": "token_gt_score",
+        "ok": true,
+        "hard": false,
+        "message": "GeckoTerminal score 84/100 (warning under 50)."
+      },
+      {
+        "id": "token_top10_holders",
+        "ok": true,
+        "hard": false,
+        "message": "Top 10 holders own 45.1% of supply (warning above 50%)."
+      },
+      {
+        "id": "token_developer_holding",
+        "ok": true,
+        "hard": false,
+        "message": "Developer wallet holds 0.0% of supply (warning above 10%)."
+      }
+    ],
+    "attributions": [
+      {
+        "source": "coingecko",
+        "text": "Data by CoinGecko API",
+        "url": "https://www.coingecko.com/en/api"
+      },
+      {
+        "source": "geckoterminal",
+        "text": "On-chain data provided by GeckoTerminal",
+        "url": "https://www.geckoterminal.com"
+      }
+    ]
+  },
+  "BTC": {
+    "symbol": "BTC",
+    "network": "solana",
+    "applicable": false,
+    "address": null,
+    "coin_id": "bitcoin",
+    "resolved_by": "none",
+    "blocked": false,
+    "note": "Not applicable: BTC (bitcoin) has no Solana token mint on CoinGecko, so Solana token security checks do not apply.",
+    "verdict": [
+      "Not applicable: BTC (bitcoin) has no Solana token mint on CoinGecko, so Solana token security checks do not apply."
+    ],
+    "checks": [
+      {
+        "id": "token_security",
+        "ok": true,
+        "hard": false,
+        "message": "Not applicable: BTC (bitcoin) has no Solana token mint on CoinGecko, so Solana token security checks do not apply."
+      }
+    ],
+    "attributions": [
+      {
+        "source": "coingecko",
+        "text": "Data by CoinGecko API",
+        "url": "https://www.coingecko.com/en/api"
+      }
+    ]
+  },
+  "ETH": {
+    "symbol": "ETH",
+    "network": "solana",
+    "applicable": false,
+    "address": null,
+    "coin_id": "ethereum",
+    "resolved_by": "none",
+    "blocked": false,
+    "note": "Not applicable: ETH (ethereum) has no Solana token mint on CoinGecko, so Solana token security checks do not apply.",
+    "verdict": [
+      "Not applicable: ETH (ethereum) has no Solana token mint on CoinGecko, so Solana token security checks do not apply."
+    ],
+    "checks": [
+      {
+        "id": "token_security",
+        "ok": true,
+        "hard": false,
+        "message": "Not applicable: ETH (ethereum) has no Solana token mint on CoinGecko, so Solana token security checks do not apply."
+      }
+    ],
+    "attributions": [
+      {
+        "source": "coingecko",
+        "text": "Data by CoinGecko API",
+        "url": "https://www.coingecko.com/en/api"
+      }
+    ]
+  }
+}

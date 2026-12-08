@@ -2,13 +2,10 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import Link from "next/link";
-import {
-  Upload,
-  AlertTriangle,
-  ExternalLink,
-} from "lucide-react";
+import { Upload, AlertTriangle } from "lucide-react";
 import { getCaseStudies, postAudit, API_BASE_URL } from "@/lib/api";
 import type {
+  Attribution,
   AuditResponse,
   AuditedTrade,
   CaseStudiesResponse,
@@ -28,6 +25,16 @@ import {
   parseDecimal,
   sanitizeDecimalInput,
 } from "@/lib/format";
+import {
+  BINANCE_ATTRIBUTION,
+  COINGECKO_API_ATTRIBUTION,
+  GECKOTERMINAL_ATTRIBUTION,
+  formatCandleSourceLabel,
+  isBinanceSource,
+  isOnchainSource,
+  resolveAttributions,
+} from "@/lib/attribution";
+import { AttributionBar } from "@/components/AttributionBar";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { TermTooltip } from "@/components/TermTooltip";
 
@@ -170,10 +177,33 @@ export default function AuditPage() {
   };
 
   const summary = auditResult?.summary;
-  const attribution = auditResult?.attribution ?? {
-    text: "Data provided by CoinGecko",
-    url: "https://www.coingecko.com/en/api",
-  };
+  const auditFallbackAttributions: Attribution[] = (() => {
+    const trades = auditResult?.trades ?? [];
+    const hasOnchain = trades.some((t) =>
+      isOnchainSource(t.candle_source, t.candle_detail)
+    );
+    const hasBinance = trades.some((t) =>
+      isBinanceSource(t.candle_source, t.candle_detail)
+    );
+    const hasCoinGecko =
+      trades.length === 0 ||
+      trades.some(
+        (t) =>
+          !isBinanceSource(t.candle_source, t.candle_detail) ||
+          (t.funding_source ?? "").toLowerCase().includes("coingecko")
+      );
+    const items: Attribution[] = [];
+    if (hasCoinGecko) items.push(COINGECKO_API_ATTRIBUTION);
+    if (hasOnchain) items.push(GECKOTERMINAL_ATTRIBUTION);
+    if (hasBinance) items.push(BINANCE_ATTRIBUTION);
+    return items.length > 0 ? items : [COINGECKO_API_ATTRIBUTION];
+  })();
+  const attributions = resolveAttributions({
+    attributions: auditResult?.attributions,
+    attribution: auditResult?.attribution,
+    fallback: auditFallbackAttributions,
+    preferFallbackOverLegacy: true,
+  });
   const hasInflationRatio =
     summary !== undefined &&
     summary.inflation_x !== null &&
@@ -608,24 +638,19 @@ export default function AuditPage() {
                     </span>
                   )}
                 </div>
-                <a
-                  href={attribution.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-sans text-xs font-medium text-[var(--accent)] hover:underline"
-                >
-                  <span>{attribution.text}</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                <AttributionBar items={attributions} />
               </div>
             )}
           </div>
 
           {/* Equity Curve */}
           <div className="pt-card p-5">
-            <h2 className="mb-3 font-serif text-xl font-normal text-[var(--text-primary)]">
-              Cumulative Equity Curve (R)
-            </h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+                Cumulative Equity Curve (R)
+              </h2>
+              <AttributionBar items={attributions} compact />
+            </div>
             <EquityCurveChart trades={auditResult?.trades ?? []} />
           </div>
         </section>
@@ -634,12 +659,15 @@ export default function AuditPage() {
       {/* Trade-by-trade table */}
       <section className="pt-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-            Audited Trades
-          </h2>
-          <span className="font-mono text-xs text-[var(--text-muted)]">
-            {auditResult?.trades.length ?? 0} rows
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+              Audited Trades
+            </h2>
+            <span className="font-mono text-xs text-[var(--text-muted)]">
+              {auditResult?.trades.length ?? 0} rows
+            </span>
+          </div>
+          <AttributionBar items={attributions} compact />
         </div>
 
         <div className="pt-scroll overflow-x-auto">
@@ -708,8 +736,22 @@ export default function AuditPage() {
                     <td className="px-3 py-3 font-sans text-[var(--text-body)]">
                       <span>{formatTradeOutcome(t)}</span>
                       {t.candle_source && (
-                        <span className="ml-2 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                          {t.candle_source}
+                        <span
+                          title={
+                            isBinanceSource(t.candle_source, t.candle_detail)
+                              ? `Binance public klines (${t.candle_detail ?? t.candle_source})`
+                              : t.candle_detail ?? t.candle_source
+                          }
+                          className={`ml-2 border px-1.5 py-0.5 font-mono text-[10px] ${
+                            isBinanceSource(t.candle_source, t.candle_detail)
+                              ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {formatCandleSourceLabel(
+                            t.candle_source,
+                            t.candle_detail
+                          )}
                         </span>
                       )}
                     </td>

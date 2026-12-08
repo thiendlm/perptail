@@ -8,11 +8,15 @@ import {
   ShieldCheck,
   ShieldAlert,
   AlertTriangle,
+  Info,
   RefreshCw,
-  ExternalLink,
 } from "lucide-react";
-import { postRisk, API_BASE_URL } from "@/lib/api";
-import type { RiskResponse, TradeSide } from "@/lib/types";
+import { getTokenSecurity, postRisk, API_BASE_URL } from "@/lib/api";
+import type {
+  RiskResponse,
+  TokenSecurityResponse,
+  TradeSide,
+} from "@/lib/types";
 import {
   formatPct,
   formatPrice,
@@ -20,7 +24,19 @@ import {
   parseDecimal,
   sanitizeDecimalInput,
 } from "@/lib/format";
+import {
+  COINGECKO_API_ATTRIBUTION,
+  formatFundingSourceLabel,
+  isBinanceSource,
+  resolveAttributions,
+} from "@/lib/attribution";
+import {
+  isTokenSecurityCheckId,
+  normalizeTokenSecurity,
+} from "@/lib/tokenSecurity";
+import { AttributionBar } from "@/components/AttributionBar";
 import { TermTooltip } from "@/components/TermTooltip";
+import { TokenSecurityPanel } from "@/components/TokenSecurityPanel";
 import { DriftExecutionPanel } from "@/components/DriftExecutionPanel";
 
 function TradeContent() {
@@ -49,6 +65,11 @@ function TradeContent() {
   const [risk, setRisk] = useState<RiskResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [rawTokenSecurity, setRawTokenSecurity] =
+    useState<TokenSecurityResponse | null>(null);
+  const [secLoading, setSecLoading] = useState(false);
+  const [secError, setSecError] = useState<string | null>(null);
 
   // Sync setup if user arrives with new query params from Audit or Analyzer
   useEffect(() => {
@@ -151,11 +172,46 @@ function TradeContent() {
     return () => window.clearTimeout(handle);
   }, [evaluateRisk]);
 
+  useEffect(() => {
+    const cleanSymbol = symbol.trim().toUpperCase();
+    if (!cleanSymbol) {
+      setRawTokenSecurity(null);
+      setSecError(null);
+      return;
+    }
+
+    let active = true;
+    const handle = window.setTimeout(() => {
+      setSecLoading(true);
+      setSecError(null);
+      void (async () => {
+        try {
+          const res = await getTokenSecurity(cleanSymbol);
+          if (active) setRawTokenSecurity(res);
+        } catch (err) {
+          if (active) {
+            setRawTokenSecurity(null);
+            setSecError(
+              err instanceof Error ? err.message : "Unable to load token checks"
+            );
+          }
+        } finally {
+          if (active) setSecLoading(false);
+        }
+      })();
+    }, 220);
+
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [symbol]);
+
   const failedHardChecks = (risk?.checks ?? []).filter(
-    (c) => !c.ok && c.hard !== false
+    (c) => !c.ok && c.hard !== false && !c.info
   );
   const failedSoftChecks = (risk?.checks ?? []).filter(
-    (c) => !c.ok && c.hard === false
+    (c) => !c.ok && c.hard === false && !c.info
   );
   const blocked = !risk || risk.blocked || Boolean(error) || loading;
   const blockedReasons = error
@@ -164,10 +220,28 @@ function TradeContent() {
       ? ["Waiting for live risk check…"]
       : failedHardChecks.map((c) => c.message);
 
-  const attribution = risk?.attribution ?? {
-    text: "Data provided by CoinGecko",
-    url: "https://www.coingecko.com/en/api",
-  };
+  const fundingIsBinance = isBinanceSource(risk?.funding_source);
+  const riskAttributions = resolveAttributions({
+    attributions: risk?.attributions,
+    attribution: fundingIsBinance ? undefined : risk?.attribution,
+    fallback: fundingIsBinance
+      ? [{ text: "Funding by Binance", url: "https://www.binance.com" }]
+      : [COINGECKO_API_ATTRIBUTION],
+    preferFallbackOverLegacy: true,
+  });
+  const tokenSecurity = useMemo(
+    () =>
+      normalizeTokenSecurity(
+        symbol,
+        rawTokenSecurity ?? risk?.token_security,
+        risk?.checks
+      ),
+    [symbol, rawTokenSecurity, risk]
+  );
+  const positionRiskChecks = useMemo(
+    () => (risk?.checks ?? []).filter((c) => !isTokenSecurityCheckId(c.id)),
+    [risk]
+  );
   const stopNumeric = parseDecimal(stop);
 
   return (
@@ -492,15 +566,7 @@ function TradeContent() {
                     )}
                   </span>
                 )}
-                <a
-                  href={attribution.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
-                >
-                  <span>{attribution.text}</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                <AttributionBar items={riskAttributions} compact />
               </div>
             </div>
 
@@ -592,7 +658,7 @@ function TradeContent() {
                   {!risk
                     ? "—"
                     : risk.funding_rate === null
-                      ? risk.funding_source ?? "unavailable"
+                      ? formatFundingSourceLabel(risk.funding_source)
                       : `${formatPct(risk.funding_rate, 4, true)} / ${risk.funding_interval_h ?? 1}h`}
                 </div>
               </div>
@@ -633,19 +699,29 @@ function TradeContent() {
                   [ GUARDRAIL CHECKS · HARD BLOCKS · SOFT WARNS ]
                 </h3>
                 {risk?.funding_source && (
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    Funding: {risk.funding_source}
+                  <span
+                    title={risk.funding_source}
+                    className={`font-mono text-[11px] ${
+                      fundingIsBinance
+                        ? "text-[var(--warn-text)]"
+                        : "text-[var(--text-muted)]"
+                    }`}
+                  >
+                    Funding: {formatFundingSourceLabel(risk.funding_source)}
                   </span>
                 )}
               </div>
               <ul className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)]">
-                {(risk?.checks ?? []).map((check) => {
+                {positionRiskChecks.map((check) => {
+                  const isInfo = check.info === true;
                   const isHard = check.hard !== false;
-                  const rowTone = check.ok
-                    ? "bg-[var(--bg-surface-2)] text-[var(--text-body)]"
-                    : isHard
-                      ? "bg-[var(--loss-bg)] text-[var(--loss-text)]"
-                      : "bg-[var(--warn-bg)] text-[var(--warn-text)]";
+                  const rowTone = isInfo
+                    ? "bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+                    : check.ok
+                      ? "bg-[var(--bg-surface-2)] text-[var(--text-body)]"
+                      : isHard
+                        ? "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                        : "bg-[var(--warn-bg)] text-[var(--warn-text)]";
 
                   return (
                     <li
@@ -653,7 +729,9 @@ function TradeContent() {
                       className={`flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs ${rowTone}`}
                     >
                       <div className="flex items-start gap-2.5">
-                        {check.ok ? (
+                        {isInfo ? (
+                          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                        ) : check.ok ? (
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--profit-text)]" />
                         ) : isHard ? (
                           <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--loss-text)]" />
@@ -664,14 +742,16 @@ function TradeContent() {
                       </div>
                       <span
                         className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                          isHard
-                            ? check.ok
-                              ? "border-[var(--border-strong)] text-[var(--text-secondary)]"
-                              : "border-[var(--loss-border)] text-[var(--loss-text)]"
-                            : "border-[var(--warn-border)] text-[var(--warn-text)]"
+                          isInfo
+                            ? "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                            : isHard
+                              ? check.ok
+                                ? "border-[var(--border-strong)] text-[var(--text-secondary)]"
+                                : "border-[var(--loss-border)] text-[var(--loss-text)]"
+                              : "border-[var(--warn-border)] text-[var(--warn-text)]"
                         }`}
                       >
-                        {isHard ? "Hard" : "Soft"}
+                        {isInfo ? "Info" : isHard ? "Hard" : "Soft"}
                       </span>
                     </li>
                   );
@@ -679,6 +759,14 @@ function TradeContent() {
               </ul>
             </div>
           </section>
+
+          {/* Token security (Solana) */}
+          <TokenSecurityPanel
+            symbol={symbol}
+            security={tokenSecurity}
+            loading={secLoading}
+            error={secError}
+          />
 
           {/* Drift Devnet Execution */}
           <DriftExecutionPanel
