@@ -21,6 +21,127 @@ import type {
 
 export const SMALL_SAMPLE_THRESHOLD = 30;
 export const SOLANA_DEVNET_EXPLORER_BASE = "https://explorer.solana.com/tx";
+export const SOLANA_DEX_SPOT_CANDLE_SYMBOLS = new Set(["JUP", "WIF"]);
+export const SOLANA_SPOT_CANDLE_CAVEAT =
+  "Solana tokens (JUP, WIF) use DEX spot candles from GeckoTerminal, not perp mark prices.";
+
+export type CounterfactualTone = "avoided_loss" | "missed_gain" | "neutral";
+
+export interface BlockedCounterfactualDisplay {
+  tone: CounterfactualTone;
+  blockedCount: number;
+  counterfactualR: number | null;
+  counterfactualN: number | null;
+  /** Formatted signed R string when simulated (e.g. "+1.08R" or "-2.50R"), else null. */
+  counterfactualLabel: string | null;
+  /** Plain-English summary from API (or fallback). */
+  summary: string;
+  /** Explicit honesty caveat when blocked setups would have made money. */
+  caveat: string | null;
+  riskAtStakePct: number | null;
+  riskAtStakeBasis: string | null;
+}
+
+/**
+ * Formats the Guardrail Blocked card from PR #20 overview fields without implying
+ * exposure avoided equals money saved.
+ * - Negative counterfactual R -> green ("avoided_loss"): guardrail avoided losses.
+ * - Positive counterfactual R -> amber ("missed_gain"): "the blocked setups would have made money".
+ * - Null or zero counterfactual R -> neutral (e.g. forward mode where counterfactual is not settled).
+ */
+export function describeBlockedCounterfactual(
+  overview: Pick<
+    ArenaOverviewResponse,
+    | "blocked_count"
+    | "blocked_summary"
+    | "blocked_counterfactual_r"
+    | "blocked_counterfactual_n"
+    | "risk_at_stake_pct"
+    | "risk_at_stake_basis"
+    | "estimated_risk_saved_pct"
+  > | null
+): BlockedCounterfactualDisplay {
+  const blockedCount = overview?.blocked_count ?? 0;
+  const cfR =
+    typeof overview?.blocked_counterfactual_r === "number" &&
+    Number.isFinite(overview.blocked_counterfactual_r)
+      ? overview.blocked_counterfactual_r
+      : null;
+  const cfN =
+    typeof overview?.blocked_counterfactual_n === "number" &&
+    Number.isFinite(overview.blocked_counterfactual_n) &&
+    overview.blocked_counterfactual_n > 0
+      ? overview.blocked_counterfactual_n
+      : null;
+
+  const riskAtStakePct =
+    typeof overview?.risk_at_stake_pct === "number" &&
+    Number.isFinite(overview.risk_at_stake_pct)
+      ? overview.risk_at_stake_pct
+      : typeof overview?.estimated_risk_saved_pct === "number" &&
+          Number.isFinite(overview.estimated_risk_saved_pct)
+        ? overview.estimated_risk_saved_pct
+        : null;
+
+  const riskAtStakeBasis =
+    typeof overview?.risk_at_stake_basis === "string" &&
+    overview.risk_at_stake_basis.trim()
+      ? overview.risk_at_stake_basis.trim()
+      : null;
+
+  let tone: CounterfactualTone = "neutral";
+  let caveat: string | null = null;
+  let counterfactualLabel: string | null = null;
+
+  if (cfR !== null) {
+    const sign = cfR > 0 ? "+" : "";
+    counterfactualLabel = `${sign}${cfR.toFixed(2)}R`;
+    if (cfR < 0) {
+      tone = "avoided_loss";
+    } else if (cfR > 0) {
+      tone = "missed_gain";
+      caveat = "the blocked setups would have made money";
+    }
+  }
+
+  const summary =
+    typeof overview?.blocked_summary === "string" &&
+    overview.blocked_summary.trim()
+      ? overview.blocked_summary.trim()
+      : blockedCount === 0
+        ? "The guardrail has not blocked any setup yet."
+        : cfR !== null
+          ? `The guardrail blocked ${blockedCount} setups; counterfactual ${counterfactualLabel}${cfN ? ` (n=${cfN})` : ""}.`
+          : `The guardrail blocked ${blockedCount} setups; counterfactual not settled in forward mode.`;
+
+  return {
+    tone,
+    blockedCount,
+    counterfactualR: cfR,
+    counterfactualN: cfN,
+    counterfactualLabel,
+    summary,
+    caveat,
+    riskAtStakePct,
+    riskAtStakeBasis,
+  };
+}
+
+/** True when a signal uses Solana DEX spot candles from GeckoTerminal (e.g. JUP, WIF). */
+export function isSolanaSpotCandleSignal(
+  symbol: string | null | undefined,
+  sources?: ArenaCoinGeckoSource[] | null
+): boolean {
+  const clean = (symbol ?? "").trim().toUpperCase();
+  if (SOLANA_DEX_SPOT_CANDLE_SYMBOLS.has(clean)) return true;
+  return (sources ?? []).some((src) => {
+    const ep = (src.endpoint ?? "").toLowerCase();
+    return (
+      ep.includes("coingecko-onchain:solana") ||
+      (ep.includes("onchain/networks/solana/pools") && ep.includes("ohlcv"))
+    );
+  });
+}
 
 function toFiniteNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -335,6 +456,29 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
         ? JSON.stringify(canonicalRaw)
         : null;
 
+  const rawCf = rec.counterfactual;
+  const counterfactual =
+    rawCf && typeof rawCf === "object" && !Array.isArray(rawCf)
+      ? {
+          state:
+            typeof (rawCf as Record<string, unknown>).state === "string"
+              ? ((rawCf as Record<string, unknown>).state as string)
+              : null,
+          net_r: toFiniteNumber((rawCf as Record<string, unknown>).net_r),
+          reason:
+            typeof (rawCf as Record<string, unknown>).reason === "string"
+              ? ((rawCf as Record<string, unknown>).reason as string)
+              : null,
+        }
+      : null;
+
+  const openedAt =
+    typeof rec.opened_at === "string" && rec.opened_at.trim()
+      ? rec.opened_at.trim()
+      : typeof rec.signal_time === "string" && rec.signal_time.trim()
+        ? rec.signal_time.trim()
+        : new Date(0).toISOString();
+
   return {
     id:
       typeof rec.id === "number" || typeof rec.id === "string"
@@ -365,6 +509,10 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
       typeof rec.status === "string" && rec.status.trim()
         ? rec.status.trim().toUpperCase()
         : "HOLD",
+    signal_time:
+      typeof rec.signal_time === "string" && rec.signal_time.trim()
+        ? rec.signal_time.trim()
+        : null,
     entry_price: toFiniteNumber(rec.entry_price),
     entry_edges: entryEdges.length > 0 ? entryEdges : null,
     stop_loss: toFiniteNumber(rec.stop_loss),
@@ -378,6 +526,7 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
       rec.guardrail_reasons ?? rec.guardrail_reasons_json
     ),
     estimated_risk_saved_pct: toFiniteNumber(rec.estimated_risk_saved_pct),
+    counterfactual,
     coingecko_sources: normalizeCoinGeckoSources(
       rec.coingecko_sources ?? rec.coingecko_sources_json
     ),
@@ -402,10 +551,7 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
     realized_pnl_usd: toFiniteNumber(rec.realized_pnl_usd),
     fees_r: toFiniteNumber(rec.fees_r),
     funding_r: toFiniteNumber(rec.funding_r),
-    opened_at:
-      typeof rec.opened_at === "string" && rec.opened_at.trim()
-        ? rec.opened_at.trim()
-        : new Date(0).toISOString(),
+    opened_at: openedAt,
     closed_at:
       typeof rec.closed_at === "string" && rec.closed_at.trim()
         ? rec.closed_at.trim()
@@ -471,6 +617,12 @@ export function normalizeArenaOverview(
       ? toBoolean(rec.small_sample)
       : leaderboard.length > 0 && leaderboard.every((row) => isSmallSample(row.trades_count));
 
+  const riskAtStakePct =
+    toFiniteNumber(rec.risk_at_stake_pct) ??
+    toFiniteNumber(rec.estimated_risk_saved_pct);
+  const blockedCounterfactualR = toFiniteNumber(rec.blocked_counterfactual_r);
+  const blockedCounterfactualN = toFiniteNumber(rec.blocked_counterfactual_n);
+
   return {
     mode:
       rec.mode === "backtest" || rec.mode === "forward"
@@ -484,7 +636,19 @@ export function normalizeArenaOverview(
     live_uptime_hours: toFiniteNumber(rec.live_uptime_hours),
     total_signals: toFiniteNumber(rec.total_signals) ?? 0,
     blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
-    estimated_risk_saved_pct: toFiniteNumber(rec.estimated_risk_saved_pct) ?? 0,
+    blocked_summary:
+      typeof rec.blocked_summary === "string" && rec.blocked_summary.trim()
+        ? rec.blocked_summary.trim()
+        : null,
+    blocked_counterfactual_r: blockedCounterfactualR,
+    blocked_counterfactual_n: blockedCounterfactualN,
+    risk_at_stake_pct: riskAtStakePct,
+    risk_at_stake_basis:
+      typeof rec.risk_at_stake_basis === "string" &&
+      rec.risk_at_stake_basis.trim()
+        ? rec.risk_at_stake_basis.trim()
+        : null,
+    estimated_risk_saved_pct: riskAtStakePct ?? 0,
     onchain_proofs_count: toFiniteNumber(rec.onchain_proofs_count) ?? 0,
     last_run_at:
       typeof rec.last_run_at === "string" && rec.last_run_at.trim()
@@ -596,14 +760,26 @@ export function normalizeArenaAgentDetail(
   const agentRec = (
     rec.agent && typeof rec.agent === "object" ? rec.agent : rec
   ) as Record<string, unknown>;
+  const kpis =
+    rec.kpis && typeof rec.kpis === "object"
+      ? (rec.kpis as Record<string, unknown>)
+      : null;
   const comparison =
     rec.comparison && typeof rec.comparison === "object"
       ? (rec.comparison as Record<string, unknown>)
       : null;
 
-  const backtest = normalizeAgentKpi(rec.backtest ?? comparison?.backtest);
-  const forward = normalizeAgentKpi(rec.forward ?? comparison?.forward);
-  const rawSignals = Array.isArray(rec.signals) ? rec.signals : [];
+  const backtest = normalizeAgentKpi(
+    rec.backtest ?? kpis?.backtest ?? comparison?.backtest
+  );
+  const forward = normalizeAgentKpi(
+    rec.forward ?? kpis?.forward ?? comparison?.forward
+  );
+  const rawSignals = Array.isArray(rec.signals)
+    ? rec.signals
+    : Array.isArray(rec.trades)
+      ? rec.trades
+      : [];
 
   return {
     mode:

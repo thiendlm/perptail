@@ -9,6 +9,7 @@ import {
   Database,
   ExternalLink,
   FlaskConical,
+  Info,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -34,12 +35,15 @@ import type {
 } from "@/lib/types";
 import {
   SMALL_SAMPLE_THRESHOLD,
+  SOLANA_SPOT_CANDLE_CAVEAT,
   buildArenaTradeHref,
   buildSolanaDevnetTxUrl,
   canSendSignalToTrade,
+  describeBlockedCounterfactual,
   formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
+  isSolanaSpotCandleSignal,
   normalizeGuardrailReasons,
 } from "@/lib/arena";
 import {
@@ -289,6 +293,19 @@ export default function ArenaPage() {
     [overview?.leaderboard]
   );
 
+  const tradesBySlug = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const row of leaderboard) {
+      map[row.slug] = row.trades_count;
+    }
+    return map;
+  }, [leaderboard]);
+
+  const blockedDisplay = useMemo(
+    () => describeBlockedCounterfactual(overview),
+    [overview]
+  );
+
   const smallSampleAgents = useMemo(
     () =>
       leaderboard.filter((row) =>
@@ -443,12 +460,12 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* 2. Guardrail Impact Strip (4 compact KPI cards) */}
+      {/* 2. Guardrail Impact Strip (4 KPI cards; Blocked card headlines counterfactual R) */}
       <section
         aria-label="Arena guardrail impact summary"
-        className="grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] lg:grid-cols-4"
+        className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-12"
       >
-        <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+        <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
           <div className="pt-stamp">[ ACTIVE AGENTS ]</div>
           <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
             {loading ? "…" : overview?.active_agents ?? 5}
@@ -458,7 +475,7 @@ export default function ArenaPage() {
           </div>
         </div>
 
-        <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+        <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-3">
           <div className="pt-stamp">[ LIVE UPTIME ]</div>
           <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
             {loading
@@ -468,26 +485,78 @@ export default function ArenaPage() {
           <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
             {overview?.live_since_utc
               ? `Since ${formatShortDate(overview.live_since_utc)} UTC`
-              : "Awaiting first daemon cycle"}
+              : mode === "backtest"
+                ? "30-day 1m replay window"
+                : "Awaiting first daemon cycle"}
           </div>
         </div>
 
-        <div className="bg-[var(--bg-surface)] px-4 py-3.5">
-          <div className="pt-stamp">[ BLOCKED BY GUARDRAIL ]</div>
-          <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--accent)]">
-            {loading ? "…" : overview?.blocked_count ?? 0}
-            <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
-              setups
+        <div className="bg-[var(--bg-surface)] px-4 py-3.5 sm:col-span-2 lg:col-span-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="pt-stamp">[ BLOCKED BY GUARDRAIL · COUNTERFACTUAL ]</span>
+            {!loading && blockedDisplay.counterfactualLabel && (
+              <span
+                className={`pt-pill border font-mono ${
+                  blockedDisplay.tone === "avoided_loss"
+                    ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                    : blockedDisplay.tone === "missed_gain"
+                      ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                      : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+                }`}
+              >
+                Counterfactual {blockedDisplay.counterfactualLabel}
+                {blockedDisplay.counterfactualN
+                  ? ` (n=${blockedDisplay.counterfactualN})`
+                  : ""}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+              {loading ? "…" : blockedDisplay.blockedCount}
+              <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
+                blocked
+              </span>
             </span>
+            {!loading && blockedDisplay.counterfactualLabel && (
+              <span
+                className={`font-mono text-sm font-semibold tabular-nums ${
+                  blockedDisplay.tone === "avoided_loss"
+                    ? "text-[var(--profit-text)]"
+                    : blockedDisplay.tone === "missed_gain"
+                      ? "text-[var(--warn-text)]"
+                      : "text-[var(--text-secondary)]"
+                }`}
+              >
+                {blockedDisplay.counterfactualLabel}
+                {blockedDisplay.tone === "avoided_loss"
+                  ? " avoided losses"
+                  : blockedDisplay.caveat
+                    ? ` — ${blockedDisplay.caveat}`
+                    : ""}
+              </span>
+            )}
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-[var(--profit-text)]">
-            {overview
-              ? `~${overview.estimated_risk_saved_pct.toFixed(1)}% est. risk saved`
-              : "—"}
-          </div>
+
+          <p className="mt-1 text-[11px] leading-snug text-[var(--text-body)]">
+            {loading ? "Evaluating guardrail counterfactual…" : blockedDisplay.summary}
+          </p>
+
+          {!loading && blockedDisplay.riskAtStakePct !== null && (
+            <div
+              title={blockedDisplay.riskAtStakeBasis ?? undefined}
+              className="mt-1 font-mono text-[10px] text-[var(--text-muted)]"
+            >
+              Risk at stake: {blockedDisplay.riskAtStakePct.toFixed(1)}%{" "}
+              <span className="font-sans">
+                (planned capital exposure avoided, not money saved)
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+        <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
           <div className="pt-stamp">[ ON-CHAIN PROOFS ]</div>
           <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
             {loading ? "…" : overview?.onchain_proofs_count ?? 0}
@@ -540,6 +609,7 @@ export default function ArenaPage() {
         ) : (
           <ArenaEquityChart
             series={series}
+            tradesBySlug={tradesBySlug}
             selectedSlug={selectedSlug}
             onSelectAgent={(slug) => void openAgentDrawer(slug)}
           />
@@ -565,7 +635,7 @@ export default function ArenaPage() {
                 <th className="px-4 py-2.5 font-medium">Agent &amp; Style</th>
                 <th className="px-3 py-2.5 font-medium">Guardrail</th>
                 <th className="px-3 py-2.5 text-right font-medium">Equity</th>
-                <th className="px-3 py-2.5 text-right font-medium">Net R</th>
+                <th className="px-3 py-2.5 text-right font-medium">Net R (n)</th>
                 <th className="px-3 py-2.5 text-right font-medium">PnL</th>
                 <th className="px-3 py-2.5 text-right font-medium">
                   WR (TP1 / Net)
@@ -652,7 +722,10 @@ export default function ArenaPage() {
                             : "text-[var(--loss-text)]"
                         }`}
                       >
-                        {formatR(row.net_r, 2)}
+                        <span>{formatR(row.net_r, 2)}</span>
+                        <span className="ml-1.5 text-[10px] font-normal text-[var(--text-muted)]">
+                          n={row.trades_count}
+                        </span>
                       </td>
 
                       <td
@@ -702,9 +775,12 @@ export default function ArenaPage() {
             </tbody>
           </table>
         </div>
+        {/* Solana DEX spot candle caveat for JUP / WIF */}
+        <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-[11px] text-[var(--text-secondary)] sm:px-5">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+          <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
+        </div>
       </section>
-
-      {/* 5. Live Grounded Decision Feed */}
       <section className="space-y-4">
         <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -786,6 +862,14 @@ export default function ArenaPage() {
               const isSending = sendingSignalId === sig.id;
               const isUnguardedViolation =
                 sig.status.toUpperCase() === "OPEN" && !sig.guardrail_passed;
+              const isSpotCandle = isSolanaSpotCandleSignal(
+                sig.symbol,
+                sig.coingecko_sources
+              );
+              const hardReasons = reasons.filter((r) => r.hard !== false);
+              const softOnlyReasons =
+                sig.guardrail_passed && hardReasons.length === 0 && reasons.length > 0;
+              const signalCfR = sig.counterfactual?.net_r ?? null;
 
               return (
                 <article
@@ -922,7 +1006,9 @@ export default function ArenaPage() {
                     <div>
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
                         {sig.status.toUpperCase() === "BLOCKED"
-                          ? "Est. Risk Saved"
+                          ? signalCfR !== null
+                            ? "Counterfactual R"
+                            : "Risk at Stake"
                           : "Realized R"}
                       </div>
                       <button
@@ -932,14 +1018,22 @@ export default function ArenaPage() {
                             signal: sig,
                             metricLabel:
                               sig.status.toUpperCase() === "BLOCKED"
-                                ? "Estimated Risk Saved"
+                                ? signalCfR !== null
+                                  ? "Blocked Counterfactual R"
+                                  : "Risk at Stake"
                                 : "Realized R / PnL",
                           })
                         }
                         title="Click to inspect stored CoinGecko source JSON"
                         className={`mt-0.5 font-semibold underline decoration-dotted underline-offset-4 hover:text-[var(--accent)] ${
                           sig.status.toUpperCase() === "BLOCKED"
-                            ? "text-[var(--accent)]"
+                            ? signalCfR !== null
+                              ? signalCfR < 0
+                                ? "text-[var(--profit-text)]"
+                                : signalCfR > 0
+                                  ? "text-[var(--warn-text)]"
+                                  : "text-[var(--text-secondary)]"
+                              : "text-[var(--text-secondary)]"
                             : sig.realized_r !== null &&
                                 sig.realized_r !== undefined
                               ? sig.realized_r >= 0
@@ -949,7 +1043,9 @@ export default function ArenaPage() {
                         }`}
                       >
                         {sig.status.toUpperCase() === "BLOCKED"
-                          ? `${(sig.estimated_risk_saved_pct ?? 1.0).toFixed(1)}%`
+                          ? signalCfR !== null
+                            ? `${formatR(signalCfR, 2)}${signalCfR > 0 ? " (would have made money)" : ""}`
+                            : `${(sig.estimated_risk_saved_pct ?? (sig.risk_pct ? sig.risk_pct * 100 : 1.0)).toFixed(1)}% exposure`
                           : sig.realized_r !== null &&
                               sig.realized_r !== undefined
                             ? `${formatR(sig.realized_r, 2)}${
@@ -963,29 +1059,59 @@ export default function ArenaPage() {
                     </div>
                   </div>
 
-                  {/* Grounded Rationale */}
+                  {/* Grounded Rationale & Solana DEX spot candle caveat */}
                   {sig.ai_rationale && (
                     <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-body)]">
                       {sig.ai_rationale}
                     </p>
                   )}
 
-                  {/* Failed Guardrail Checks (for BLOCKED or unfiltered Guardrail-OFF setups) */}
+                  {isSpotCandle && (
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[10px] text-[var(--text-muted)]">
+                      <Info className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                      <span>
+                        {sig.symbol} candles are DEX spot prices from
+                        GeckoTerminal (not perp mark prices).
+                      </span>
+                    </p>
+                  )}
+
+                  {/* Guardrail Checks: muted red for hard blocks/violations, muted amber for soft warnings on passing trades */}
                   {reasons.length > 0 && (
-                    <div className="mt-2.5 border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3 py-2 text-xs">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--loss-text)]">
+                    <div
+                      className={`mt-2.5 border px-3 py-2 text-xs ${
+                        softOnlyReasons
+                          ? "border-[var(--warn-border)] bg-[var(--warn-bg)]"
+                          : "border-[var(--loss-border)] bg-[var(--loss-bg)]"
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] ${
+                          softOnlyReasons
+                            ? "text-[var(--warn-text)]"
+                            : "text-[var(--loss-text)]"
+                        }`}
+                      >
                         <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {sig.status.toUpperCase() === "BLOCKED"
                             ? "Guardrail Blocked Execution"
-                            : "Unfiltered Control — Failed Guardrail Checks"}
+                            : softOnlyReasons
+                              ? "Soft Guardrail Warnings (Non-Blocking)"
+                              : "Unfiltered Control — Failed Guardrail Checks"}
                         </span>
                       </div>
                       <ul className="mt-1 space-y-0.5 text-[11px] text-[var(--text-body)]">
                         {reasons.map((r, i) => (
                           <li key={i} className="flex flex-wrap gap-1.5">
                             {r.check_id && (
-                              <code className="font-mono text-[10px] font-semibold text-[var(--loss-text)]">
+                              <code
+                                className={`font-mono text-[10px] font-semibold ${
+                                  r.hard === false
+                                    ? "text-[var(--warn-text)]"
+                                    : "text-[var(--loss-text)]"
+                                }`}
+                              >
                                 [{r.check_id}]
                               </code>
                             )}
@@ -1076,10 +1202,10 @@ export default function ArenaPage() {
 
       {/* Required CoinGecko / GeckoTerminal Attribution Bar */}
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--text-muted)]">
-        <p>
+        <p className="max-w-3xl">
           All Arena P&amp;L is simulated on 1-minute candles with maker 0.02% /
-          taker 0.05% fees, live funding, and worst-case same-candle ordering.
-          Solana Devnet / Pacifica Testnet only.
+          taker 0.05% fees, live funding, and worst-case same-candle ordering.{" "}
+          {SOLANA_SPOT_CANDLE_CAVEAT} Solana Devnet / Pacifica Testnet only.
         </p>
         <AttributionBar items={attributions} />
       </footer>
