@@ -3,6 +3,7 @@ import { Inter_Tight, JetBrains_Mono, PT_Serif } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { SolanaProvider } from "@/components/SolanaProvider";
+import { LanguageProvider } from "@/lib/i18n";
 import { AppShell } from "@/components/AppShell";
 
 const ptSerif = PT_Serif({
@@ -45,9 +46,11 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider>
-          <SolanaProvider>
-            <AppShell>{children}</AppShell>
-          </SolanaProvider>
+          <LanguageProvider>
+            <SolanaProvider>
+              <AppShell>{children}</AppShell>
+            </SolanaProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,0 +1,649 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  ExternalLink,
+  Info,
+  Play,
+  ShieldAlert,
+} from "lucide-react";
+import type {
+  ArenaLeaderboardRow,
+  ArenaSignalItem,
+} from "@/lib/types";
+import {
+  SMALL_SAMPLE_THRESHOLD,
+  buildSolanaDevnetTxUrl,
+  canSendSignalToTrade,
+  formatMarkoutR,
+  formatSignedPctPoints,
+  getMarkoutTone,
+  isSmallSample,
+  isSolanaSpotCandleSignal,
+  normalizeGuardrailReasons,
+  type BlockedCounterfactualDisplay,
+} from "@/lib/arena";
+import { AGENT_AVATARS, agentInitials } from "@/lib/agentAvatars";
+import {
+  formatPct,
+  formatPrice,
+  formatR,
+  formatUsd,
+  formatUtcTime,
+} from "@/lib/format";
+import { useI18n, type TFunction } from "@/lib/i18n";
+import { TermTooltip } from "@/components/TermTooltip";
+import { PanelTabs } from "@/components/PanelTabs";
+
+/* ───────────────────────── Agent avatar slot ───────────────────────── */
+
+/** Square slot for the agent mascot. Shows the image when one is registered, else initials. */
+export function AgentAvatar({ slug, name, size = 28 }: { slug: string; name: string; size?: number }) {
+  const { t } = useI18n();
+  const src = AGENT_AVATARS[slug];
+  return (
+    <span
+      data-agent-avatar={slug}
+      title={t("p.avatarSlot")}
+      style={{ width: size, height: size }}
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-2)] font-mono text-[10px] font-medium text-[var(--text-muted)]"
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={size} height={size} className="h-full w-full object-cover" />
+      ) : (
+        agentInitials(name)
+      )}
+    </span>
+  );
+}
+
+/* ───────────────────────── Shared bits ───────────────────────── */
+
+function toneClass(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "text-[var(--text-muted)]";
+  return value >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]";
+}
+
+function markoutClass(value: number | null | undefined): string {
+  const tone = getMarkoutTone(value);
+  if (tone === "positive") return "text-[var(--profit-text)]";
+  if (tone === "negative") return "text-[var(--loss-text)]";
+  if (tone === "neutral") return "text-[var(--text-secondary)]";
+  return "text-[var(--text-muted)]";
+}
+
+function GuardrailTag({ on }: { on: boolean }) {
+  const { t } = useI18n();
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+        on
+          ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+          : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
+      }`}
+    >
+      {on ? t("ch.on") : t("ch.off")}
+    </span>
+  );
+}
+
+/* ───────────────────────── Leaderboard ───────────────────────── */
+
+interface LeaderboardTableProps {
+  rows: ArenaLeaderboardRow[];
+  loading: boolean;
+  onOpenAgent: (slug: string) => void;
+}
+
+/** Compact leaderboard: equity and net R are the heavy numbers, the rest stay quiet. */
+export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTableProps) {
+  const { t } = useI18n();
+  const th = "px-2 py-2 text-right align-bottom text-[11px] leading-tight font-medium text-[var(--text-muted)]";
+  return (
+    <div>
+      <div className="pt-scroll overflow-x-auto">
+        <table className="w-full min-w-[620px] border-collapse text-left text-[13px]">
+          <thead>
+            <tr className="border-b border-[var(--border-subtle)]">
+              <th className="px-4 py-2 align-bottom text-[11px] font-medium text-[var(--text-muted)]">{t("th.agent")}</th>
+              <th className={th}>{t("th.equity")}</th>
+              <th className={th}>{t("th.netR")}</th>
+              <th className={th}>{t("th.win")}</th>
+              <th className={th}>{t("th.maxDD")}</th>
+              <th className={th}>
+                <span className="inline-flex items-center justify-end gap-1">
+                  {t("th.mk1")}
+                  <TermTooltip term="markout" />
+                </span>
+              </th>
+              <th className={th}>{t("th.mk4")}</th>
+              <th className={`${th} pr-4`}>{t("th.blocked")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                  {t("c.loading")}
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                  {t("p.noAgents")}
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const small = isSmallSample(row.trades_count, row.small_sample);
+                return (
+                  <tr
+                    key={row.slug}
+                    onClick={() => onOpenAgent(row.slug)}
+                    className="group cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-2)]"
+                  >
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <AgentAvatar slug={row.slug} name={row.name} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-[14px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                              {row.name}
+                            </span>
+                            <GuardrailTag on={row.guardrail_enabled} />
+                          </div>
+                          <div className="hidden max-w-[200px] truncate text-[11px] text-[var(--text-muted)] sm:block">{row.style}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatUsd(row.equity_usd)}
+                      <div className={`text-[11px] font-normal ${toneClass(row.pnl_pct)}`}>
+                        {formatSignedPctPoints(row.pnl_pct, 1)}
+                      </div>
+                    </td>
+                    <td className={`px-2 py-2.5 text-right font-mono text-[14px] font-semibold tabular-nums ${toneClass(row.net_r)}`}>
+                      {formatR(row.net_r, 2)}
+                      <div className="flex items-center justify-end gap-1 text-[11px] font-normal text-[var(--text-muted)]">
+                        n={row.trades_count}
+                        {small && (
+                          <span
+                            title={t("th.sampleTitle", { n: row.trades_count, t: SMALL_SAMPLE_THRESHOLD })}
+                            className="rounded-[2px] bg-[var(--warn-bg)] px-1 text-[10px] font-medium text-[var(--warn-text)]"
+                          >
+                            {t("th.sampleChip")}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+                      {formatPct(row.tp1_hit_rate, 0)} / {formatPct(row.win_rate_net, 0)}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+                      {row.max_drawdown_r !== null ? `${row.max_drawdown_r.toFixed(1)}R` : "—"}
+                    </td>
+                    <td
+                      title={row.avg_markout_1h_r == null ? t("g.waiting") : undefined}
+                      className={`px-2 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_1h_r)}`}
+                    >
+                      {formatMarkoutR(row.avg_markout_1h_r, 2)}
+                    </td>
+                    <td
+                      title={row.avg_markout_4h_r == null ? t("g.waiting") : undefined}
+                      className={`px-2 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_4h_r)}`}
+                    >
+                      {formatMarkoutR(row.avg_markout_4h_r, 2)}
+                    </td>
+                    <td className="px-2 py-2.5 pr-4 text-right font-mono tabular-nums text-[var(--warn-text)]">
+                      {row.blocked_count}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5">
+          <ChevronRight className="h-3 w-3" />
+          {t("p.rowHint")}
+        </span>
+        <span className="inline-flex flex-wrap items-center gap-3">
+          <TermTooltip term="r" label={t("g.helpR")} />
+          <TermTooltip term="adverse_selection" label={t("g.helpAdverse")} />
+        </span>
+      </div>
+      <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
+        <Info className="mt-0.5 h-3 w-3 shrink-0" />
+        <span>{t("a.spotCaveat")}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── Guardrail impact ───────────────────────── */
+
+export function ImpactPanel({
+  display,
+  loading,
+}: {
+  display: BlockedCounterfactualDisplay;
+  loading: boolean;
+}) {
+  const { t } = useI18n();
+  const tone =
+    display.tone === "avoided_loss"
+      ? "text-[var(--profit-text)]"
+      : display.tone === "missed_gain"
+        ? "text-[var(--warn-text)]"
+        : "text-[var(--text-secondary)]";
+  return (
+    <div className="space-y-3 px-4 py-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
+          {loading ? "…" : display.blockedCount}
+        </span>
+        <span className="text-sm text-[var(--text-secondary)]">
+          {t("im.blocked")}
+        </span>
+        {!loading && display.counterfactualLabel && (
+          <span className={`font-mono text-sm font-semibold tabular-nums ${tone}`}>
+            {t("im.cf", { r: display.counterfactualLabel })}
+            {display.counterfactualN ? ` (n=${display.counterfactualN})` : ""}
+            {display.tone === "avoided_loss" ? ` · ${t("im.avoided")}` : ""}
+          </span>
+        )}
+      </div>
+      <p className="max-w-prose text-[13px] leading-relaxed text-[var(--text-body)]">
+        {loading ? t("im.evaluating") : display.summary}
+      </p>
+      {!loading && display.riskAtStakePct !== null && (
+        <p title={display.riskAtStakeBasis ?? undefined} className="text-xs text-[var(--text-muted)]">
+          {t("im.risk", { pct: display.riskAtStakePct.toFixed(1) })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── Decision list ───────────────────────── */
+
+function statusBadge(sig: ArenaSignalItem, t: TFunction): { label: string; className: string } {
+  const status = sig.status.toUpperCase();
+  const good = "bg-[var(--profit-bg)] text-[var(--profit-text)]";
+  const bad = "bg-[var(--loss-bg)] text-[var(--loss-text)]";
+  const neutral = "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]";
+  if (status === "BLOCKED") return { label: t("s.blocked"), className: bad };
+  if (status === "OPEN") {
+    return sig.guardrail_passed
+      ? { label: t("s.opened"), className: good }
+      : { label: t("s.wouldBlock"), className: bad };
+  }
+  if (status.startsWith("CLOSED")) {
+    const r = sig.realized_r;
+    return {
+      label:
+        r !== null && r !== undefined
+          ? t("s.closed", { r: formatR(r, 2) })
+          : status.replace("_", " "),
+      className: (r ?? 0) >= 0 ? good : bad,
+    };
+  }
+  if (status === "EXPIRED") return { label: t("s.expired"), className: neutral };
+  return { label: t("s.hold"), className: neutral };
+}
+
+function matchesStatus(sig: ArenaSignalItem, key: string): boolean {
+  const s = sig.status.toUpperCase();
+  if (key === "") return true;
+  if (key === "CLOSED") return s.startsWith("CLOSED");
+  return s === key;
+}
+
+export interface DecisionListHandlers {
+  onInspect: (sig: ArenaSignalItem) => void;
+  onCitation: (sig: ArenaSignalItem, metricLabel?: string) => void;
+  onProof: (sig: ArenaSignalItem) => void;
+  onSend: (sig: ArenaSignalItem) => void;
+  sendingId: number | string | null;
+}
+
+interface DecisionListProps extends DecisionListHandlers {
+  signals: ArenaSignalItem[];
+  loading: boolean;
+  agents: ArenaLeaderboardRow[];
+  idPrefix: string;
+  autoRefreshNote?: boolean;
+  maxHeightClass?: string;
+}
+
+/** Compact decision tape: one two-line row per decision, details open on click. */
+export function DecisionList({
+  signals,
+  loading,
+  agents,
+  idPrefix,
+  autoRefreshNote,
+  maxHeightClass = "max-h-[560px]",
+  ...handlers
+}: DecisionListProps) {
+  const { t } = useI18n();
+  const [statusKey, setStatusKey] = useState("");
+  const [agentSlug, setAgentSlug] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const byAgent = useMemo(
+    () => signals.filter((s) => !agentSlug || s.agent_slug === agentSlug),
+    [signals, agentSlug]
+  );
+  const count = (key: string) => byAgent.filter((s) => matchesStatus(s, key)).length;
+  const visible = byAgent.filter((s) => matchesStatus(s, statusKey));
+
+  const tabs = [
+    { key: "", label: t("f.all"), count: count("") },
+    { key: "OPEN", label: t("f.open"), count: count("OPEN") },
+    { key: "BLOCKED", label: t("f.blocked"), count: count("BLOCKED") },
+    { key: "CLOSED", label: t("f.closed"), count: count("CLOSED") },
+    { key: "HOLD", label: t("f.hold"), count: count("HOLD") },
+  ];
+
+  return (
+    <div>
+      <PanelTabs
+        idPrefix={idPrefix}
+        ariaLabel={t("p.decisions")}
+        tabs={tabs}
+        active={statusKey}
+        onChange={setStatusKey}
+      />
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2">
+        <select
+          aria-label={t("f.filterAgent")}
+          value={agentSlug}
+          onChange={(e) => setAgentSlug(e.target.value)}
+          className="pt-input w-full max-w-[220px] py-1 text-xs"
+        >
+          <option value="">{t("f.allAgents")}</option>
+          {agents.map((row) => (
+            <option key={row.slug} value={row.slug}>
+              {row.name}
+            </option>
+          ))}
+        </select>
+        <span className="font-mono text-[11px] text-[var(--text-muted)]">{visible.length}/{signals.length}</span>
+      </div>
+      <div id={`${idPrefix}-panel`} role="tabpanel" className={`pt-scroll overflow-y-auto ${maxHeightClass}`}>
+        {loading ? (
+          <p className="p-6 text-center text-xs text-[var(--text-muted)]">{t("f.loading")}</p>
+        ) : visible.length === 0 ? (
+          <p className="p-6 text-center text-xs text-[var(--text-muted)]">{t("f.empty")}</p>
+        ) : (
+          <ul>
+            {visible.map((sig) => (
+              <DecisionRow
+                key={sig.id}
+                sig={sig}
+                expanded={expandedId === String(sig.id)}
+                onToggle={() =>
+                  setExpandedId((cur) => (cur === String(sig.id) ? null : String(sig.id)))
+                }
+                {...handlers}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+      {autoRefreshNote && (
+        <p className="border-t border-[var(--border-subtle)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
+          {t("f.auto")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DecisionRow({
+  sig,
+  expanded,
+  onToggle,
+  onInspect,
+  onCitation,
+  onProof,
+  onSend,
+  sendingId,
+}: { sig: ArenaSignalItem; expanded: boolean; onToggle: () => void } & DecisionListHandlers) {
+  const { t } = useI18n();
+  const badge = statusBadge(sig, t);
+  const status = sig.status.toUpperCase();
+  const isBlocked = status === "BLOCKED";
+  const reasons = normalizeGuardrailReasons(sig.guardrail_reasons);
+  const canTrade = canSendSignalToTrade(sig);
+  const sources = sig.coingecko_sources?.length ?? 0;
+  const isSending = sendingId === sig.id;
+  const unfilteredViolation = status === "OPEN" && sig.guardrail_passed === false;
+  const cfR = sig.counterfactual?.net_r ?? null;
+  const hardReasons = reasons.filter((r) => r.hard !== false);
+  const softOnly = sig.guardrail_passed !== false && hardReasons.length === 0 && reasons.length > 0;
+
+  // The one number on the right of the row: what happened, in R.
+  let rightValue: string;
+  let rightClass: string;
+  if (isBlocked) {
+    rightValue = cfR !== null ? formatR(cfR, 2) : "—";
+    rightClass = cfR === null ? "text-[var(--text-muted)]" : cfR < 0 ? "text-[var(--profit-text)]" : "text-[var(--warn-text)]";
+  } else if (sig.realized_r !== null && sig.realized_r !== undefined) {
+    rightValue = formatR(sig.realized_r, 2);
+    rightClass = toneClass(sig.realized_r);
+  } else {
+    rightValue = status === "OPEN" ? "open" : "—";
+    rightClass = "text-[var(--text-muted)]";
+  }
+
+  const cite = (label: string, children: React.ReactNode, cls: string) => (
+    <button
+      type="button"
+      onClick={() => onCitation(sig, label)}
+      title={t("f.clickCitation")}
+      className={`text-left underline decoration-[var(--border-muted)] decoration-dotted underline-offset-4 hover:text-[var(--accent)] ${cls}`}
+    >
+      {children}
+    </button>
+  );
+
+  const actionBtn =
+    "inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]";
+
+  return (
+    <li className={`border-b border-[var(--border-subtle)] last:border-b-0 ${expanded ? "bg-[var(--bg-surface-2)]" : ""}`}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        title={expanded ? t("f.collapse") : t("f.expand")}
+        onClick={onToggle}
+        className="grid w-full grid-cols-[1fr_auto_16px] items-center gap-x-3 px-4 py-2.5 text-left hover:bg-[var(--bg-surface-2)]"
+      >
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono text-[14px] font-semibold text-[var(--text-primary)]">{sig.symbol}</span>
+            <span
+              className={`font-mono text-[11px] font-semibold uppercase ${
+                sig.side === "long" ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"
+              }`}
+            >
+              {sig.side}
+            </span>
+            <span className={`rounded-[2px] px-1.5 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-[11px] text-[var(--text-muted)]">
+            {sig.agent_name ?? sig.agent_slug} · <span className="font-mono">{formatUtcTime(sig.opened_at)}</span>
+          </span>
+        </span>
+        <span className={`font-mono text-[14px] font-semibold tabular-nums ${rightClass}`}>{rightValue}</span>
+        {expanded ? (
+          <ChevronDown className="h-4 w-4 text-[var(--accent)]" />
+        ) : (
+          <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+        )}
+      </button>
+
+      {expanded && (
+        <div className="space-y-3 px-4 pb-4 pt-1">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 font-mono text-xs tabular-nums sm:grid-cols-3">
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">{t("f.entry")}</dt>
+              <dd>{cite("Entry Price", formatPrice(sig.entry_price), "font-semibold text-[var(--text-primary)]")}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">{t("f.stop")}</dt>
+              <dd>{cite("Stop Loss", formatPrice(sig.stop_loss), "font-semibold text-[var(--loss-text)]")}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">{t("f.targets")}</dt>
+              <dd>
+                {cite(
+                  "Take-Profit Targets",
+                  sig.targets.length > 0 ? sig.targets.map((x) => formatPrice(x)).join(" / ") : "—",
+                  "font-semibold text-[var(--profit-text)]"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-[var(--text-muted)]">{t("f.levSize")}</dt>
+              <dd>
+                {cite(
+                  "Leverage & Position Size",
+                  `${sig.leverage ? `${sig.leverage}x` : "—"} · ${sig.position_size_usd ? formatUsd(sig.position_size_usd) : "—"}`,
+                  "text-[var(--text-body)]"
+                )}
+              </dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-[11px] text-[var(--text-muted)]">
+                {isBlocked ? (cfR !== null ? t("f.cf") : t("f.risk")) : t("f.realized")}
+              </dt>
+              <dd>
+                {cite(
+                  isBlocked ? (cfR !== null ? "Blocked Counterfactual R" : "Risk at Stake") : "Realized R / PnL",
+                  isBlocked
+                    ? cfR !== null
+                      ? `${formatR(cfR, 2)}${cfR > 0 ? ` (${t("f.wouldHave")})` : ""}`
+                      : t("f.exposure", {
+                          pct: (sig.estimated_risk_saved_pct ?? (sig.risk_pct ? sig.risk_pct * 100 : 1.0)).toFixed(1),
+                        })
+                    : sig.realized_r !== null && sig.realized_r !== undefined
+                      ? `${formatR(sig.realized_r, 2)}${
+                          sig.realized_pnl_usd !== null && sig.realized_pnl_usd !== undefined
+                            ? ` (${formatUsd(sig.realized_pnl_usd)})`
+                            : ""
+                        }`
+                      : t("f.mtm"),
+                  `font-semibold ${rightClass}`
+                )}
+              </dd>
+            </div>
+          </dl>
+
+          {sig.ai_rationale && (
+            <p className="text-[13px] leading-relaxed text-[var(--text-body)]">
+              {sig.ai_rationale}
+              <span className="ml-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+                {sig.ai_decision ? t("f.ai", { d: sig.ai_decision }) : ""}
+                {sig.ai_fallback ? ` · ${t("f.deterministic")}` : sig.ai_model ? ` · ${sig.ai_model}` : ""}
+              </span>
+            </p>
+          )}
+
+          {isSolanaSpotCandleSignal(sig.symbol, sig.coingecko_sources) && (
+            <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <Info className="h-3 w-3 shrink-0" />
+              {t("f.spot", { sym: sig.symbol })}
+            </p>
+          )}
+
+          {reasons.length > 0 && (
+            <div
+              className={`border-l-2 py-1 pl-3 text-xs ${
+                softOnly ? "border-[var(--warn)]" : "border-[var(--loss)]"
+              }`}
+            >
+              <div
+                className={`flex items-center gap-1.5 font-medium ${
+                  softOnly ? "text-[var(--warn-text)]" : "text-[var(--loss-text)]"
+                }`}
+              >
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                {isBlocked ? t("f.gBlocked") : softOnly ? t("f.gSoft") : t("f.gUnfiltered")}
+              </div>
+              <ul className="mt-1 space-y-0.5 text-[var(--text-body)]">
+                {reasons.map((r, i) => (
+                  <li key={i}>
+                    {r.check_id && (
+                      <code className={`mr-1.5 font-mono text-[11px] ${r.hard === false ? "text-[var(--warn-text)]" : "text-[var(--loss-text)]"}`}>
+                        {r.check_id}
+                      </code>
+                    )}
+                    {r.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" onClick={() => onInspect(sig)} className={actionBtn}>
+              <Play className="h-3 w-3 text-[var(--accent)]" />
+              {t("f.inspect")}
+            </button>
+            <button type="button" onClick={() => onCitation(sig)} className={`${actionBtn} text-[var(--accent)]`}>
+              <Database className="h-3 w-3" />
+              {t("f.cgJson", { n: sources })}
+            </button>
+            {sig.solana_tx_sig ? (
+              <>
+                <a
+                  href={buildSolanaDevnetTxUrl(sig.solana_tx_sig)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={actionBtn}
+                >
+                  {t("f.explorer")}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <button type="button" onClick={() => onProof(sig)} className={actionBtn}>
+                  {t("f.verify")}
+                </button>
+              </>
+            ) : sig.proof_hash ? (
+              <button type="button" onClick={() => onProof(sig)} className={actionBtn}>
+                {t("f.verifyHash", { h: sig.proof_hash.slice(0, 8) })}
+              </button>
+            ) : null}
+            <span className="ml-auto">
+              {canTrade ? (
+                <button
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => onSend(sig)}
+                  className="pt-btn-primary px-3.5 py-1.5 text-xs"
+                >
+                  {isSending ? t("f.opening") : t("f.send")}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {isBlocked ? t("f.notExec") : unfilteredViolation ? t("f.locked") : t("f.inactive")}
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
