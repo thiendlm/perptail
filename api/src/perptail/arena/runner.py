@@ -29,7 +29,7 @@ from perptail.arena.data import ArenaData, build_snapshot, quote_for
 from perptail.arena.guardrail import check, failed_checks
 from perptail.arena.memo import send_proof as send_devnet_proof
 from perptail.arena.rationale import evaluate as evaluate_gate
-from perptail.arena.sim import run_candidate
+from perptail.arena.sim import NO_DATA, run_candidate
 from perptail.arena.store import Store, utc_now
 from perptail.arena.strategies import (
     AGENT_BY_SLUG,
@@ -163,9 +163,12 @@ class Runner:
             if not minutes:
                 continue
             times = [c.open_time_ms for c in minutes]
+            # The newest minutes can lag (DEX pools publish late): the data ends at the last
+            # candle we have, so an unfinished trade is "open", never a "missing candle" gap.
+            data_end = min(end, minutes[-1].open_time_ms + MINUTE_MS)
             funding = data.funding_history(symbol, first, now)
             for row in rows:
-                done += self.settle_one(row, candidates, minutes, times, funding, end, errors)
+                done += self.settle_one(row, candidates, minutes, times, funding, data_end, errors)
         return done
 
     def settle_one(self, row: dict[str, Any], candidates: dict[tuple[str, str], list[Candidate]],
@@ -183,6 +186,11 @@ class Runner:
                                   times=times, reversal=reversal)
         except Exception as error:  # noqa: BLE001
             errors.append(f"settle {spec.slug} {cand.symbol}: {error}")
+            return 0
+        if trade.state == NO_DATA:
+            # A hole in the candles is not an outcome: stay OPEN and look again next cycle.
+            meta = {**(row.get("meta") or {}), "settle_note": f"no usable candles ({trade.reason})"}
+            self.store.update_signal(row["id"], meta_json=meta)
             return 0
         fields = ledger.settlement_fields(trade, cand.signal_time_ms, row["risk_pct"] or RISK_PCT)
         meta = {**(row.get("meta") or {}), **fields.pop("meta")}
