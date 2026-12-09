@@ -437,3 +437,19 @@ def test_ledger_equity_points_are_cumulative_r():
     assert [p["cumulative_r"] for p in pts] == [0, 1.5, -1.0]
     assert [p["drawdown_r"] for p in pts] == [0, 0, 2.5]
     assert pts[-1]["equity_usd"] == 9_900
+
+
+def test_blocked_headline_is_the_counterfactual():
+    from perptail.arena.service import blocked_sentence
+    assert blocked_sentence(33, 1.08, 31) == (
+        "The guardrail blocked 33 setups; taken, they would have made +1.08R (simulated for 31).")
+    assert "would have lost -2.00R" in blocked_sentence(1, -2.0, 1)
+    assert "unknown" in blocked_sentence(2, None, 0)
+    assert blocked_sentence(0, None, 0) == "The guardrail has not blocked any setup yet."
+
+
+def test_overview_exposes_counterfactual_and_risk_at_stake(api):
+    body = api.get("/api/arena/overview", params={"mode": "backtest"}).json()
+    assert body["risk_at_stake_pct"] == body["estimated_risk_saved_pct"]
+    assert body["blocked_summary"].startswith("The guardrail")
+    assert "blocked_counterfactual_n" in body and "risk_at_stake_basis" in body
