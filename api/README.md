@@ -343,3 +343,10 @@ where blocked setups are not simulated), and `blocked_summary` (a plain sentence
 the counterfactual: a positive number means the guardrail blocked winners. `risk_at_stake_pct`
 (sum of 1 % per blocked setup, alias `estimated_risk_saved_pct`, deprecated) is exposure avoided,
 not money saved.
+
+### Repairing wrongly settled forward rows
+
+Forward trades whose newest 1-minute candles had not been published yet were once stored as
+`EXPIRED` with no `closed_at` (fixed: the data end is the last candle, and a candle hole keeps the
+trade OPEN). To reopen such rows: `uv run perptail-arena-repair` (dry run) then
+`uv run perptail-arena-repair --apply`; the daemon settles them on its next cycle.
