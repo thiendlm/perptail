@@ -249,8 +249,12 @@ class Auditor:
         base: dict[str, Any] = {"id": index, **signal.model_dump()}
         empty = TradeStat(False, False, False, None, None, 0.0, 0.0, None)
 
-        def failed(status: str, error: str) -> tuple[dict[str, Any], TradeStat]:
-            return {**base, "status": status, "error": error, "filled": False}, empty
+        def failed(status: str, error: str, source: str = "",
+                   detail: str = "") -> tuple[dict[str, Any], TradeStat]:
+            trade = {**base, "status": status, "error": error, "filled": False}
+            if detail:  # candles were read before the failure: keep their credit
+                trade.update(candle_source=source, candle_detail=detail)
+            return trade, empty
 
         problem = check_levels(signal)
         if problem:
@@ -289,7 +293,7 @@ class Auditor:
                     checked = True
                     problem = level_problem_at_open(signal, candle.open)
                     if problem:
-                        return failed("invalid", problem)
+                        return failed("invalid", problem, source, detail)
                 if simulation.result.reason == "pending" and not simulation.step(candle):
                     gap = True
                     break

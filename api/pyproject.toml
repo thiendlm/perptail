@@ -16,6 +16,8 @@ dependencies = [
 perptail-api = "perptail.app:main"
 perptail-arena-keygen = "perptail.arena.memo:keygen_main"
 perptail-arena-memo-test = "perptail.arena.memo:memo_test_main"
+perptail-arena-daemon = "perptail.arena.runner:main"
+perptail-arena-backtest = "perptail.arena.backtest:main"
 
 [dependency-groups]
 dev = [
