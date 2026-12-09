@@ -311,4 +311,19 @@ def generate(spec: AgentSpec, data: SymbolData) -> list[Candidate]:
     raise KeyError(spec.slug)
 
 
+def evaluate_agent_at_bar(spec: AgentSpec, data: SymbolData, as_of_ms: int) -> list[Candidate]:
+    """Candidates whose signal bar closed at or before as_of_ms, using only bars closed <= as_of_ms.
+
+    The single decision entry point of the Arena: the backtest and the live daemon both call it,
+    so live = backtest. Pure: no network, no clock. The history is cut to the bars closed at
+    `as_of_ms` BEFORE any indicator runs, so nothing can see a later bar. Regime filters (4h
+    EMA50/200, 1h/4h confluence trend, funding thresholds, token security) are inside
+    `generate` and read only `data`.
+    """
+    closed = [c for c in data.candles if c.close_time_ms <= as_of_ms]
+    funding = [(t, rate) for t, rate in data.funding_8h if t <= as_of_ms]
+    cut = SymbolData(data.symbol, closed, funding, data.longtail_ok)
+    return [c for c in generate(spec, cut) if c.signal_time_ms <= as_of_ms + 1]
+
+
 Generator = Callable[[AgentSpec, SymbolData], list[Candidate]]

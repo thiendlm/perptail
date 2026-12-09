@@ -1,4 +1,5 @@
-"""Forward-trading daemon (`perptail-arena-daemon`; `--once` runs a single cycle).
+"""Forward-trading daemon (`perptail-arena-daemon`; `--once` runs a single cycle; `--dry-run`
+only prints what a cycle would decide, writing nothing).
 
 One cycle (every 15 minutes, right after a 15m bar closes):
 1. read the market once (monitor rows, 15m candles, token security): all 5 agents share it;
@@ -44,7 +45,7 @@ from perptail.arena.strategies import (
     AgentSpec,
     Candidate,
     SymbolData,
-    generate,
+    evaluate_agent_at_bar,
 )
 from perptail.config import setting
 from perptail.models import DAY_MS, MINUTE_MS, boundary, now_ms, to_iso, to_ms
@@ -66,6 +67,31 @@ def candidate_from_row(row: dict[str, Any]) -> Candidate:
         meta.get("ref_price") or row["entry_price"], row["entry_price"],
         tuple(row.get("entry_edges") or ()), row["stop_loss"], tuple(row["targets"]),
         tuple(row["tp_split"]) if row.get("tp_split") else None, meta.get("kind", ""), "")
+
+
+def load_symbol_data(data: ArenaData, universe: list[str], rows: dict[str, dict[str, Any]],
+                     end: int) -> dict[str, SymbolData]:
+    """15m candles (with warm-up) and funding of every symbol.
+
+    Funding is the recent Binance settlement history (same source as the backtest, so the
+    "first bar of the extreme" rule sees the same past) plus the live quote as the newest point.
+    """
+    out: dict[str, SymbolData] = {}
+    for symbol in universe:
+        fifteen = data.candles_15m(symbol, end - WARMUP_DAYS * DAY_MS, end)
+        if fifteen is None or len(fifteen.candles) < 600:
+            data.note(f"{symbol}: skipped, not enough 15m candles")
+            continue
+        quote = quote_for(rows.get(symbol))
+        last_open = fifteen.candles[-1].open_time_ms
+        history = data.funding_8h(symbol, data.funding_history(
+            symbol, last_open - 2 * DAY_MS, end))
+        funding = [(t, r) for t, r in history if t < last_open]
+        if quote.hourly_rate is not None:
+            funding.append((last_open, quote.hourly_rate * 8))
+        out[symbol] = SymbolData(symbol, fifteen.candles, funding,
+                                 symbol in LONGTAIL_SOLANA and data.longtail_ok(symbol))
+    return out
 
 
 class Runner:
@@ -106,7 +132,7 @@ class Runner:
             rows = data.monitor_rows(self.universe)
             symbols = self.load_symbols(data, rows, end)
             candidates = {(spec.slug, sym): self.safe(
-                f"{spec.slug} {sym} signals", errors, generate, spec, sd) or []
+                f"{spec.slug} {sym} signals", errors, evaluate_agent_at_bar, spec, sd, end) or []
                 for spec in AGENTS for sym, sd in symbols.items()}
             counts["settled"] = self.settle(data, candidates, now, errors)
             counts["markouts"] = self.safe("markouts", errors, self.fill_markouts, data, now) or 0
@@ -139,20 +165,8 @@ class Runner:
 
     def load_symbols(self, data: ArenaData, rows: dict[str, dict[str, Any]],
                      end: int) -> dict[str, SymbolData]:
-        """15m candles (with warm-up) and the live funding of every symbol, read once."""
-        out: dict[str, SymbolData] = {}
-        for symbol in self.universe:
-            fifteen = data.candles_15m(symbol, end - WARMUP_DAYS * DAY_MS, end)
-            if fifteen is None or len(fifteen.candles) < 600:
-                data.note(f"{symbol}: skipped, not enough 15m candles")
-                continue
-            quote = quote_for(rows.get(symbol))
-            last_open = fifteen.candles[-1].open_time_ms
-            funding = [(last_open, quote.hourly_rate * 8)] if quote.hourly_rate is not None \
-                else []
-            out[symbol] = SymbolData(symbol, fifteen.candles, funding,
-                                     symbol in LONGTAIL_SOLANA and data.longtail_ok(symbol))
-        return out
+        """15m candles (with warm-up) and funding of every symbol, read once."""
+        return load_symbol_data(data, self.universe, rows, end)
 
     # --- settlement ---------------------------------------------------------------------
     def settle(self, data: ArenaData, candidates: dict[tuple[str, str], list[Candidate]],
@@ -337,6 +351,62 @@ class Runner:
                                   open_count)
 
 
+def dry_run(make_data: Callable[[], ArenaData], *, universe: list[str] | None = None,
+            now: int | None = None, lookback_h: float = 0.0) -> dict[str, Any]:
+    """One evaluate + guardrail pass that writes nothing (no DB, no Solana, no AI call).
+
+    Uses the same `load_symbol_data`, `evaluate_agent_at_bar` and `check` as the live cycle.
+    Returns `{"rows": [...], "errors": [...]}`; a row is one setup seen in the last
+    `MAX_SIGNAL_AGE_MS + lookback_h` hours.
+    """
+    now = now if now is not None else now_ms()
+    env = setting("ARENA_UNIVERSE")
+    symbols_wanted = universe or [s.strip().upper() for s in env.split(",") if s.strip()] \
+        or list(DEFAULT_UNIVERSE)
+    data = make_data()
+    end = boundary(now, "15m")
+    rows = data.monitor_rows(symbols_wanted)
+    symbols = load_symbol_data(data, symbols_wanted, rows, end)
+    window = MAX_SIGNAL_AGE_MS + int(lookback_h * 3_600_000)
+    out: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for spec in AGENTS:
+        for symbol, sd in symbols.items():
+            try:
+                for cand in evaluate_agent_at_bar(spec, sd, end):
+                    if not 0 <= now - cand.signal_time_ms <= window:
+                        continue
+                    row = {"agent": spec.slug, "symbol": symbol, "side": cand.side,
+                           "time": to_iso(cand.signal_time_ms), "entry": cand.entry,
+                           "stop": cand.stop, "tp1": cand.targets[0], "status": "HOLD",
+                           "reasons": cand.hold_reason or ""}
+                    if not cand.hold_reason:
+                        _, risk = check(cand, spec, quote_for(rows.get(symbol)),
+                                        data.token(symbol))
+                        blocked = spec.guardrail_enabled and risk["blocked"]
+                        row["status"] = "BLOCKED" if blocked else "PASS"
+                        row["reasons"] = "; ".join(c["message"] for c in failed_checks(risk))
+                    out.append(row)
+            except Exception as error:  # noqa: BLE001 - same rule as the daemon
+                errors.append(f"{spec.slug} {symbol}: {error}")
+    return {"rows": out, "errors": data.errors + errors, "as_of": to_iso(end)}
+
+
+def format_dry_run(result: dict[str, Any]) -> str:
+    """Plain-text table of a dry run."""
+    head = (f"{'agent':<22}{'symbol':<7}{'side':<6}{'signal time (UTC)':<22}{'entry':>12}"
+            f"{'stop':>12}{'tp1':>12}  {'guardrail':<8} reasons")
+    lines = [f"DRY RUN as of {result['as_of']}: nothing written, no AI gate, no devnet memo",
+             head, "-" * len(head)]
+    for r in result["rows"]:
+        lines.append(f"{r['agent']:<22}{r['symbol']:<7}{r['side']:<6}{r['time']:<22}"
+                     f"{r['entry']:>12.6g}{r['stop']:>12.6g}{r['tp1']:>12.6g}  "
+                     f"{r['status']:<8} {r['reasons']}")
+    if not result["rows"]:
+        lines.append("(no fresh setups at this bar)")
+    return "\n".join(lines)
+
+
 def sleep_until_next_cycle(offset_s: int = 45) -> None:
     """Wait for the next 15m boundary plus a few seconds (the closed bar must be published)."""
     now = now_ms()
@@ -345,8 +415,18 @@ def sleep_until_next_cycle(offset_s: int = 45) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for `uv run perptail-arena-daemon [--once]`."""
+    """Entry point for `uv run perptail-arena-daemon [--shadow-live | --dry-run] [--once]`."""
     parser = argparse.ArgumentParser(description="PerpTail Arena forward-test daemon")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--shadow-live", action="store_true",
+                      help="default: real data, 1m settlement, guardrail, DB writes, devnet memo "
+                           "(never real orders)")
+    mode.add_argument("--dry-run", action="store_true",
+                      help="one cycle, evaluate + guardrail, print a table; no DB, no Solana tx")
+    parser.add_argument("--fixtures", default=None,
+                        help="dry-run only: folder with <SYMBOL>_1m.json candles (offline)")
+    parser.add_argument("--lookback-h", type=float, default=0.0,
+                        help="dry-run only: also list setups up to this many hours old")
     parser.add_argument("--once", action="store_true", help="run one cycle and exit")
     parser.add_argument("--db", default=None, help="SQLite path (default ARENA_DB)")
     parser.add_argument("--offset-s", type=int, default=45,
@@ -354,6 +434,19 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.fixtures and not args.dry_run:
+        parser.error("--fixtures is only for --dry-run")
+    if args.dry_run:
+        if args.fixtures:
+            from perptail.arena.offline import fixture_data
+            data, clock = fixture_data(args.fixtures)
+            result = dry_run(lambda: data, now=clock, lookback_h=args.lookback_h)
+        else:
+            result = dry_run(data_factory(), lookback_h=args.lookback_h)
+        print(format_dry_run(result))
+        for message in result["errors"]:
+            print("note:", message.splitlines()[0])
+        return 0
     runner = Runner(Store(args.db), data_factory())
     if args.once:
         result = runner.run_cycle()
