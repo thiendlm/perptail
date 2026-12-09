@@ -36,6 +36,8 @@ interface OnchainProofResponse {
 
 interface ProofVerifyViewProps {
   initialSignature?: string | null;
+  /** Optional canonical payload JSON pre-loaded (e.g. from an Arena signal) for SHA-256 verification. */
+  initialCanonicalPayload?: string | null;
   /** Increment to trigger an automatic fetch when parent signs a new proof. */
   autoVerifyKey?: number;
 }
@@ -74,6 +76,7 @@ function extractCanonicalPayload(inputText: string): string | null {
  */
 export function ProofVerifyView({
   initialSignature,
+  initialCanonicalPayload,
   autoVerifyKey = 0,
 }: ProofVerifyViewProps) {
   const [sigInput, setSigInput] = useState(initialSignature ?? "");
@@ -83,7 +86,7 @@ export function ProofVerifyView({
   const [matchedLocal, setMatchedLocal] = useState<StoredProofRecord | null>(
     null
   );
-  const [manualJson, setManualJson] = useState("");
+  const [manualJson, setManualJson] = useState(initialCanonicalPayload ?? "");
   const [computedHash, setComputedHash] = useState<string | null>(null);
   const [hashSource, setHashSource] = useState<"localStorage" | "manual" | null>(
     null
@@ -159,6 +162,16 @@ export function ProofVerifyView({
     },
     [manualJson, recomputeHash]
   );
+
+  useEffect(() => {
+    if (initialCanonicalPayload) {
+      setManualJson(initialCanonicalPayload);
+      const extracted = extractCanonicalPayload(initialCanonicalPayload);
+      if (extracted) {
+        void recomputeHash(extracted, "manual");
+      }
+    }
+  }, [initialCanonicalPayload, recomputeHash]);
 
   useEffect(() => {
     if (initialSignature) {

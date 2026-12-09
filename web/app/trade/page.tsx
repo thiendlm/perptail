@@ -46,11 +46,12 @@ import { carryHistoricalSetup, type CarriedSetup } from "@/lib/carryOver";
 function TradeContent() {
   const searchParams = useSearchParams();
   const sourceParam = searchParams.get("from");
-  // Audit and Analyzer setups are past signals: re-anchor them on the live price.
+  // Audit, Analyzer, and Arena setups are past signals: re-anchor them on the live price.
   const isHistoricalSetup =
     searchParams.get("historical") === "1" ||
     sourceParam === "audit" ||
-    sourceParam === "analyzer";
+    sourceParam === "analyzer" ||
+    sourceParam === "arena";
   const [carried, setCarried] = useState<CarriedSetup | null>(null);
 
   const [symbol, setSymbol] = useState(
@@ -65,13 +66,19 @@ function TradeContent() {
     searchParams.get("targets") ?? "61,63"
   );
   const [accountUsd, setAccountUsd] = useState("1000");
-  const [riskPctDisplay, setRiskPctDisplay] = useState("1.0");
+  const [riskPctDisplay, setRiskPctDisplay] = useState(
+    searchParams.get("risk_pct") ?? "1.0"
+  );
   const [leverage, setLeverage] = useState(
     searchParams.get("leverage") ?? "10"
   );
-  const [holdHours, setHoldHours] = useState("72");
+  const [holdHours, setHoldHours] = useState(
+    searchParams.get("hold_hours") ?? "72"
+  );
   // Risk venue = execution venue (kept in sync with the execution tab below).
-  const [venue, setVenue] = useState("pacifica");
+  const [venue, setVenue] = useState(
+    (searchParams.get("venue") ?? "pacifica").toLowerCase()
+  );
 
   const [risk, setRisk] = useState<RiskResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -82,7 +89,7 @@ function TradeContent() {
   const [secLoading, setSecLoading] = useState(false);
   const [secError, setSecError] = useState<string | null>(null);
 
-  // Sync setup if user arrives with new query params from Audit or Analyzer
+  // Sync setup if user arrives with new query params from Arena, Audit, or Analyzer
   useEffect(() => {
     const qSymbol = searchParams.get("symbol");
     const qSide = searchParams.get("side");
@@ -90,12 +97,18 @@ function TradeContent() {
     const qStop = searchParams.get("stop");
     const qTargets = searchParams.get("targets");
     const qLev = searchParams.get("leverage");
+    const qRiskPct = searchParams.get("risk_pct");
+    const qHold = searchParams.get("hold_hours");
+    const qVenue = searchParams.get("venue");
     if (qSymbol) setSymbol(qSymbol.toUpperCase());
     if (qSide === "long" || qSide === "short") setSide(qSide);
     if (qEntry) setEntry(qEntry);
     if (qStop) setStop(qStop);
     if (qTargets !== null) setTargetsText(qTargets);
     if (qLev) setLeverage(qLev);
+    if (qRiskPct) setRiskPctDisplay(qRiskPct);
+    if (qHold) setHoldHours(qHold);
+    if (qVenue) setVenue(qVenue.toLowerCase());
     setCarried(null);
   }, [searchParams]);
 
