@@ -22,6 +22,7 @@ import {
   canSendSignalToTrade,
   formatSignedPctPoints,
   isSmallSample,
+  isSolanaSpotCandleSignal,
 } from "@/lib/arena";
 import {
   formatPct,
@@ -78,8 +79,10 @@ export function ArenaAgentDrawer({
   if (!open) return null;
 
   const agent = detail?.agent;
-  const forward = detail?.forward ?? detail?.comparison?.forward ?? null;
-  const backtest = detail?.backtest ?? detail?.comparison?.backtest ?? null;
+  const forward =
+    detail?.forward ?? detail?.kpis?.forward ?? detail?.comparison?.forward ?? null;
+  const backtest =
+    detail?.backtest ?? detail?.kpis?.backtest ?? detail?.comparison?.backtest ?? null;
   const signals = detail?.signals ?? [];
 
   const comparisonRows: Array<{
@@ -93,9 +96,15 @@ export function ArenaAgentDrawer({
       forwardVal: renderKpiValue(forward, (k) => formatUsd(k.equity_usd)),
     },
     {
-      label: "Net R",
-      backtestVal: renderKpiValue(backtest, (k) => formatR(k.net_r, 2)),
-      forwardVal: renderKpiValue(forward, (k) => formatR(k.net_r, 2)),
+      label: "Net R (n)",
+      backtestVal: renderKpiValue(
+        backtest,
+        (k) => `${formatR(k.net_r, 2)} (n=${k.trades_count})`
+      ),
+      forwardVal: renderKpiValue(
+        forward,
+        (k) => `${formatR(k.net_r, 2)} (n=${k.trades_count})`
+      ),
     },
     {
       label: "PnL (%)",
@@ -364,11 +373,20 @@ export function ArenaAgentDrawer({
                         )}
                       </div>
 
-                      {sig.ai_rationale && (
-                        <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                          {sig.ai_rationale}
-                        </p>
-                      )}
+                        {sig.ai_rationale && (
+                          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                            {sig.ai_rationale}
+                          </p>
+                        )}
+                        {isSolanaSpotCandleSignal(
+                          sig.symbol,
+                          sig.coingecko_sources
+                        ) && (
+                          <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
+                            Note: {sig.symbol} candles are DEX spot prices from
+                            GeckoTerminal.
+                          </p>
+                        )}
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2">
                         <button
