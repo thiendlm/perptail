@@ -31,7 +31,8 @@ def settlement_fields(trade: Trade, cand_time_ms: int, risk_pct: float) -> dict[
                 "meta": meta}
     if trade.state == OPEN:
         return {"status": "OPEN", "meta": meta}
-    return {"status": "EXPIRED", "meta": {**meta, "unsettled": "no or incomplete candle data"}}
+    return {"status": "EXPIRED", "closed_at": to_iso(cand_time_ms),
+            "meta": {**meta, "unsettled": "no or incomplete candle data"}}
 
 
 def equity_points(trades: Sequence[tuple[str, float]],

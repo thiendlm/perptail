@@ -453,3 +453,75 @@ def test_overview_exposes_counterfactual_and_risk_at_stake(api):
     assert body["risk_at_stake_pct"] == body["estimated_risk_saved_pct"]
     assert body["blocked_summary"].startswith("The guardrail")
     assert "blocked_counterfactual_n" in body and "risk_at_stake_basis" in body
+
+
+# --- forward settlement of limit entries -----------------------------------------------------
+def pullback_cycle(store, market, series, lag_minutes=0):
+    """Open one limit-pullback trade and return (runner, stored row, candidate)."""
+    cand = fresh_candidate(series, "limit-pullback-raw")
+    runner, _ = make_runner(store, market, series, cand)
+    runner.run_cycle()
+    row = next(r for r in store.signals("forward", agent_slug="limit-pullback-raw")
+               if r["signal_time"] == to_iso(cand.signal_time_ms))
+    return runner, row, cand
+
+
+def test_pending_limit_stays_open_even_when_newest_minutes_are_missing(store, market, series):
+    runner, row, cand = pullback_cycle(store, market, series)
+    assert row["status"] == "OPEN"
+    # the feed lags: the market clock moved 12 minutes but the newest candles are not there yet
+    market.now_ms = cand.signal_time_ms + 12 * MINUTE
+    lagging = Market({"BTC": [c for c in series["BTC"]
+                              if c.open_time_ms < cand.signal_time_ms + 5 * MINUTE]},
+                     market.now_ms)
+    runner.make_data = lambda: make_data(lagging)
+    runner.clock = lambda: lagging.now_ms
+    runner.run_cycle()
+    again = store.get_signal(row["id"])
+    assert again["status"] == "OPEN" and again["closed_at"] is None
+
+
+def test_unfilled_limit_expires_after_three_days_with_closed_at(store, market, series):
+    cand = next(c for c in generate(AGENT_BY_SLUG["limit-pullback-raw"], symbol_data(series))
+                if c.signal_time_ms > T0 + 40 * DAY)
+    # a limit far from any price the market will reach: it can never fill
+    far = {"long": cand.entry * 0.5, "short": cand.entry * 1.5}[cand.side]
+    unfillable = replace(cand, entry_edges=(far, far * 1.0001), stop=far * (
+        0.9 if cand.side == "long" else 1.1), targets=tuple(
+        far * (1.2 if cand.side == "long" else 0.8) for _ in range(3)))
+    from perptail.engine import Setup  # noqa: F401  (documents which engine decides)
+    minutes = [m for m in series["BTC"] if m.open_time_ms + MINUTE <= T0 + DAYS * DAY]
+    trade = run_candidate(unfillable, "engine", minutes, [], end_ms=T0 + DAYS * DAY)
+    assert trade.state == "expired"
+    fields = ledger.settlement_fields(trade, unfillable.signal_time_ms, 0.01)
+    assert fields["status"] == "EXPIRED"
+    assert fields["closed_at"] == to_iso(unfillable.signal_time_ms + 3 * DAY)
+    day_one = unfillable.signal_time_ms + DAY
+    still = run_candidate(unfillable, "engine", [m for m in minutes if m.open_time_ms < day_one],
+                          [], end_ms=day_one)
+    assert still.state == "open" and not still.filled  # pending, not expired, before 3 days
+
+
+def test_closed_rows_always_have_closed_at(store, market, series):
+    run_backtest(store, make_data(market), days=5, symbols=["BTC", "JUP"], now=market.now_ms)
+    for row in store.signals("backtest"):
+        if row["status"] in {"CLOSED_TP", "CLOSED_SL", "EXPIRED"}:
+            assert row["closed_at"], row["id"]
+
+
+def test_repair_reopens_wrongly_expired_rows_dry_run_first(store, market, series):
+    from perptail.arena.repair import repair
+    runner, row, _ = pullback_cycle(store, market, series)
+    store.update_signal(row["id"], status="EXPIRED", meta_json={
+        **row["meta"], "close_reason": "missing_candles", "unsettled": "x"})
+    assert any("would reopen" in line for line in repair(store))
+    assert store.get_signal(row["id"])["status"] == "EXPIRED"  # dry run wrote nothing
+    assert any(line.startswith("reopen") for line in repair(store, apply=True))
+    fixed = store.get_signal(row["id"])
+    assert fixed["status"] == "OPEN" and "repaired" in fixed["meta"]
+    assert repair(store) == ["nothing to repair"]
+    market.now_ms += 2 * DAY
+    runner.clock = lambda: market.now_ms
+    runner.run_cycle()  # the daemon settles it properly afterwards
+    assert store.get_signal(row["id"])["status"] != "EXPIRED" or store.get_signal(
+        row["id"])["closed_at"]
