@@ -65,6 +65,77 @@ export interface Signal {
   targets: number[];
   tp_split?: number[] | null;
   leverage?: number | null;
+  updates?: SignalUpdate[];
+}
+
+/** A later message that manages the trade (partial close, stop to entry, cancel, exit). */
+export type SignalUpdateAction =
+  | "take_profit_partial"
+  | "move_sl_be"
+  | "move_sl"
+  | "cancel"
+  | "exit";
+
+export interface SignalUpdate {
+  action: SignalUpdateAction;
+  at: string;
+  price?: number | null;
+  pct?: number | null;
+  msg_id?: number | null;
+}
+
+/** One update found by the importer, with the evidence the user confirms. */
+export interface ImportUpdate extends SignalUpdate {
+  confidence: number;
+  raw_excerpt: string;
+  note: string | null;
+}
+
+export interface ImportDraft {
+  symbol: string | null;
+  side: TradeSide | null;
+  entries: number[];
+  entry_now: boolean;
+  stop: number | null;
+  targets: number[];
+  leverage: number | null;
+}
+
+/** One candidate signal from POST /api/audit/import (never carries sender names or ids). */
+export interface ImportRow {
+  msg_id: number;
+  row_id: string;
+  posted_at: string | null;
+  raw_excerpt: string;
+  parsed: Signal | null;
+  draft: ImportDraft;
+  updates: ImportUpdate[];
+  confidence: number;
+  source: "rules" | "ai";
+  issues: string[];
+}
+
+export interface ImportStats {
+  messages: number;
+  signals_rules: number;
+  signals_ai: number;
+  unparsed: number;
+  updates_linked: number;
+  updates_orphan: number;
+  ai_calls: number;
+  ai_enabled: boolean;
+  truncated: boolean;
+  rows: number;
+  low_confidence: number;
+}
+
+export interface ImportResponse {
+  rows: ImportRow[];
+  stats: ImportStats;
+  chats: Array<{ chat_id: string; name: string; messages: number }>;
+  senders: Array<{ sender_id: string; name: string; messages: number }>;
+  chat_id: string | null;
+  needs_chat: boolean;
 }
 
 export interface AuditFees {

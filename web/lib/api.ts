@@ -5,6 +5,7 @@ import riskFixture from "@/fixtures/risk.json";
 import caseStudiesFixture from "@/fixtures/case-studies.json";
 import tokenSecurityFixture from "@/fixtures/token-security.json";
 import arenaFixture from "@/fixtures/arena.json";
+import importFixture from "@/fixtures/import-response.json";
 import type {
   AnalyzeResponse,
   ArenaAgentDetailResponse,
@@ -17,6 +18,7 @@ import type {
   AuditResponse,
   CaseStudiesResponse,
   HealthResponse,
+  ImportResponse,
   MonitorResponse,
   RiskCheckItem,
   RiskRequest,
@@ -143,6 +145,45 @@ export async function postAudit(body: AuditRequest): Promise<AuditResponse> {
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export interface ImportOptions {
+  file?: File | Blob;
+  text?: string;
+  timezone?: string;
+  chatId?: string;
+  senderId?: string;
+  useAi?: boolean;
+}
+
+/** Upload a Telegram export (or pasted text) to be normalised into rows to confirm. */
+export async function postAuditImport(opts: ImportOptions): Promise<ImportResponse> {
+  if (isFixtureMode()) {
+    return importFixture as unknown as ImportResponse;
+  }
+  const form = new FormData();
+  if (opts.file) form.append("file", opts.file, "result.json");
+  if (opts.text) form.append("text", opts.text);
+  if (opts.timezone) form.append("timezone", opts.timezone);
+  if (opts.chatId) form.append("chat_id", opts.chatId);
+  if (opts.senderId) form.append("sender_id", opts.senderId);
+  form.append("use_ai", opts.useAi === false ? "false" : "true");
+  // No JSON Content-Type here: the browser sets the multipart boundary itself.
+  const res = await fetch(`${API_BASE_URL}/api/audit/import`, {
+    method: "POST",
+    body: form,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    let detail = res.statusText || `HTTP ${res.status}`;
+    try {
+      detail = extractApiErrorDetail(await res.json(), detail);
+    } catch {
+      // keep statusText when the body is not JSON
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return (await res.json()) as ImportResponse;
 }
 
 const DEMO_PRICE_SCALE: Record<string, number> = {

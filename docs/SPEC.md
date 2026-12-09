@@ -111,6 +111,24 @@ shows every item of `attributions` next to the data (logo optional, official ass
   **whole** position, no fees. `real_r` = engine result with partials, fees, funding, expiry and
   worst-case same-candle ordering.
 
+`Signal` also accepts `updates: [{ "action": "take_profit_partial|move_sl_be|move_sl|cancel|exit",
+"at": ISO-UTC, "price"?, "pct"?, "msg_id"? }]`. The engine applies each update at the first
+minute after `at` (partial close of `pct` % of what is open, default 50, taker fee; stop to the
+average entry; new stop; cancel unfilled limits; exit at the open). Claimed R ignores updates.
+
+`POST /api/audit/import` (multipart: `file` = Telegram Desktop `result.json`, max 20 MB, **or**
+`text` = pasted messages; optional `timezone` (IANA or `UTC+7`, used only when the export has no
+`date_unixtime`), `chat_id`, `sender_id`, `use_ai` default true) →
+`{ "rows":[{"msg_id","row_id","posted_at","raw_excerpt"(<=200),"parsed":Signal|null,"draft",
+"updates":[{"msg_id","at","action","price","pct","confidence","note"}],"confidence","source":
+"rules"|"ai","issues":[]}], "stats":{...}, "chats":[{chat_id,name,messages}],
+"senders":[{sender_id,name,messages}], "chat_id", "needs_chat" }`. Rules (ported Vietnamese/English
+signal parser) run first; messages that look like a signal but fail go to Gemini
+(`GEMINI_API_KEY`, strict JSON schema, at most 25 calls, `source: "ai"`, confidence <= 0.5);
+without a key they come back as empty rows to fill in. Nothing is stored: the upload lives in
+memory for the request. Rows never carry sender names or ids (only the chat/sender pickers do).
+`parsed` is null while the row lacks a post time or a field; `draft` holds what was read.
+
 `GET /api/analyze?symbol=SOL&tf=15m&lookback_days=30` →
 `{ "symbol","tf","candles":[{t,o,h,l,c,v}], "signals":[{t,side,entry,stop,targets,confidence}],
 "latest": Signal|null, "history": AuditSummary, "source": "coingecko"|"binance-fallback" }`
