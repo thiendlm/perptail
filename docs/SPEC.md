@@ -207,6 +207,20 @@ proof_hash, canonical_payload_json, solana_tx_sig, solscan_url, realized_r, can_
 stop, targets, ...}`; 409 unless the signal is a live OPEN one that passed the guardrail.
 Sample sizes are always labelled (`n_trades`, `small_sample` under 30). Details: `api/README.md`.
 
+**Recorded snapshot export.** `perptail-arena-export-snapshot [--db PATH] [--out-dir DIR]
+[--feed-cap N]` reads the Arena store through `ArenaService` (numbers identical to the API) and
+writes the same file to `docs/data/arena-snapshot.json` and `web/fixtures/arena.json`:
+`{snapshot_mode: "recorded_snapshot", snapshot_generated_at_utc, provenance_note, note,
+forward|backtest: {overview, equity_curves, feed}, agents: {slug: {forward, backtest}}}` (each
+block with `attributions`). The feed keeps the newest 100 signals per mode and agent details the
+newest 10 trades (the leaderboard and KPIs always use every row), so each file stays under
+2 MB. `provenance_note` = "Exported from the PerpTail Arena SQLite store (CoinGecko live data +
+1m worst-case simulator + Solana Devnet Memo proofs)." A safety pass runs before writing and
+aborts (exit 1, nothing written) on API-key patterns (`CG-`, `AIza`, `sk-ant`, `ngrok`),
+absolute local paths (`/Users/`, `/home/`, `C:\\`), `.local` hostnames or keypair byte arrays.
+Kept: `coingecko_sources`, guardrail reasons, markouts, `proof_hash`, `solana_tx_sig`,
+`canonical_payload_json`.
+
 ## Pages (web)
 
 1. **Monitor** — table/heatmap of funding APR across venues for hot perps, Solana venues

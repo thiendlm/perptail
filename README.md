@@ -163,12 +163,48 @@ uv run perptail-arena-keygen --out ~/.config/perptail/arena-devnet.json   # chmo
 uv run perptail-arena-memo-test
 ```
 
+### Arena commands
+
+Run from `api/` (`uv run <command>`). Set `ARENA_DB` or pass `--db` to pick the SQLite store.
+
+| Command | What it does |
+|---|---|
+| `perptail-arena-daemon` | Forward trading daemon. `--shadow-live` (default) posts real setups on live CoinGecko data and tracks them; `--dry-run [--fixtures dir]` only lists the setups (offline with recorded 1m candles), writes nothing. `--once` runs one cycle. |
+| `perptail-arena-backtest` | 30-day backtest of every agent with the same simulator and decision function (`--days`, `--symbols`, `--json`). |
+| `perptail-arena-markout-backfill` | Fills the 15m / 1h / 4h markouts of older rows (`--dry-run` to preview). |
+| `perptail-arena-export-snapshot` | Exports the store as a recorded snapshot to `docs/data/arena-snapshot.json` and `web/fixtures/arena.json` (same shapes as the API, `snapshot_mode: "recorded_snapshot"`). Refuses to write if a key, local path or keypair is found. |
+
 **Checks** (what CI runs):
 
 ```bash
 cd api && uv run ruff check . && uv run pytest -q          # offline, recorded fixtures
 cd web && npm test && npm run lint && npm run typecheck && npm run build
 ```
+
+## Quant methodology
+
+1. **1-minute worst-case execution.** Every trade is replayed candle by candle on 1m data: maker/taker fees,
+   historical funding payments, partial take-profits, limit-order expiry, and when a take-profit and the
+   stop sit in the same candle the **stop is assumed to hit first** (worst case).
+2. **Post-trade markout + adverse selection.** Entry quality is measured independently of TP/SL: the price
+   15m / 1h / 4h after the fill, in R (`sign * (open - entry) / |entry - stop|`). Adverse selection = share
+   of trades whose 1h markout is negative. Backtest, 30 days, snapshot of 2026-12-09 (UTC, from the Arena
+   API on a copy of the store):
+
+   | Agent | Trades | Net R | Markout 1h (R) | Markout 4h (R) | Adverse selection 1h |
+   |---|---:|---:|---:|---:|---:|
+   | Confluence Baseline | 462 | -20.42 | -0.011 | -0.088 | 51.2 % |
+   | Confluence HTF + AI | 325 | -14.82 | -0.002 | -0.060 | 52.9 % |
+   | Limit-Zone Pullback (Raw) | 285 | -7.01 | +0.150 | +0.127 | 36.6 % |
+   | Limit-Zone + Regime | 145 | +13.91 | +0.211 | +0.202 | 35.1 % |
+   | Funding & Long-Tail Native | 61 | -23.68 | -0.326 | -0.302 | 60.7 % |
+
+   Honest reading: only the limit-zone + regime agent has a positive net R; the others lose after costs.
+3. **Simulation = shadow-live.** Backtest and the live daemon call one pure function,
+   `evaluate_agent_at_bar`; `api/tests/test_arena_parity.py` locks that they give identical decisions.
+4. **Verifiable on-chain audit.** Before the outcome is known, the canonical JSON of each setup is hashed
+   (SHA-256) and written in a **Solana devnet Memo**; anyone can recompute the hash from the stored payload
+   and check the transaction on Solscan.
 
 ## Built from 1 Dec
 
