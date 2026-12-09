@@ -36,7 +36,7 @@ from perptail.arena.strategies import (
     AgentSpec,
     Candidate,
     SymbolData,
-    generate,
+    evaluate_agent_at_bar,
 )
 from perptail.models import DAY_MS, boundary, now_ms, to_iso
 
@@ -127,15 +127,17 @@ def _reversal(cands: list[Candidate], index: int) -> tuple[int, float] | None:
 
 
 def backtest_agent(spec: AgentSpec, agent_id: int, runs: dict[str, SymbolRun],
-                   data: ArenaData, store: Store, start: int, now: int) -> AgentReport:
+                   data: ArenaData, store: Store, start: int, now: int,
+                   end: int | None = None) -> AgentReport:
     """Generate, guard, simulate and store every setup of one agent in the window."""
     report = AgentReport(spec)
+    end = end if end is not None else boundary(now, "15m")
     fetched = to_iso(now)
     store.delete_mode("backtest", agent_id)
     busy: dict[tuple[str, str], int | None] = {}  # (symbol, side) -> exit ms, None = still open
     closed_rows: list[tuple[str, float]] = []
     for symbol, run in runs.items():
-        all_cands = generate(spec, run.data)
+        all_cands = evaluate_agent_at_bar(spec, run.data, end)
         token = data.token(symbol)
         for i, cand in enumerate(all_cands):
             if cand.signal_time_ms < start:
@@ -205,7 +207,7 @@ def run_backtest(store: Store, data: ArenaData, *, days: int = 30,
     for spec in agents:
         agent_id = store.upsert_agent(spec.slug, spec.name, spec.style, spec.description,
                                       spec.config, spec.guardrail_enabled, INITIAL_CAPITAL)
-        reports.append(backtest_agent(spec, agent_id, runs, data, store, start, now))
+        reports.append(backtest_agent(spec, agent_id, runs, data, store, start, now, end))
     generated = sum(len(r.trades) + r.blocked for r in reports)
     store.finish_run(run_id, "partial_error" if data.errors else "ok", generated,
                      sum(r.blocked for r in reports), 0, data.errors)
