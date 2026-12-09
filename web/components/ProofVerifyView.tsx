@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
@@ -79,6 +80,7 @@ export function ProofVerifyView({
   initialCanonicalPayload,
   autoVerifyKey = 0,
 }: ProofVerifyViewProps) {
+  const { t } = useI18n();
   const [sigInput, setSigInput] = useState(initialSignature ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export function ProofVerifyView({
     async (rawSig: string) => {
       const clean = rawSig.trim();
       if (!clean) {
-        setError("Paste a Solana devnet transaction signature to verify.");
+        setError(t("pv.errEmpty"));
         return;
       }
       setLoading(true);
@@ -135,7 +137,7 @@ export function ProofVerifyView({
         const json = (await res.json()) as OnchainProofResponse;
         if (!res.ok || !json.found) {
           throw new Error(
-            json.error ?? "Transaction could not be verified on Solana devnet."
+            json.error ?? t("pv.errUnverified")
           );
         }
         setOnchain(json);
@@ -154,13 +156,13 @@ export function ProofVerifyView({
         }
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Failed to fetch devnet tx."
+          err instanceof Error ? err.message : t("pv.errFetch")
         );
       } finally {
         setLoading(false);
       }
     },
-    [manualJson, recomputeHash]
+    [manualJson, recomputeHash, t]
   );
 
   useEffect(() => {
@@ -211,9 +213,9 @@ export function ProofVerifyView({
   return (
     <div className="mt-4 border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-        <span className="pt-stamp">[ ON-CHAIN PROOF VERIFIER · DEVNET ]</span>
+        <span className="pt-stamp">{t("pv.stamp")}</span>
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
-          Re-fetches tx &amp; recomputes SHA-256
+          {t("pv.refetch")}
         </span>
       </div>
 
@@ -227,8 +229,8 @@ export function ProofVerifyView({
             type="text"
             value={sigInput}
             onChange={(e) => setSigInput(e.target.value)}
-            placeholder="Paste Solana devnet tx signature..."
-            aria-label="Solana devnet transaction signature"
+            placeholder={t("pv.sigPh")}
+            aria-label={t("pv.sigAria")}
             className="pt-input w-full pl-8 font-mono text-xs"
           />
         </div>
@@ -240,7 +242,7 @@ export function ProofVerifyView({
           {loading ? (
             <RefreshCw className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <span>Verify on-chain</span>
+            <span>{t("pc.verifyOnchain")}</span>
           )}
         </button>
       </form>
@@ -248,7 +250,7 @@ export function ProofVerifyView({
       {recentProofs.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-[var(--text-muted)]">
-            Saved locally:
+            {t("pv.saved")}
           </span>
           {recentProofs.slice(0, 4).map((item) => (
             <button
@@ -284,12 +286,12 @@ export function ProofVerifyView({
               {onchain.confirmed ? (
                 <span className="pt-pill border border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]">
                   <CheckCircle2 className="h-3 w-3" />
-                  <span>Confirmed on Devnet</span>
+                  <span>{t("pv.confirmed")}</span>
                 </span>
               ) : (
                 <span className="pt-pill border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]">
                   <XCircle className="h-3 w-3" />
-                  <span>Tx Failed On-Chain</span>
+                  <span>{t("pv.failed")}</span>
                 </span>
               )}
               {onchain.blockTimeUtc && (
@@ -298,7 +300,7 @@ export function ProofVerifyView({
                 </span>
               )}
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                slot {onchain.slot.toLocaleString("en-US")}
+                {t("pv.slot")} {onchain.slot.toLocaleString("en-US")}
               </span>
             </div>
 
@@ -308,14 +310,14 @@ export function ProofVerifyView({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
             >
-              <span>Solana Explorer</span>
+              <span>{t("pc.explorer")}</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
 
           {onchain.signers.length > 0 && (
             <div className="font-mono text-[11px] text-[var(--text-muted)]">
-              Signer:{" "}
+              {t("pv.signer")}{" "}
               <span className="break-all text-[var(--text-secondary)]">
                 {onchain.signers[0]}
               </span>
@@ -325,7 +327,7 @@ export function ProofVerifyView({
           {/* Decoded on-chain Memo */}
           <div>
             <div className="mb-1 flex items-center justify-between gap-2 text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              <span>On-Chain Memo Data</span>
+              <span>{t("pv.memoData")}</span>
               {onchain.memoProgramId && (
                 <span className="font-mono text-[10px] normal-case">
                   {onchain.memoProgramId.slice(0, 8)}…
@@ -340,7 +342,7 @@ export function ProofVerifyView({
               </pre>
             ) : (
               <div className="border border-[var(--warn-border)] bg-[var(--warn-bg)] p-2.5 text-[var(--warn-text)]">
-                No Memo instruction found in this transaction.
+                {t("pv.noMemo")}
               </div>
             )}
           </div>
@@ -354,7 +356,7 @@ export function ProofVerifyView({
                     <div className="flex items-center gap-1.5 font-semibold">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       <span>
-                        SHA-256 Verified ({hashSource === "localStorage" ? "matched localStorage payload" : "matched pasted JSON"})
+                        {t("pv.verified", { src: hashSource === "localStorage" ? t("pv.srcLocal") : t("pv.srcPasted") })}
                       </span>
                     </div>
                     <div className="mt-1 break-all font-mono text-[10px] text-[var(--text-body)]">
@@ -365,12 +367,12 @@ export function ProofVerifyView({
                   <div className="border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-[var(--loss-text)]">
                     <div className="flex items-center gap-1.5 font-semibold">
                       <XCircle className="h-4 w-4 shrink-0" />
-                      <span>SHA-256 Mismatch — Payload does not match on-chain hash</span>
+                      <span>{t("pv.mismatch")}</span>
                     </div>
                     <div className="mt-1 break-all font-mono text-[10px]">
-                      On-chain: {onchainSha256}
+                      {t("pv.onchain")} {onchainSha256}
                       <br />
-                      Computed: {computedHash}
+                      {t("pv.computed")} {computedHash}
                     </div>
                   </div>
                 )
@@ -378,26 +380,23 @@ export function ProofVerifyView({
                 <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-[var(--text-secondary)]">
                   <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
                     <FileJson className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    <span>
-                      On-chain SHA-256 found — paste exported JSON bundle to
-                      verify full payload
-                    </span>
+                    <span>{t("pv.found")}</span>
                   </div>
                   <div className="mt-1 break-all font-mono text-[10px] text-[var(--text-muted)]">
-                    Expected: {onchainSha256}
+                    {t("pv.expected")} {onchainSha256}
                   </div>
                 </div>
               )}
 
               <label className="block">
                 <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Optional: paste saved proof JSON bundle to recompute SHA-256
+                  {t("pv.optional")}
                 </span>
                 <textarea
                   rows={3}
                   value={manualJson}
                   onChange={(e) => void handleManualJsonChange(e.target.value)}
-                  placeholder='Paste downloaded proof JSON (with "canonical_payload_json" or "payload")...'
+                  placeholder={t("pv.jsonPh")}
                   className="pt-input mt-1 w-full font-mono text-[11px]"
                 />
               </label>

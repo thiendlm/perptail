@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { RiskResponse, TradeSide } from "@/lib/types";
+import { useI18n, type TFunction, type TranslationKey } from "@/lib/i18n";
 import {
   PACIFICA_TESTNET_DEPOSIT_URL,
   PACIFICA_TESTNET_FAUCET_URL,
@@ -73,16 +74,22 @@ interface LastOrder {
   events: PacificaOrderEvent[];
 }
 
-function describeError(err: unknown): string {
+const STEP_LABEL_KEYS: Record<"devnet_sol" | "usdp_in_wallet" | "deposited", TranslationKey> = {
+  devnet_sol: "pa.step.devnet_sol",
+  usdp_in_wallet: "pa.step.usdp_in_wallet",
+  deposited: "pa.step.deposited",
+};
+
+function describeError(err: unknown, t: TFunction): string {
   if (err instanceof PacificaApiError) {
     if (err.isNotRegistered) {
-      return "Pacifica testnet says this wallet has no account yet. Mint test USDP on the faucet and make a first deposit, then try again.";
+      return t("pa.errNoAccount");
     }
-    return `Pacifica testnet rejected the request (HTTP ${err.status}): ${err.message}`;
+    return t("pa.errRejected", { status: err.status, msg: err.message });
   }
   if (err instanceof Error) {
     if (/reject|declin|denied/i.test(err.message)) {
-      return "Signature request was rejected in the wallet. Nothing was sent.";
+      return t("pa.errSigRejected");
     }
     return err.message;
   }
@@ -109,6 +116,7 @@ export function PacificaExecutionPanel({
   riskVenue,
   onRecheckRisk,
 }: PacificaExecutionPanelProps) {
+  const { t } = useI18n();
   const { publicKey, connected, signMessage } = useWallet();
   const { connection } = useConnection();
   const client = useMemo(() => new PacificaTestnetClient(), []);
@@ -142,11 +150,11 @@ export function PacificaExecutionPanel({
     client
       .getMarkets()
       .then((m) => active && setMarkets(m))
-      .catch((err) => active && setMarketError(describeError(err)));
+      .catch((err) => active && setMarketError(describeError(err, t)));
     return () => {
       active = false;
     };
-  }, [client]);
+  }, [client, t]);
 
   useEffect(() => {
     let active = true;
@@ -157,7 +165,7 @@ export function PacificaExecutionPanel({
         setPrices(p);
         setMarketError(null);
       } catch (err) {
-        if (active) setMarketError(describeError(err));
+        if (active) setMarketError(describeError(err, t));
       }
     };
     void load();
@@ -166,7 +174,7 @@ export function PacificaExecutionPanel({
       active = false;
       window.clearInterval(timer);
     };
-  }, [client]);
+  }, [client, t]);
 
   const market = useMemo(
     () => markets?.find((m) => m.symbol === cleanSymbol) ?? null,
@@ -235,11 +243,11 @@ export function PacificaExecutionPanel({
         setOpenOrders([]);
       }
     } catch {
-      setSyncNote("Could not reach the Pacifica testnet API just now; retrying.");
+      setSyncNote(t("pa.syncRetry"));
     } finally {
       setAccountLoading(false);
     }
-  }, [account, client]);
+  }, [account, client, t]);
 
   useEffect(() => {
     void refreshAccount();
@@ -313,19 +321,19 @@ export function PacificaExecutionPanel({
   const riskBlocked = blocked;
   if (blocked) disableReasons.push(...blockedReasons);
   if (marketError) disableReasons.push(marketError);
-  if (markets && !market) disableReasons.push(`${cleanSymbol} is not listed on Pacifica testnet.`);
+  if (markets && !market) disableReasons.push(t("pa.notListed", { sym: cleanSymbol }));
   if (riskVenue && riskVenue !== "pacifica") {
-    disableReasons.push(`Risk checks used ${riskVenue} rules; switch the risk venue to Pacifica.`);
+    disableReasons.push(t("pa.riskVenue", { venue: riskVenue }));
   }
   if (market && leverage !== undefined && leverage > market.max_leverage) {
     disableReasons.push(
-      `Leverage ${leverage}x is above the Pacifica testnet max for ${cleanSymbol} (${market.max_leverage}x).`
+      t("pa.levMax", { lev: leverage, sym: cleanSymbol, max: market.max_leverage })
     );
   }
   disableReasons.push(...sized.problems.filter((p) => !disableReasons.includes(p)));
-  if (!connected) disableReasons.push("Connect a Solana wallet.");
-  else if (!signMessage) disableReasons.push("This wallet cannot sign messages (signMessage).");
-  else if (registered !== true) disableReasons.push("Finish the setup checklist above (deposit on Pacifica testnet).");
+  if (!connected) disableReasons.push(t("pa.connectWallet"));
+  else if (!signMessage) disableReasons.push(t("pa.noSign"));
+  else if (registered !== true) disableReasons.push(t("pa.finishSetup"));
   const canExecute = disableReasons.length === 0 && registered === true && busy === null;
 
   // --- signing helper ------------------------------------------------------------------
@@ -434,7 +442,7 @@ export function PacificaExecutionPanel({
       }
       void refreshAccount();
     } catch (err) {
-      setError(describeError(err));
+      setError(describeError(err, t));
     } finally {
       setBusy(null);
     }
@@ -484,7 +492,7 @@ export function PacificaExecutionPanel({
       }
       void refreshAccount();
     } catch (err) {
-      setError(describeError(err));
+      setError(describeError(err, t));
     } finally {
       setBusy(null);
     }
@@ -501,7 +509,7 @@ export function PacificaExecutionPanel({
       });
       void refreshAccount();
     } catch (err) {
-      setError(describeError(err));
+      setError(describeError(err, t));
     } finally {
       setBusy(null);
     }
@@ -516,16 +524,14 @@ export function PacificaExecutionPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-              Execute on Pacifica Testnet
+              {t("pa.title")}
             </h2>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-              [ Testnet · Solana Devnet ]
+              {t("pa.pill")}
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Pacifica is a Solana perp DEX. Each order is a JSON message signed by your wallet
-            (<code className="font-mono text-[var(--text-body)]">signMessage</code>) and sent
-            straight to the Pacifica testnet API. No key ever reaches our server. Test funds only.
+            {t("pa.intro")}
           </p>
         </div>
         {connected && (
@@ -536,7 +542,7 @@ export function PacificaExecutionPanel({
             className="pt-btn-ghost px-2.5 py-1.5 text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${accountLoading ? "animate-spin" : ""}`} />
-            <span>Sync account</span>
+            <span>{t("pa.sync")}</span>
           </button>
         )}
       </div>
@@ -545,14 +551,14 @@ export function PacificaExecutionPanel({
       <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
         <div className="flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
           <Wallet className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span>Readiness</span>
+          <span>{t("pa.readiness")}</span>
         </div>
         <ul className="mt-2.5 space-y-1.5 text-[var(--text-body)]">
-          <ReadyRow ok={connected} label={connected ? `Wallet ${account?.slice(0, 4)}…${account?.slice(-4)}` : "Wallet not connected (use the button at the top)"} />
+          <ReadyRow ok={connected} label={connected ? t("pa.wallet", { addr: `${account?.slice(0, 4)}…${account?.slice(-4)}` }) : t("pa.walletNo")} />
           {registered === true && (
             <ReadyRow
               ok
-              label={`Pacifica testnet account active · balance $${fmtNum(accountInfo?.balance)} · available $${fmtNum(accountInfo?.available_to_spend)}`}
+              label={t("pa.accountActive", { bal: fmtNum(accountInfo?.balance), avail: fmtNum(accountInfo?.available_to_spend) })}
             />
           )}
           <ReadyRow
@@ -560,8 +566,8 @@ export function PacificaExecutionPanel({
             pending={!markets && !marketError}
             label={
               market && price
-                ? `${cleanSymbol} listed · mark ${fmtNum(price.mark, 6)} · lot ${market.lot_size} · min $${market.min_order_size} · max ${market.max_leverage}x`
-                : `${cleanSymbol || "Symbol"} market on Pacifica testnet`
+                ? t("pa.listed", { sym: cleanSymbol, mark: fmtNum(price.mark, 6), lot: market.lot_size, min: market.min_order_size, max: market.max_leverage })
+                  : t("pa.marketOn", { sym: cleanSymbol || t("ia.thSymbol") })
             }
           />
         </ul>
@@ -569,7 +575,7 @@ export function PacificaExecutionPanel({
           <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[var(--text-secondary)]">
             <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
               <Droplets className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>Set up your Pacifica testnet account (one time)</span>
+              <span>{t("pa.setup")}</span>
             </div>
             <ol className="mt-2 space-y-2">
               {steps.map((step, i) => (
@@ -583,22 +589,22 @@ export function PacificaExecutionPanel({
                   )}
                   <div>
                     <div className="text-[var(--text-body)]">
-                      {i + 1}. {step.label}{" "}
+                      {i + 1}. {t(STEP_LABEL_KEYS[step.id])}{" "}
                       <span className="font-mono text-[11px] text-[var(--text-muted)]">· {step.detail}</span>
                     </div>
                     {step.id === "devnet_sol" && step.done === false && (
                       <a href="https://faucet.solana.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
-                        Get devnet SOL <ExternalLink className="h-3 w-3" />
+                        {t("pa.getSol")} <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                     {step.id === "usdp_in_wallet" && step.done === false && (
                       <a href={PACIFICA_TESTNET_FAUCET_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
-                        Mint mock USDP on the Pacifica testnet faucet <ExternalLink className="h-3 w-3" />
+                        {t("pa.mintUsdp")} <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                     {step.id === "deposited" && step.done !== true && (
                       <a href={PACIFICA_TESTNET_DEPOSIT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)] hover:underline">
-                        Deposit USDP on Pacifica testnet (Deposit button, top right) <ExternalLink className="h-3 w-3" />
+                        {t("pa.depositUsdp")} <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
@@ -606,7 +612,7 @@ export function PacificaExecutionPanel({
               ))}
             </ol>
             <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-              This box checks again every 10 seconds and unlocks Execute once the deposit is credited.
+              {t("pa.recheck")}
             </p>
           </div>
         )}
@@ -618,9 +624,9 @@ export function PacificaExecutionPanel({
       {/* Positions + open orders */}
       {registered && (positions.length > 0 || openOrders.length > 0) && (
         <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
-          <div className="uppercase tracking-[0.1em] text-[var(--text-muted)]">Open positions</div>
+          <div className="uppercase tracking-[0.1em] text-[var(--text-muted)]">{t("pa.openPositions")}</div>
           {positions.length === 0 ? (
-            <p className="mt-1 text-[var(--text-secondary)]">None.</p>
+            <p className="mt-1 text-[var(--text-secondary)]">{t("pa.none")}</p>
           ) : (
             <ul className="mt-1.5 divide-y divide-[var(--border-subtle)] font-mono text-[11px] tabular-nums">
               {positions.map((p) => (
@@ -629,23 +635,23 @@ export function PacificaExecutionPanel({
                   <span className={p.side === "bid" ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"}>
                     {p.side === "bid" ? "LONG" : "SHORT"} {p.amount}
                   </span>
-                  <span className="text-[var(--text-secondary)]">entry {fmtNum(p.entry_price, 6)}</span>
-                  <span className="text-[var(--text-secondary)]">liq {p.liquidation_price ? fmtNum(p.liquidation_price, 6) : "—"}</span>
+                  <span className="text-[var(--text-secondary)]">{t("pa.entry")} {fmtNum(p.entry_price, 6)}</span>
+                  <span className="text-[var(--text-secondary)]">{t("pa.liq")} {p.liquidation_price ? fmtNum(p.liquidation_price, 6) : "—"}</span>
                 </li>
               ))}
             </ul>
           )}
           {symbolOrders.length > 0 && (
             <>
-              <div className="mt-2.5 uppercase tracking-[0.1em] text-[var(--text-muted)]">Open {cleanSymbol} orders</div>
+              <div className="mt-2.5 uppercase tracking-[0.1em] text-[var(--text-muted)]">{t("pa.openOrders", { sym: cleanSymbol })}</div>
               <ul className="mt-1.5 divide-y divide-[var(--border-subtle)] font-mono text-[11px] tabular-nums">
                 {symbolOrders.map((o) => (
                   <li key={o.order_id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                     <span>#{o.order_id}</span>
                     <span>{o.side === "bid" ? "BUY" : "SELL"} {o.initial_amount} @ {o.price}</span>
-                    <span className="text-[var(--text-secondary)]">filled {o.filled_amount}</span>
+                    <span className="text-[var(--text-secondary)]">{t("pa.filled")} {o.filled_amount}</span>
                     <button type="button" onClick={() => void cancelOrder(o)} disabled={busy !== null} className="pt-btn-ghost px-2 py-1 text-[11px]">
-                      <XCircle className="h-3 w-3" /> Cancel
+                      <XCircle className="h-3 w-3" /> {t("pa.cancel")}
                     </button>
                   </li>
                 ))}
@@ -659,9 +665,9 @@ export function PacificaExecutionPanel({
       <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
-            2. Order summary
+            {t("pa.orderSummary")}
           </span>
-          <div role="radiogroup" aria-label="Order type" className="flex gap-1">
+          <div role="radiogroup" aria-label={t("pa.orderType")} className="flex gap-1">
             {(["limit", "market"] as const).map((mode) => (
               <button
                 key={mode}
@@ -673,27 +679,23 @@ export function PacificaExecutionPanel({
                   orderMode === mode ? "pt-btn-primary" : "pt-btn-ghost"
                 }`}
               >
-                {mode}
+                {mode === "limit" ? t("pa.limit") : t("pa.market")}
               </button>
             ))}
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] font-mono tabular-nums sm:grid-cols-4">
-          <Cell label="Side" value={pacSide === "bid" ? "BUY (long)" : "SELL (short)"} />
-          <Cell label={`Size (${cleanSymbol})`} value={sized.amountNumber > 0 ? sized.amount : "—"} />
-          <Cell label="Value" value={sized.notionalUsd > 0 ? `$${fmtNum(sized.notionalUsd)}` : "—"} />
+          <Cell label={t("ia.thSide")} value={pacSide === "bid" ? "BUY (long)" : "SELL (short)"} />
+          <Cell label={t("pa.size", { sym: cleanSymbol })} value={sized.amountNumber > 0 ? sized.amount : "—"} />
+          <Cell label={t("pa.value")} value={sized.notionalUsd > 0 ? `$${fmtNum(sized.notionalUsd)}` : "—"} />
           <Cell
-            label={orderMode === "limit" ? `Limit (mark ±${LIMIT_OFFSET_PCT}%)` : "Max slippage"}
+            label={orderMode === "limit" ? t("pa.limitLabel", { pct: LIMIT_OFFSET_PCT }) : t("pa.maxSlip")}
             value={orderMode === "limit" ? (limitPrice ?? "—") : `${MARKET_SLIPPAGE_PCT}%`}
           />
         </div>
         <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
-          Size comes from <code className="font-mono">/api/risk</code> size_base (re-run at the
-          actual order price right before signing), rounded down to the
-          Pacifica lot size{sized.cappedByMargin ? " and capped by your available margin × leverage" : ""}.
-          {orderMode === "limit"
-            ? " A LIMIT priced slightly through the mark fills on the thin testnet book but never at a worse price."
-            : " MARKET orders can fill far from the mark on a thin testnet book."}
+          {t("pa.sizeNote")}{sized.cappedByMargin ? ` ${t("pa.capped")}` : ""}.{" "}
+          {orderMode === "limit" ? t("pa.limitNote") : t("pa.marketNote")}
         </p>
 
         <button
@@ -705,24 +707,28 @@ export function PacificaExecutionPanel({
           {blocked ? (
             <>
               <Ban className="h-4 w-4 shrink-0" />
-              <span>Blocked by risk guardrails</span>
+              <span>{t("pa.blocked")}</span>
             </>
           ) : busy === "recheck" ? (
             <>
               <RefreshCw className="h-4 w-4 shrink-0 animate-spin" />
-              <span>Re-checking /api/risk…</span>
+              <span>{t("pc.busyRecheck")}</span>
             </>
           ) : busy === "sign" ? (
             <>
               <Send className="h-4 w-4 shrink-0" />
-              <span>Sign the order in your wallet…</span>
+              <span>{t("pa.signWallet")}</span>
             </>
           ) : (
             <>
               <Send className="h-4 w-4 shrink-0" />
               <span>
-                3. Sign &amp; execute {orderMode.toUpperCase()} {pacSide === "bid" ? "BUY" : "SELL"}{" "}
-                {sized.amountNumber > 0 ? sized.amount : ""} {cleanSymbol} on Pacifica testnet
+                {t("pa.execute", {
+                  mode: orderMode.toUpperCase(),
+                  side: pacSide === "bid" ? "BUY" : "SELL",
+                  amount: sized.amountNumber > 0 ? sized.amount : "",
+                  sym: cleanSymbol,
+                })}
               </span>
             </>
           )}
@@ -737,7 +743,7 @@ export function PacificaExecutionPanel({
                 : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
             }`}
           >
-            <strong>{riskBlocked ? "Why it's blocked:" : "Before you can execute:"}</strong>{" "}
+            <strong>{riskBlocked ? t("pa.whyBlocked") : t("pa.before")}</strong>{" "}
             {disableReasons.join(" · ")}
           </div>
         )}
@@ -751,7 +757,7 @@ export function PacificaExecutionPanel({
           >
             <ShieldAlert className="h-3.5 w-3.5" />
             <span>
-              Close {cleanSymbol} position ({symbolPosition.amount}, reduce-only {orderMode})
+              {t("pa.close", { sym: cleanSymbol, amount: symbolPosition.amount, mode: orderMode })}
             </span>
           </button>
         )}
@@ -768,20 +774,20 @@ export function PacificaExecutionPanel({
         <div className="mt-3 border border-[var(--profit-border)] bg-[var(--profit-bg)] p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-[var(--profit-text)]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>Accepted by Pacifica testnet: order #{lastOrder.orderId}</span>
+            <span>{t("pa.accepted", { id: lastOrder.orderId })}</span>
           </div>
           <p className="mt-1 text-[var(--text-body)]">{lastOrder.description}</p>
           <p className="mt-1 font-mono text-[11px] text-[var(--text-secondary)]">
             {latestEvent
               ? `status ${latestEvent.order_status} · filled ${latestEvent.filled_amount}/${latestEvent.initial_amount} · ${new Date(latestEvent.created_at).toISOString()}`
-              : "Waiting for order status…"}
+              : t("pa.waitStatus")}
           </p>
         </div>
       )}
 
       {lastSignedMessage && (
         <details className="mt-3 text-[11px] text-[var(--text-muted)]">
-          <summary className="cursor-pointer">Last message signed by your wallet</summary>
+          <summary className="cursor-pointer">{t("pa.lastSigned")}</summary>
           <pre className="pt-scroll mt-1.5 overflow-x-auto border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-[10px] text-[var(--text-secondary)]">
             {lastSignedMessage}
           </pre>
@@ -789,8 +795,7 @@ export function PacificaExecutionPanel({
       )}
 
       <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
-        Prices, funding and account data on this panel come from the Pacifica testnet API (not
-        CoinGecko).
+        {t("pa.source")}
       </p>
     </section>
   );

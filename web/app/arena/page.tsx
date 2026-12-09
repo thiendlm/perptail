@@ -34,6 +34,7 @@ import {
   sortAgentSignalsChronologically,
 } from "@/lib/arena";
 import { formatR } from "@/lib/format";
+import { EDGE_MIN_TRADES, computeGuardrailEdge } from "@/lib/arenaKpi";
 import {
   COINGECKO_API_ATTRIBUTION,
   GECKOTERMINAL_ATTRIBUTION,
@@ -97,14 +98,16 @@ function Kpi({
   value,
   sub,
   valueClass = "text-[var(--text-primary)]",
+  title,
 }: {
+  title?: string;
   label: string;
   value: string;
   sub?: string;
   valueClass?: string;
 }) {
   return (
-    <div className="min-w-0 px-4 py-3.5">
+    <div title={title} className="min-w-0 px-4 py-3.5">
       <div className="truncate text-xs text-[var(--text-secondary)]">{label}</div>
       <div className={`mt-1 font-mono text-[26px] font-semibold leading-none tabular-nums ${valueClass}`}>{value}</div>
       {sub && <div className="mt-1.5 font-mono text-[11px] leading-snug text-[var(--text-muted)]">{sub}</div>}
@@ -324,7 +327,7 @@ export default function ArenaPage() {
       rOff,
       nOn: on.length,
       nOff: off.length,
-      edge: rOn !== null && rOff !== null ? rOn - rOff : null,
+      edge: computeGuardrailEdge(leaderboard),
       fees,
       openCount,
     };
@@ -509,9 +512,10 @@ export default function ArenaPage() {
         />
         <Kpi
           label={t("k.edge")}
-          value={loading ? "…" : formatR(kpi.edge, 2)}
-          valueClass={rClass(kpi.edge)}
-          sub={t("k.edgeSub")}
+          title={kpi.edge.enough ? undefined : t("k.edgeNeeds", { n: EDGE_MIN_TRADES })}
+          value={loading ? "…" : kpi.edge.enough ? formatR(kpi.edge.value, 2) : "—"}
+          valueClass={rClass(kpi.edge.value)}
+          sub={kpi.edge.enough ? t("k.edgeSub") : t("k.edgeNeeds", { n: EDGE_MIN_TRADES })}
         />
         <Kpi
           label={t("k.blocked")}
@@ -565,7 +569,7 @@ export default function ArenaPage() {
       </section>
 
       {/* Two side-by-side tabbed panels */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:min-h-[500px] lg:grid-cols-12 lg:items-stretch">
         <section className={`${card} lg:col-span-8`}>
           <PanelTabs
             idPrefix="top-left"
@@ -581,13 +585,14 @@ export default function ArenaPage() {
             {topTab === "leaderboard" ? (
               <LeaderboardTable rows={leaderboard} loading={loading} onOpenAgent={(slug) => void openAgentDrawer(slug, "forward")} />
             ) : (
-              <ImpactPanel display={blockedDisplay} loading={loading} />
+              <ImpactPanel display={blockedDisplay} loading={loading} rows={leaderboard} />
             )}
           </div>
         </section>
 
-        <section className={`${card} lg:col-span-4`}>
+        <section className={`${card} lg:relative lg:col-span-4`}>
           <DecisionList
+            fill
             idPrefix="forward-feed"
             signals={forward?.feed ?? []}
             loading={loading}
@@ -634,7 +639,7 @@ export default function ArenaPage() {
           {btTab === "leaderboard" && (
             <LeaderboardTable rows={btLeaderboard} loading={loading} onOpenAgent={(slug) => void openAgentDrawer(slug, "backtest")} />
           )}
-          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} />}
+          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} rows={btLeaderboard} />}
           {btTab === "decisions" && (
             <DecisionList
               idPrefix="bt-feed"

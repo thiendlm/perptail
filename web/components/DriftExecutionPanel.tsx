@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { RiskResponse, TradeSide } from "@/lib/types";
 import { formatUsd, parseDecimal, sanitizeDecimalInput } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import {
   computeDriftOrderSize,
   formatDriftSize,
@@ -85,6 +86,7 @@ export function DriftExecutionPanel({
   leverage,
   onRecheckRisk,
 }: DriftExecutionPanelProps) {
+  const { t } = useI18n();
   const { connection } = useConnection();
   const { publicKey, sendTransaction, connected } = useWallet();
 
@@ -619,18 +621,18 @@ export function DriftExecutionPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-              Execute on Drift Devnet
+              {t("dr.title")}
             </h2>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-              [ Solana Devnet ]
+              {t("dr.pill")}
             </span>
           </div>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Unsigned transactions are built via{" "}
+            {t("dr.introA")}{" "}
             <code className="font-mono text-[var(--text-body)]">
               @drift-labs/sdk
             </code>
-            , simulated on devnet first, and signed strictly inside your wallet.
+            , {t("dr.introB")}
           </p>
         </div>
 
@@ -644,7 +646,7 @@ export function DriftExecutionPanel({
             <RefreshCw
               className={`h-3.5 w-3.5 ${statusLoading ? "animate-spin" : ""}`}
             />
-            <span>Sync devnet</span>
+            <span>{t("dr.sync")}</span>
           </button>
         )}
       </div>
@@ -654,15 +656,15 @@ export function DriftExecutionPanel({
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
             <Wallet className="h-3.5 w-3.5 text-[var(--accent)]" />
-            Devnet Wallet Readiness
+            {t("dr.readiness")}
           </span>
           {!connected ? (
             <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              Wallet not connected
+              {t("dr.noWallet")}
             </span>
           ) : statusLoading && !status ? (
             <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              Reading devnet state…
+              {t("dr.reading")}
             </span>
           ) : null}
         </div>
@@ -672,7 +674,7 @@ export function DriftExecutionPanel({
             <div className="mt-3 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] font-mono tabular-nums sm:grid-cols-5">
               <div className="bg-[var(--bg-surface)] p-2.5">
                 <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Devnet SOL
+                  {t("dr.sol")}
                 </div>
                 <div
                   className={`mt-0.5 font-semibold ${
@@ -686,7 +688,7 @@ export function DriftExecutionPanel({
               </div>
               <div className="bg-[var(--bg-surface)] p-2.5">
                 <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Devnet USDC
+                  {t("dr.usdc")}
                 </div>
                 <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {formatUsd(status.usdcBalance)}
@@ -694,7 +696,7 @@ export function DriftExecutionPanel({
               </div>
               <div className="bg-[var(--bg-surface)] p-2.5">
                 <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Drift User
+                  {t("dr.user")}
                 </div>
                 <div
                   className={`mt-0.5 font-sans font-semibold ${
@@ -703,12 +705,12 @@ export function DriftExecutionPanel({
                       : "text-[var(--warn-text)]"
                   }`}
                 >
-                  {status.driftAccountInitialized ? "Active" : "Not init"}
+                  {status.driftAccountInitialized ? t("dr.active") : t("dr.notInit")}
                 </div>
               </div>
               <div className="bg-[var(--bg-surface)] p-2.5">
                 <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Total Collat.
+                  {t("dr.totalCol")}
                 </div>
                 <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {formatUsd(status.totalCollateralUsd)}
@@ -716,7 +718,7 @@ export function DriftExecutionPanel({
               </div>
               <div className="col-span-2 bg-[var(--bg-surface)] p-2.5 sm:col-span-1">
                 <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Free Collat.
+                  {t("dr.freeCol")}
                 </div>
                 <div
                   className={`mt-0.5 font-semibold ${
@@ -737,11 +739,11 @@ export function DriftExecutionPanel({
             <div className="mt-2.5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                  Open Perp Positions ({status.openPerpPositions.length})
+                  {t("dr.positions", { n: status.openPerpPositions.length })}
                 </span>
                 {status.openPerpPositions.length === 0 && (
                   <span className="font-mono text-[var(--text-muted)]">
-                    None
+                    {t("pa.none")}
                   </span>
                 )}
               </div>
@@ -791,14 +793,13 @@ export function DriftExecutionPanel({
           </>
         ) : (
           <p className="mt-2 text-[var(--text-secondary)]">
-            Connect Phantom, Solflare, or Backpack (switched to Devnet) to read
-            SOL, devnet USDC, Drift collateral, and open perp positions.
+            {t("dr.connectHint")}
           </p>
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
           <span>
-            Need devnet SOL?{" "}
+            {t("dr.needSol")}{" "}
             <a
               href="https://faucet.solana.com"
               target="_blank"
@@ -811,7 +812,7 @@ export function DriftExecutionPanel({
           </span>
           <span>·</span>
           <span>
-            Devnet USDC mint:{" "}
+            {t("dr.mint")}{" "}
             <code className="font-mono text-[var(--text-secondary)]">
               8zGu...PHe2
             </code>
@@ -827,10 +828,10 @@ export function DriftExecutionPanel({
           disabled={!canMintUsdc}
           title={
             !connected
-              ? "Connect a devnet wallet first."
+              ? t("dr.connectFirst")
               : hasUsdc
-                ? `Wallet already holds ${formatUsd(status?.usdcBalance ?? 0)} devnet USDC. Proceed to Step 2.`
-                : "Mint 100 devnet USDC from Drift TokenFaucet."
+                ? t("dr.hasUsdc", { v: formatUsd(status?.usdcBalance ?? 0) })
+                : t("dr.mintHint")
           }
           className="pt-btn-ghost px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -841,10 +842,10 @@ export function DriftExecutionPanel({
           )}
           <span>
             {busyAction === "faucet_usdc"
-              ? "Simulating & minting..."
+              ? t("dr.minting")
               : hasUsdc
-                ? `1. USDC Ready (${formatUsd(status?.usdcBalance ?? 0)})`
-                : "1. Mint 100 Devnet USDC"}
+                ? t("dr.usdcReady", { v: formatUsd(status?.usdcBalance ?? 0) })
+                : t("dr.mintCta")}
           </span>
         </button>
 
@@ -856,7 +857,7 @@ export function DriftExecutionPanel({
             spellCheck={false}
             value={depositUsdc}
             onChange={(e) => setDepositUsdc(sanitizeDecimalInput(e.target.value))}
-            aria-label="Deposit USDC amount"
+            aria-label={t("dr.depositAria")}
             disabled={!canInitOrDeposit}
             className="pt-input w-20 py-2 text-right font-mono text-xs tabular-nums disabled:opacity-45"
           />
@@ -866,22 +867,22 @@ export function DriftExecutionPanel({
             disabled={!canInitOrDeposit}
             title={
               !connected
-                ? "Connect a devnet wallet first."
+                ? t("dr.connectFirst")
                 : !hasUsdc
-                  ? "Mint devnet USDC in Step 1 first."
+                  ? t("dr.mintFirst")
                   : hasDriftCollateral && !collateralInsufficient
-                    ? `Drift free collateral (${formatUsd(status?.freeCollateralUsd ?? 0)}) already covers this order.`
-                    : "Initialize Drift devnet user account and deposit USDC collateral."
+                    ? t("dr.covers", { v: formatUsd(status?.freeCollateralUsd ?? 0) })
+                    : t("dr.initHint")
             }
             className="pt-btn-outline flex-1 px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-45"
           >
             {busyAction === "init_and_deposit"
-              ? "Simulating & depositing..."
+              ? t("dr.depositing")
               : hasDriftCollateral && !collateralInsufficient
-                ? `2. Funded (${formatUsd(status?.freeCollateralUsd ?? 0)})`
+                ? t("dr.funded", { v: formatUsd(status?.freeCollateralUsd ?? 0) })
                 : status?.driftAccountInitialized
-                  ? "2. Deposit USDC"
-                  : "2. Init Drift + Deposit"}
+                  ? t("dr.depositCta")
+                  : t("dr.initCta")}
           </button>
         </div>
       </div>
@@ -890,27 +891,27 @@ export function DriftExecutionPanel({
       <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
         <div className="mb-3 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-            <span className="pt-stamp">[ PRE-SIGN ORDER SUMMARY ]</span>
+            <span className="pt-stamp">{t("dr.summary")}</span>
             {marketLoading ? (
               <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)]">
                 <RefreshCw className="h-3 w-3 animate-spin" />
-                Checking devnet market &amp; oracle…
+                {t("dr.checking")}
               </span>
             ) : marketInfo?.supported && !marketInfo.oracleStale ? (
               <span className="rounded-[2px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--profit-text)]">
-                Devnet #{marketInfo.marketIndex} · Active
+                {t("dr.devnetActive", { i: marketInfo.marketIndex ?? "?" })}
               </span>
             ) : marketInfo?.oracleStale ? (
               <span className="rounded-[2px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--loss-text)]">
-                Devnet #{marketInfo.marketIndex} · Oracle Stale
+                {t("dr.devnetStale", { i: marketInfo.marketIndex ?? "?" })}
               </span>
             ) : (
               <span className="rounded-[2px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--loss-text)]">
                 {marketInfo?.marketPaused
-                  ? "Market Paused"
+                  ? t("dr.paused")
                   : marketInfo?.marketStatus
-                    ? `Devnet ${marketInfo.marketStatus}`
-                    : "Not on devnet"}
+                    ? t("dr.devnetStatus", { s: marketInfo.marketStatus })
+                    : t("dr.notOnDevnet")}
               </span>
             )}
           </div>
@@ -927,14 +928,14 @@ export function DriftExecutionPanel({
               </div>
               <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                 {marketInfo?.supported
-                  ? `Index #${marketInfo.marketIndex}`
-                  : "No active devnet perp"}
+                  ? t("dr.index", { i: marketInfo.marketIndex ?? "?" })
+                  : t("dr.noPerp")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface)] p-2.5">
               <div className="text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Side · Type
+                {t("dr.sideType")}
               </div>
               <div
                 className={`mt-0.5 font-mono text-xs font-semibold uppercase ${
@@ -946,13 +947,13 @@ export function DriftExecutionPanel({
                 {side}
               </div>
               <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
-                Market order
+                {t("dr.marketOrder")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface)] p-2.5">
               <div className="text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Order Size
+                {t("dr.orderSize")}
               </div>
               <div
                 className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
@@ -970,13 +971,13 @@ export function DriftExecutionPanel({
                 marketInfo.orderStepSize !== null &&
                 sizedOrder
                   ? `step ${formatDriftSize(marketInfo.orderStepSize, marketInfo.orderStepSize)} · min ${formatDriftSize(sizedOrder.effectiveMinOrderSize, marketInfo.orderStepSize)}`
-                  : "Sized from risk API"}
+                  : t("dr.sizedFromRisk")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface)] p-2.5">
               <div className="text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Init. Margin Req.
+                {t("dr.initMargin")}
               </div>
               <div
                 className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
@@ -991,7 +992,7 @@ export function DriftExecutionPanel({
               </div>
               <div className="mt-0.5 font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
                 {orderNotionalUsd !== null
-                  ? `Notional ${formatUsd(orderNotionalUsd)}`
+                  ? t("dr.notional", { v: formatUsd(orderNotionalUsd) })
                   : "—"}
               </div>
             </div>
@@ -999,9 +1000,7 @@ export function DriftExecutionPanel({
 
           {marketInfo?.oracleStale && (
             <div className="mt-3 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-2 text-xs leading-relaxed text-[var(--warn-text)]">
-              <strong>Devnet oracle notice:</strong> Drift devnet oracles are
-              stale, so orders cannot fill on devnet. On mainnet this same flow
-              places the order.
+              <strong>{t("dr.oracleTitle")}</strong> {t("dr.oracleBody")}
               {marketInfo.oracleReason ? (
                 <span className="mt-1 block font-mono text-[11px] text-[var(--text-secondary)]">
                   {marketInfo.oracleReason}
@@ -1043,38 +1042,37 @@ export function DriftExecutionPanel({
             {blocked ? (
               <>
                 <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>Execute on Drift devnet — BLOCKED</span>
+                <span>{t("dr.btnBlocked")}</span>
               </>
             ) : marketLoading ? (
               <>
                 <RefreshCw className="h-4 w-4 shrink-0 animate-spin" />
-                <span>Checking Drift devnet market for {cleanSymbol}...</span>
+                <span>{t("dr.btnChecking", { sym: cleanSymbol })}</span>
               </>
             ) : marketUnsupported ? (
               <>
                 <Ban className="h-4 w-4 shrink-0" />
                 <span>
-                  {cleanSymbol || "Symbol"} unavailable on Drift devnet
+                  {t("dr.btnUnavailable", { sym: cleanSymbol || t("ia.thSymbol") })}
                 </span>
               </>
             ) : oracleStale ? (
               <>
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>
-                  {displayMarket} devnet oracle stale — Execute disabled
+                  {t("dr.btnStale", { m: displayMarket })}
                 </span>
               </>
             ) : sizeInvalid ? (
               <>
                 <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>Order size below {displayMarket} minimum</span>
+                <span>{t("dr.btnMin", { m: displayMarket })}</span>
               </>
             ) : !connected ? (
               <>
                 <Wallet className="h-4 w-4 shrink-0" />
                 <span>
-                  Connect devnet wallet to execute {side.toUpperCase()}{" "}
-                  {sizedOrder?.formattedSize} {displayMarket}
+                  {t("dr.btnConnect", { side: side.toUpperCase(), size: sizedOrder?.formattedSize ?? "", m: displayMarket })}
                 </span>
               </>
             ) : collateralInsufficient ? (
@@ -1082,24 +1080,24 @@ export function DriftExecutionPanel({
                 <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>
                   {!status?.driftAccountInitialized
-                    ? "Complete Step 2 (Init Drift + Deposit) to execute"
-                    : `Insufficient Drift free collateral (${formatUsd(status?.freeCollateralUsd ?? 0)})`}
+                    ? t("dr.btnStep2")
+                    : t("dr.btnInsufficient", { v: formatUsd(status?.freeCollateralUsd ?? 0) })}
                 </span>
               </>
             ) : needsSolForFees ? (
               <>
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                <span>Need devnet SOL for transaction fees</span>
+                <span>{t("dr.btnNeedSol")}</span>
               </>
             ) : (
               <>
                 <Send className="h-4 w-4 shrink-0" />
                 <span>
                   {busyAction === "rechecking_risk"
-                    ? "Re-checking /api/risk guardrails..."
+                    ? t("dr.btnRecheck")
                     : busyAction === "place_order"
-                      ? "Simulating & awaiting wallet signature..."
-                      : `3. Execute ${side.toUpperCase()} ${sizedOrder?.formattedSize} ${displayMarket} on Drift devnet`}
+                      ? t("dr.btnSimulating")
+                      : t("dr.btnExecute", { side: side.toUpperCase(), size: sizedOrder?.formattedSize ?? "", m: displayMarket })}
                 </span>
               </>
             )}
@@ -1112,7 +1110,7 @@ export function DriftExecutionPanel({
             className="mt-2.5 border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--loss-text)]"
           >
             <strong>
-              {blocked ? "Why it's blocked:" : "Why Execute is disabled:"}
+              {blocked ? t("pa.whyBlocked") : t("dr.whyDisabled")}
             </strong>{" "}
             {disableReasons.join(" · ")}
           </div>
@@ -1128,7 +1126,7 @@ export function DriftExecutionPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--loss-text)]">
               <Terminal className="h-3.5 w-3.5 shrink-0" />
-              [ Pre-Sign Simulation Failed — Wallet Not Opened ]
+              {t("pc.simFailed")}
             </span>
             <span className="rounded-[2px] border border-[var(--loss-border)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--loss-text)]">
               {simFailure.errorName}
@@ -1160,7 +1158,7 @@ export function DriftExecutionPanel({
         <div className="mt-3 border border-[var(--profit-border)] bg-[var(--profit-bg)] p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-[var(--profit-text)]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>Confirmed on Solana Devnet: {lastTx.description}</span>
+            <span>{t("dr.confirmed", { d: lastTx.description })}</span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
             <code className="break-all font-mono text-[11px] text-[var(--text-primary)]">
@@ -1172,7 +1170,7 @@ export function DriftExecutionPanel({
               rel="noopener noreferrer"
               className="inline-flex shrink-0 items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
             >
-              <span>Solana Explorer</span>
+              <span>{t("pc.explorer")}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

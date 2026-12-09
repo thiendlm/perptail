@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   ChevronDown,
@@ -27,7 +27,6 @@ import {
   normalizeGuardrailReasons,
   type BlockedCounterfactualDisplay,
 } from "@/lib/arena";
-import { AGENT_AVATARS, agentInitials } from "@/lib/agentAvatars";
 import {
   formatPct,
   formatPrice,
@@ -38,29 +37,7 @@ import {
 import { useI18n, type TFunction } from "@/lib/i18n";
 import { TermTooltip } from "@/components/TermTooltip";
 import { PanelTabs } from "@/components/PanelTabs";
-
-/* ───────────────────────── Agent avatar slot ───────────────────────── */
-
-/** Square slot for the agent mascot. Shows the image when one is registered, else initials. */
-export function AgentAvatar({ slug, name, size = 28 }: { slug: string; name: string; size?: number }) {
-  const { t } = useI18n();
-  const src = AGENT_AVATARS[slug];
-  return (
-    <span
-      data-agent-avatar={slug}
-      title={t("p.avatarSlot")}
-      style={{ width: size, height: size }}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-2)] font-mono text-[10px] font-medium text-[var(--text-muted)]"
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" width={size} height={size} className="h-full w-full object-cover" />
-      ) : (
-        agentInitials(name)
-      )}
-    </span>
-  );
-}
+import { AgentAvatar } from "@/components/AgentAvatar";
 
 /* ───────────────────────── Shared bits ───────────────────────── */
 
@@ -145,16 +122,21 @@ export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTabl
                   <tr
                     key={row.slug}
                     onClick={() => onOpenAgent(row.slug)}
-                    className="group cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-2)]"
+                    className="group cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-2)] focus-within:bg-[var(--bg-surface-2)]"
                   >
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
                         <AgentAvatar slug={row.slug} name={row.name} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="truncate text-[14px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                            {/* Real button: Tab reaches it, Enter/Space open the dossier (click bubbles to the row) */}
+                            <button
+                              type="button"
+                              aria-label={`${row.name}: ${t("p.rowHint")}`}
+                              className="truncate text-left text-[14px] font-medium text-[var(--text-primary)] outline-offset-4 group-hover:text-[var(--accent)] focus-visible:text-[var(--accent)]"
+                            >
                               {row.name}
-                            </span>
+                            </button>
                             <GuardrailTag on={row.guardrail_enabled} />
                           </div>
                           <div className="hidden max-w-[200px] truncate text-[11px] text-[var(--text-muted)] sm:block">{row.style}</div>
@@ -232,9 +214,11 @@ export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTabl
 export function ImpactPanel({
   display,
   loading,
+  rows = [],
 }: {
   display: BlockedCounterfactualDisplay;
   loading: boolean;
+  rows?: ArenaLeaderboardRow[];
 }) {
   const { t } = useI18n();
   const tone =
@@ -267,6 +251,39 @@ export function ImpactPanel({
         <p title={display.riskAtStakeBasis ?? undefined} className="text-xs text-[var(--text-muted)]">
           {t("im.risk", { pct: display.riskAtStakePct.toFixed(1) })}
         </p>
+      )}
+      {rows.length > 0 && (
+        <div className="pt-scroll overflow-x-auto pt-2">
+          <table className="w-full min-w-[420px] text-left text-[13px]">
+            <caption className="pb-1 text-left text-[11px] font-medium text-[var(--text-muted)]">
+              {t("im.byAgent")}
+            </caption>
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                <th className="py-1.5 pr-2 font-medium">{t("th.agent")}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t("th.blocked")}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t("im.aiRejected")}</th>
+                <th className="py-1.5 pl-2 text-right font-medium">{t("f.hold")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.slug} className="border-b border-[var(--border-subtle)] last:border-b-0">
+                  <td className="py-2 pr-2">
+                    <span className="inline-flex items-center gap-2">
+                      <AgentAvatar slug={row.slug} name={row.name} size={20} />
+                      <span className="text-[var(--text-primary)]">{row.name}</span>
+                      <GuardrailTag on={row.guardrail_enabled} />
+                    </span>
+                  </td>
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--warn-text)]">{row.blocked_count}</td>
+                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.ai_rejected_count ?? 0}</td>
+                  <td className="py-2 pl-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.hold_count ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -314,12 +331,33 @@ export interface DecisionListHandlers {
   sendingId: number | string | null;
 }
 
+/** Rows shown on phones before "Show more": no scroll area inside the page scroll. */
+const MOBILE_ROW_CAP = 10;
+
+/** True from the lg breakpoint (1024px) up. Starts true so the server render matches desktop. */
+function useIsDesktop(): boolean {
+  const [desktop, setDesktop] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
 interface DecisionListProps extends DecisionListHandlers {
   signals: ArenaSignalItem[];
   loading: boolean;
   agents: ArenaLeaderboardRow[];
   idPrefix: string;
   autoRefreshNote?: boolean;
+  /**
+   * `fill`: on desktop the list fills the height its parent gives it and scrolls inside
+   * (parent must be `relative` with a height set by a sibling). Otherwise `maxHeightClass` applies.
+   */
+  fill?: boolean;
   maxHeightClass?: string;
 }
 
@@ -330,10 +368,15 @@ export function DecisionList({
   agents,
   idPrefix,
   autoRefreshNote,
+  fill = false,
   maxHeightClass = "max-h-[560px]",
   ...handlers
 }: DecisionListProps) {
   const { t } = useI18n();
+  const desktop = useIsDesktop();
+  const [showAllMobile, setShowAllMobile] = useState(false);
+  const [atBottom, setAtBottom] = useState(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [statusKey, setStatusKey] = useState("");
   const [agentSlug, setAgentSlug] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -343,7 +386,14 @@ export function DecisionList({
     [signals, agentSlug]
   );
   const count = (key: string) => byAgent.filter((s) => matchesStatus(s, key)).length;
-  const visible = byAgent.filter((s) => matchesStatus(s, statusKey));
+  const filtered = byAgent.filter((s) => matchesStatus(s, statusKey));
+  const capped = !desktop && !showAllMobile && filtered.length > MOBILE_ROW_CAP;
+  const visible = capped ? filtered.slice(0, MOBILE_ROW_CAP) : filtered;
+  const scrollable = desktop; // phones: the page scrolls, never a nested scroll area
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) setAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 8);
+  };
 
   const tabs = [
     { key: "", label: t("f.all"), count: count("") },
@@ -354,7 +404,7 @@ export function DecisionList({
   ];
 
   return (
-    <div>
+    <div className={fill ? "flex flex-col lg:absolute lg:inset-0" : undefined}>
       <PanelTabs
         idPrefix={idPrefix}
         ariaLabel={t("p.decisions")}
@@ -376,9 +426,22 @@ export function DecisionList({
             </option>
           ))}
         </select>
-        <span className="font-mono text-[11px] text-[var(--text-muted)]">{visible.length}/{signals.length}</span>
+        <span className="font-mono text-[11px] text-[var(--text-muted)]">{filtered.length}/{signals.length}</span>
       </div>
-      <div id={`${idPrefix}-panel`} role="tabpanel" className={`pt-scroll overflow-y-auto ${maxHeightClass}`}>
+      <div className={`relative ${fill ? "lg:min-h-0 lg:flex-1" : ""}`}>
+      <div
+        id={`${idPrefix}-panel`}
+        role="tabpanel"
+        ref={scrollRef}
+        onScroll={onScroll}
+        tabIndex={scrollable ? 0 : undefined}
+        aria-label={scrollable ? t("p.decisions") : undefined}
+        className={
+          scrollable
+            ? `pt-scroll overflow-y-auto ${fill ? "h-full" : maxHeightClass}`
+            : ""
+        }
+      >
         {loading ? (
           <p className="p-6 text-center text-xs text-[var(--text-muted)]">{t("f.loading")}</p>
         ) : visible.length === 0 ? (
@@ -399,6 +462,25 @@ export function DecisionList({
           </ul>
         )}
       </div>
+      {/* Soft fade tells the reader there is more below; it disappears at the end of the list */}
+      {scrollable && filtered.length > 4 && !atBottom && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[var(--bg-surface)] to-transparent"
+        />
+      )}
+      </div>
+      {!desktop && filtered.length > MOBILE_ROW_CAP && (
+        <button
+          type="button"
+          onClick={() => setShowAllMobile((v) => !v)}
+          className="w-full border-t border-[var(--border-subtle)] px-4 py-3 text-center text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-surface-2)]"
+        >
+          {showAllMobile
+            ? t("f.showFewer")
+            : t("f.showMore", { n: filtered.length - MOBILE_ROW_CAP })}
+        </button>
+      )}
       {autoRefreshNote && (
         <p className="border-t border-[var(--border-subtle)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
           {t("f.auto")}

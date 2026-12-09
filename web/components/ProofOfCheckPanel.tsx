@@ -34,6 +34,7 @@ import {
   type ProofMemo,
   type StoredProofRecord,
 } from "@/lib/proofOfCheck";
+import { useI18n } from "@/lib/i18n";
 import { ProofVerifyView } from "@/components/ProofVerifyView";
 
 interface ProofBuildApiResponse {
@@ -91,6 +92,7 @@ function isSimError(payload: unknown): payload is DriftSimulationErrorResponse {
  * and on-chain SHA-256 verification.
  */
 export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
+  const { t } = useI18n();
   const { connection } = useConnection();
   const { publicKey, sendTransaction, connected } = useWallet();
 
@@ -181,7 +183,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
 
   const handleSignProof = async () => {
     if (!publicKey) {
-      setError("Connect a Solana devnet wallet first.");
+      setError(t("pc.errWallet"));
       return;
     }
     if (!canSign) return;
@@ -201,17 +203,15 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
       if (props.mode === "risk") {
         let freshRisk = props.risk;
         if (props.onRecheckRisk) {
-          setBusyLabel("Re-checking /api/risk...");
+          setBusyLabel(t("pc.busyRecheck"));
           freshRisk = await props.onRecheckRisk();
         }
         if (!freshRisk || !props.setup) {
-          setError("Could not refresh risk verdict before signing.");
+          setError(t("pc.errRefresh"));
           return;
         }
         if (freshRisk.blocked && !recordBlockedOptIn) {
-          setError(
-            "Risk verdict is blocked. Check 'Record blocked setup' to explicitly record a blocked proof."
-          );
+          setError(t("pc.errBlocked"));
           return;
         }
         const built = await buildRiskProof({
@@ -227,7 +227,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
         label = `${built.memo.sym} ${built.memo.side.toUpperCase()} (${built.memo.verdict})`;
       } else {
         if (!props.audit) {
-          setError("Run an audit first before signing a Proof-of-Check.");
+          setError(t("pc.errNoAudit"));
           return;
         }
         const built = await buildAuditProof({
@@ -243,7 +243,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
         label = `Audit ${built.memo.n} sigs (${built.memo.real_r >= 0 ? "+" : ""}${built.memo.real_r}R)`;
       }
 
-      setBusyLabel("Pre-simulating on Solana devnet...");
+      setBusyLabel(t("pc.busySim"));
       const res = await fetch("/api/proof", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -263,17 +263,17 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
           typeof builtTx === "object" &&
           typeof (builtTx as { error?: unknown }).error === "string"
             ? (builtTx as { error: string }).error
-            : "Failed to build Proof-of-Check transaction.";
+            : t("pc.errBuild");
         setError(errMsg);
         return;
       }
 
       const okTx = builtTx as ProofBuildApiResponse;
-      setBusyLabel("Waiting for wallet signature...");
+      setBusyLabel(t("pc.busyWallet"));
       const tx = decodeBase64Transaction(okTx.transactionBase64);
       const signature = await sendTransaction(tx, connection);
 
-      setBusyLabel("Confirming on Solana devnet...");
+      setBusyLabel(t("pc.busyConfirm"));
       await connection.confirmTransaction(
         {
           signature,
@@ -301,7 +301,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
       setAutoVerifyKey((k) => k + 1);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Transaction cancelled or failed."
+        err instanceof Error ? err.message : t("pc.errCancelled")
       );
     } finally {
       setBusy(false);
@@ -318,7 +318,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError("Clipboard copy failed. Use Download JSON instead.");
+      setError(t("pc.errClipboard"));
     }
   };
 
@@ -347,21 +347,21 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="pt-stamp">
-              [ PROOF-OF-CHECK · SOLANA MEMO PROGRAM ]
+              {t("pc.stamp")}
             </span>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-              On-Chain Proof
+              {t("pc.onchain")}
             </span>
           </div>
           <h2 className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]">
             {isRiskMode
-              ? "Timestamp Pre-Trade Risk Verdict on Solana"
-              : "Timestamp Signal Audit on Solana"}
+              ? t("pc.titleRisk")
+              : t("pc.titleAudit")}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
             {isRiskMode
-              ? "Sign a verifiable Memo transaction on Solana devnet recording your setup, guardrail verdict, and a SHA-256 digest of the full risk + security payload."
-              : "Timestamp this Claimed-vs-Real audit summary and a SHA-256 hash of the input signals and trade replay permanently on Solana devnet."}
+              ? t("pc.descRisk")
+              : t("pc.descAudit")}
           </p>
         </div>
 
@@ -370,7 +370,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
           onClick={() => setShowVerify((v) => !v)}
           className="pt-btn-ghost shrink-0 px-3 py-1.5 text-xs"
         >
-          <span>Verify tx</span>
+          <span>{t("pc.verifyTx")}</span>
           {showVerify ? (
             <ChevronUp className="h-3.5 w-3.5" />
           ) : (
@@ -383,7 +383,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
       <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="font-mono text-[var(--text-secondary)]">
-            Program:{" "}
+            {t("pc.program")}{" "}
             <span className="text-[var(--text-primary)]">
               {MEMO_PROGRAM_ID.slice(0, 10)}…{MEMO_PROGRAM_ID.slice(-6)}
             </span>
@@ -396,7 +396,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
                   : "text-[var(--loss-text)]"
               }`}
             >
-              {preview.memoBytes} / {MAX_MEMO_BYTES} bytes
+              {preview.memoBytes} / {MAX_MEMO_BYTES} {t("pc.bytes")}
             </span>
           )}
         </div>
@@ -408,8 +408,8 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
         ) : (
           <div className="mt-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-[11px] text-[var(--text-muted)]">
             {isRiskMode
-              ? "Waiting for risk check response to prepare Memo payload..."
-              : "Run a signal audit above to prepare the Audit Memo payload..."}
+              ? t("pc.waitRisk")
+              : t("pc.waitAudit")}
           </div>
         )}
       </div>
@@ -421,12 +421,10 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <div className="font-semibold">
-                Risk guardrails blocked this setup
+                {t("pc.blockedTitle")}
               </div>
               <p className="mt-0.5 text-[var(--text-body)]">
-                Proof-of-Check stays disabled by default while blocked. If you
-                want an on-chain audit trail proving the setup was rejected,
-                opt in below to record{" "}
+                {t("pc.blockedBody")}{" "}
                 <code className="font-mono text-[11px]">
                   verdict: &quot;blocked&quot;
                 </code>
@@ -441,7 +439,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
               onChange={(e) => setRecordBlockedOptIn(e.target.checked)}
               className="h-4 w-4 accent-[var(--accent-strong)]"
             />
-            <span>Record blocked setup</span>
+            <span>{t("pc.recordBlocked")}</span>
           </label>
         </div>
       )}
@@ -466,34 +464,30 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
           {!connected ? (
             <>
               <Wallet className="h-4 w-4 shrink-0" />
-              <span>
-                Connect devnet wallet to sign Proof-of-Check
-              </span>
+              <span>{t("pc.connect")}</span>
             </>
           ) : isBlocked && !recordBlockedOptIn ? (
             <>
               <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>
-                Proof-of-Check disabled — setup blocked (opt in above to record)
-              </span>
+              <span>{t("pc.disabled")}</span>
             </>
           ) : busy ? (
             <>
               <FileCheck2 className="h-4 w-4 shrink-0 animate-pulse" />
-              <span>{busyLabel || "Signing Proof-of-Check..."}</span>
+              <span>{busyLabel || t("pc.signing")}</span>
             </>
           ) : isBlocked && recordBlockedOptIn ? (
             <>
               <FileCheck2 className="h-4 w-4 shrink-0" />
-              <span>Record Blocked Proof-of-Check on Solana Devnet</span>
+              <span>{t("pc.recordBlockedCta")}</span>
             </>
           ) : (
             <>
               <FileCheck2 className="h-4 w-4 shrink-0" />
               <span>
                 {isRiskMode
-                  ? "Sign Proof-of-Check on Solana Devnet"
-                  : "Sign Audit Proof-of-Check on Solana Devnet"}
+                  ? t("pc.signRisk")
+                  : t("pc.signAudit")}
               </span>
             </>
           )}
@@ -509,7 +503,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--loss-text)]">
               <Terminal className="h-3.5 w-3.5 shrink-0" />
-              [ Pre-Sign Simulation Failed — Wallet Not Opened ]
+              {t("pc.simFailed")}
             </span>
             <span className="rounded-[2px] border border-[var(--loss-border)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--loss-text)]">
               {simFailure.errorName}
@@ -543,7 +537,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--profit-text)]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>Proof-of-Check Confirmed on Solana Devnet</span>
+              <span>{t("pc.confirmed")}</span>
             </span>
             <a
               href={`https://explorer.solana.com/tx/${lastRecord.signature}?cluster=devnet`}
@@ -551,7 +545,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
             >
-              <span>Solana Explorer</span>
+              <span>{t("pc.explorer")}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
@@ -572,7 +566,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
               className="pt-btn-ghost px-2.5 py-1.5 text-[11px]"
             >
               <Copy className="h-3 w-3" />
-              <span>{copied ? "Copied JSON" : "Copy proof JSON"}</span>
+              <span>{copied ? t("pc.copied") : t("pc.copy")}</span>
             </button>
             <button
               type="button"
@@ -580,7 +574,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
               className="pt-btn-ghost px-2.5 py-1.5 text-[11px]"
             >
               <Download className="h-3 w-3" />
-              <span>Download JSON</span>
+              <span>{t("pc.download")}</span>
             </button>
             <button
               type="button"
@@ -590,7 +584,7 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
               }}
               className="pt-btn-outline px-2.5 py-1.5 text-[11px]"
             >
-              <span>Verify on-chain</span>
+              <span>{t("pc.verifyOnchain")}</span>
             </button>
           </div>
         </div>

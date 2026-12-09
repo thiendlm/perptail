@@ -36,6 +36,7 @@ import {
   formatShortDate,
   formatUsd,
 } from "@/lib/format";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { TermTooltip } from "@/components/TermTooltip";
 
 interface ArenaAgentDrawerProps {
@@ -267,6 +268,8 @@ export function ArenaAgentDrawer({
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+          <div className="flex min-w-0 items-start gap-4">
+          {agent && <AgentAvatar slug={agent.slug} name={agent.name} size={64} />}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="pt-stamp">[ AGENT DOSSIER ]</span>
@@ -303,6 +306,7 @@ export function ArenaAgentDrawer({
                 {agent.style}
               </p>
             )}
+          </div>
           </div>
           <button
             type="button"

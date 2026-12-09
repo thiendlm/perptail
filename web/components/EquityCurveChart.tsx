@@ -2,12 +2,14 @@
 
 import type { AuditedTrade } from "@/lib/types";
 import { formatR } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 
 interface EquityCurveChartProps {
   trades: AuditedTrade[];
 }
 
 export function EquityCurveChart({ trades }: EquityCurveChartProps) {
+  const { t: tr } = useI18n();
   // Match backend summary ordering: closed trades with settled real_r sorted by exit_at
   const closedTrades = trades
     .filter((t) => t.filled && t.real_r !== null)
@@ -20,7 +22,7 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
   if (closedTrades.length === 0) {
     return (
       <div className="flex h-52 items-center justify-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
-        No closed trades to plot yet.
+        {tr("eq.none")}
       </div>
     );
   }
@@ -82,25 +84,25 @@ export function EquityCurveChart({ trades }: EquityCurveChartProps) {
           <span className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
             <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[var(--text-muted)]" />
             <span className="font-mono tabular-nums">
-              Claimed R ({formatR(claimedFinal)})
+              {tr("au.claimedR")} ({formatR(claimedFinal)})
             </span>
           </span>
           <span className="inline-flex items-center gap-2 font-medium text-[var(--text-primary)]">
             <span className="inline-block h-0.5 w-5 bg-[var(--accent)]" />
             <span className="font-mono tabular-nums text-[var(--accent)]">
-              Real R ({formatR(realFinal)})
+              {tr("au.realR")} ({formatR(realFinal)})
             </span>
           </span>
         </div>
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
-          {closedTrades.length} closed trades
+          {tr("eq.closed", { n: closedTrades.length })}
         </span>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Equity curve comparing Claimed R versus Real R"
+        aria-label={tr("eq.aria")}
         className="h-56 w-full select-none"
       >
         {yTicks.map((tick, idx) => {

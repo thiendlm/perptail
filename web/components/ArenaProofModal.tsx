@@ -14,6 +14,7 @@ import type { ArenaSignalItem } from "@/lib/types";
 import { buildSolanaDevnetTxUrl } from "@/lib/arena";
 import { sha256Hex } from "@/lib/proofOfCheck";
 import { ProofVerifyView } from "@/components/ProofVerifyView";
+import { useI18n } from "@/lib/i18n";
 
 interface ArenaProofModalProps {
   signal: ArenaSignalItem | null;
@@ -26,6 +27,7 @@ interface ArenaProofModalProps {
  * ProofVerifyView to re-fetch and verify the on-chain Memo transaction.
  */
 export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
+  const { t } = useI18n();
   const [localHash, setLocalHash] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -88,20 +90,20 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
           <div className="min-w-0">
             <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              [ SOLANA DEVNET PROOF-OF-CHECK ]
+              {t("ap.stamp")}
             </span>
             <h2
               id="arena-proof-title"
               className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]"
             >
-              Verify Signal #{signal.id} ({signal.symbol}{" "}
+              {t("ap.verify", { id: signal.id })} ({signal.symbol}{" "}
               {signal.side.toUpperCase()})
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close proof verification modal"
+            aria-label={t("ap.close")}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
           >
             <X className="h-4 w-4" />
@@ -113,7 +115,7 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
           <div className="space-y-2 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                Devnet Memo Transaction
+                {t("ap.memoTx")}
               </span>
               {explorerUrl ? (
                 <a
@@ -122,12 +124,12 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline"
                 >
-                  <span>Open on Solana Explorer (Devnet)</span>
+                  <span>{t("f.explorer")}</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               ) : (
                 <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                  No devnet tx signature attached
+                  {t("ap.noSig")}
                 </span>
               )}
             </div>
@@ -140,7 +142,7 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
 
             {signal.proof_hash && (
               <div className="break-all font-mono text-[11px] text-[var(--text-secondary)]">
-                Stored SHA-256: {signal.proof_hash}
+                {t("ap.stored")} {signal.proof_hash}
               </div>
             )}
 
@@ -155,18 +157,12 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
                 {localMatches ? (
                   <>
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>
-                      Local SHA-256 of canonical payload matches stored proof
-                      hash.
-                    </span>
+                    <span>{t("ap.match")}</span>
                   </>
                 ) : (
                   <>
                     <XCircle className="h-4 w-4 shrink-0" />
-                    <span>
-                      Canonical payload hash ({localHash.slice(0, 12)}…) does
-                      not match stored proof_hash.
-                    </span>
+                    <span>{t("ap.noMatch", { h: localHash.slice(0, 12) })}</span>
                   </>
                 )}
               </div>
@@ -176,7 +172,7 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
               <div className="pt-1">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Canonical Payload JSON
+                    {t("ap.payload")}
                   </span>
                   <button
                     type="button"
@@ -186,12 +182,12 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
                     {copied ? (
                       <>
                         <Check className="h-3 w-3 text-[var(--accent)]" />
-                        <span>Copied</span>
+                        <span>{t("ap.copied")}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="h-3 w-3" />
-                        <span>Copy canonical JSON</span>
+                        <span>{t("ap.copy")}</span>
                       </>
                     )}
                   </button>

@@ -46,51 +46,60 @@ import {
 } from "@/lib/attribution";
 import { AttributionBar } from "@/components/AttributionBar";
 import { ArenaEquityChart } from "@/components/ArenaEquityChart";
+import { useI18n, type TranslationKey } from "@/lib/i18n";
 
 const WORKFLOW_MODULES = [
   {
     index: "01",
-    stamp: "[ AGENT ARENA ]",
-    title: "5 Autonomous Agents",
-    desc: "Compare 3 guardrailed agents against 2 unfiltered controls on the same CoinGecko feed, 1-minute simulator, and Solana Devnet proofs.",
+    stamp: "h.m1.stamp",
+    title: "h.m1.title",
+    desc: "h.m1.desc",
     href: "/arena",
-    cta: "Enter arena",
+    cta: "h.m1.cta",
   },
   {
     index: "02",
-    stamp: "[ FUNDING MONITOR ]",
-    title: "Cross-Venue Spreads",
-    desc: "Compare live funding APR, perp basis, and open interest across Solana venues and major CEXs before opening a hold.",
+    stamp: "h.m2.stamp",
+    title: "h.m2.title",
+    desc: "h.m2.desc",
     href: "/monitor",
-    cta: "Open monitor",
+    cta: "h.m2.cta",
   },
   {
     index: "03",
-    stamp: "[ SIGNAL AUDIT ]",
-    title: "Claimed vs Real R",
-    desc: "Paste any plain-text signal log and replay every entry, partial exit, fee, and funding settlement on 1-minute candles.",
+    stamp: "h.m3.stamp",
+    title: "h.m3.title",
+    desc: "h.m3.desc",
     href: "/audit",
-    cta: "Audit signals",
+    cta: "h.m3.cta",
   },
   {
     index: "04",
-    stamp: "[ CHART ANALYZER ]",
-    title: "PerpTail Confluence",
-    desc: "Inspect live CoinGecko candles with Confluence signals alongside the engine's own unvarnished historical track record.",
+    stamp: "h.m4.stamp",
+    title: "h.m4.title",
+    desc: "h.m4.desc",
     href: "/analyzer",
-    cta: "Open analyzer",
+    cta: "h.m4.cta",
   },
   {
     index: "05",
-    stamp: "[ RISK GUARDRAIL ]",
-    title: "Size & Sign on Solana",
-    desc: "Verify liquidation buffer, funding drag, and 2% risk caps live—Pacifica testnet (default) and Drift devnet (stale-oracle notice) stay locked until every hard check passes.",
+    stamp: "h.m5.stamp",
+    title: "h.m5.title",
+    desc: "h.m5.desc",
     href: "/trade",
-    cta: "Check risk",
+    cta: "h.m5.cta",
   },
-] as const;
+] as ReadonlyArray<{
+  index: string;
+  stamp: TranslationKey;
+  title: TranslationKey;
+  desc: TranslationKey;
+  href: string;
+  cta: TranslationKey;
+}>;
 
 export default function HomePage() {
+  const { t: tr } = useI18n();
   const envFixtureMode = isFixtureMode();
 
   const [arenaMode, setArenaMode] = useState<ArenaMode>("forward");
@@ -208,7 +217,7 @@ export default function HomePage() {
       <section className="pt-2 sm:pt-6">
         <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
           <span className="pt-stamp">
-            [ PERPTAIL · AGENT ARENA &amp; RISK GUARDRAIL ]
+            {tr("h.stamp")}
           </span>
           <span className="pt-stamp shrink-0">A 01</span>
         </div>
@@ -216,18 +225,14 @@ export default function HomePage() {
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-8">
             <h1 className="pt-display text-[44px] leading-[0.96] tracking-[-0.03em] sm:text-[64px] lg:text-[82px]">
-              Which perp signal is telling the{" "}
-              <em className="pt-accent-word">truth</em>?
+              {tr("h.h1a")}{" "}
+              <em className="pt-accent-word">{tr("h.h1b")}</em>{tr("h.h1c")}
             </h1>
           </div>
 
           <div className="space-y-6 lg:col-span-4 lg:pb-1">
             <p className="text-[15px] leading-[1.6] text-[var(--text-body)]">
-              PerpTail runs 5 autonomous perp agents live on the same CoinGecko
-              feed and 1-minute simulator—guardrail ON vs OFF—with verifiable
-              CoinGecko citations, Solana Devnet proofs, and execution on
-              Pacifica testnet (default; Drift devnet tab shows a stale-oracle
-              notice) only when every hard guardrail passes.
+              {tr("h.lead")}
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -235,14 +240,14 @@ export default function HomePage() {
                 href="/arena"
                 className="pt-btn-primary px-6 py-3.5 text-sm"
               >
-                <span>Enter Agent Arena</span>
+                <span>{tr("h.enter")}</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/audit"
                 className="pt-btn-outline px-5 py-3.5 text-[13px]"
               >
-                Audit a signal
+                {tr("h.audit")}
               </Link>
             </div>
           </div>
@@ -257,12 +262,12 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="pt-stamp">
-              [ LIVE AGENT ARENA · REGENERABLE ON 1M SIMULATOR ]
+              {tr("h.liveStamp")}
             </span>
             {arenaOverview?.live_since_utc && (
               <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                Live since {formatUtcTime(arenaOverview.live_since_utc)}
+                {tr("h.liveSince", { time: formatUtcTime(arenaOverview.live_since_utc) })}
               </span>
             )}
           </div>
@@ -272,19 +277,16 @@ export default function HomePage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="pt-display text-[32px] leading-[1.08] sm:text-[42px]">
-              5 agents, same data, guardrail{" "}
-              <em className="pt-accent-word">ON</em> vs OFF.
+              {tr("a.h1a")} <em className="pt-accent-word">{tr("a.h1b")}</em> {tr("a.h1c")}
             </h2>
             <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
-              Every figure below is computed directly by this repo&apos;s
-              1-minute candle simulator and risk engine from CoinGecko market
-              data—solid curves run hard guardrails ON, dashed controls run OFF.
+              {tr("h.figures")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"
-              aria-label="Landing Arena preview mode"
+              aria-label={tr("h.previewMode")}
               className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
             >
               <button
@@ -297,7 +299,7 @@ export default function HomePage() {
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                Live Forward
+                {tr("h.forward")}
               </button>
               <button
                 type="button"
@@ -309,14 +311,14 @@ export default function HomePage() {
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
-                30d Backtest
+                {tr("bt.title")}
               </button>
             </div>
             <Link
               href="/arena"
               className="pt-btn-outline shrink-0 px-4 py-2 text-xs"
             >
-              <span>Full Arena, Citations &amp; Proofs</span>
+              <span>{tr("h.fullArena")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -330,10 +332,10 @@ export default function HomePage() {
             <span className="inline-flex items-center gap-2">
               <FlaskConical className="h-3.5 w-3.5 shrink-0" />
               <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">
-                [ DEMO FIXTURE PREVIEW ]
+                {tr("h.demoPreview")}
               </span>
               <span className="text-[var(--text-body)]">
-                Placeholder round numbers from{" "}
+                {tr("h.placeholder")}{" "}
                 <code className="font-mono">web/fixtures/arena.json</code>.
               </span>
             </span>
@@ -342,7 +344,7 @@ export default function HomePage() {
               onClick={() => setArenaDemoPreview(false)}
               className="pt-btn-ghost px-2.5 py-1 text-[11px]"
             >
-              Retry live API
+              {tr("a.retryLive")}
             </button>
           </div>
         )}
@@ -362,7 +364,7 @@ export default function HomePage() {
                 onClick={() => setArenaDemoPreview(true)}
                 className="pt-btn-outline shrink-0 px-3.5 py-2 text-xs"
               >
-                Preview with DEMO FIXTURE
+                {tr("a.loadDemo")}
               </button>
             )}
           </div>
@@ -371,17 +373,17 @@ export default function HomePage() {
         {/* Compact Arena KPI strip (Blocked card headlines counterfactual R) */}
         <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-12">
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
-            <div className="pt-stamp">[ ACTIVE AGENTS ]</div>
+            <div className="pt-stamp">{tr("h.activeAgents")}</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.active_agents ?? 5}
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-              3 Guardrail ON · 2 OFF
+              {tr("h.onOff")}
             </div>
           </div>
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-3">
-            <div className="pt-stamp">[ LIVE UPTIME ]</div>
+            <div className="pt-stamp">{tr("h.uptime")}</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading
                 ? "…"
@@ -389,17 +391,17 @@ export default function HomePage() {
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
               {arenaOverview?.live_since_utc
-                ? `Since ${formatShortDate(arenaOverview.live_since_utc)} UTC`
+                ? tr("h.since", { time: formatShortDate(arenaOverview.live_since_utc) })
                 : arenaMode === "backtest"
-                  ? "30-day 1m replay window"
-                  : "Awaiting live cycle"}
+                  ? tr("h.replayWindow")
+                  : tr("h.awaiting")}
             </div>
           </div>
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 sm:col-span-2 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="pt-stamp">
-                [ BLOCKED BY GUARDRAIL · COUNTERFACTUAL ]
+                {tr("h.blockedCf")}
               </span>
               {!arenaLoading && blockedDisplay.counterfactualLabel && (
                 <span
@@ -423,7 +425,7 @@ export default function HomePage() {
               <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
                 {arenaLoading ? "…" : blockedDisplay.blockedCount}
                 <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
-                  blocked
+                  {tr("im.blocked")}
                 </span>
               </span>
               {!arenaLoading && blockedDisplay.counterfactualLabel && (
@@ -438,7 +440,7 @@ export default function HomePage() {
                 >
                   {blockedDisplay.counterfactualLabel}
                   {blockedDisplay.tone === "avoided_loss"
-                    ? " avoided losses"
+                    ? ` ${tr("im.avoided")}`
                     : blockedDisplay.caveat
                       ? ` — ${blockedDisplay.caveat}`
                       : ""}
@@ -448,7 +450,7 @@ export default function HomePage() {
 
             <p className="mt-1 text-[11px] leading-snug text-[var(--text-body)]">
               {arenaLoading
-                ? "Evaluating guardrail counterfactual…"
+                ? tr("im.evaluating")
                 : blockedDisplay.summary}
             </p>
 
@@ -457,21 +459,21 @@ export default function HomePage() {
                 title={blockedDisplay.riskAtStakeBasis ?? undefined}
                 className="mt-1 font-mono text-[10px] text-[var(--text-muted)]"
               >
-                Risk at stake: {blockedDisplay.riskAtStakePct.toFixed(1)}%{" "}
+                {tr("h.riskAtStake", { pct: blockedDisplay.riskAtStakePct.toFixed(1) })}{" "}
                 <span className="font-sans">
-                  (exposure avoided, not money saved)
+                  {tr("h.notSaved")}
                 </span>
               </div>
             )}
           </div>
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
-            <div className="pt-stamp">[ ON-CHAIN PROOFS ]</div>
+            <div className="pt-stamp">{tr("h.proofs")}</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.onchain_proofs_count ?? 0}
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-              Solana Devnet Memo txs
+              {tr("h.memoTxs")}
             </div>
           </div>
         </div>
@@ -484,14 +486,13 @@ export default function HomePage() {
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span>
               <strong className="font-mono uppercase">
-                Small sample (n &lt; {SMALL_SAMPLE_THRESHOLD}):
+                {tr("ss.title", { t: SMALL_SAMPLE_THRESHOLD })}:
               </strong>{" "}
-              Live forward testing is accumulating real 1-minute trades; switch
-              to the 30-day backtest inside{" "}
+              {tr("h.smallA")}{" "}
               <Link href="/arena" className="underline hover:text-[var(--accent)]">
                 /arena
               </Link>{" "}
-              for larger samples.
+              {tr("h.smallB")}
             </span>
           </div>
         )}
@@ -509,20 +510,20 @@ export default function HomePage() {
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                    <th className="px-4 py-2.5 font-medium">Agent</th>
-                    <th className="px-3 py-2.5 font-medium">Guardrail</th>
+                    <th className="px-4 py-2.5 font-medium">{tr("th.agent")}</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("th.guardrail")}</th>
                     <th className="px-3 py-2.5 text-right font-medium">
-                      Equity
+                      {tr("th.equity")}
                     </th>
                     <th className="px-3 py-2.5 text-right font-medium">
-                      Net R (n)
+                      {tr("th.netR")}
                     </th>
                     <th className="px-3 py-2.5 text-right font-medium">PnL</th>
                     <th className="px-3 py-2.5 text-right font-medium">
-                      Net WR
+                      {tr("h.netWr")}
                     </th>
                     <th className="px-4 py-2.5 text-right font-medium">
-                      Trades / Blocked
+                      {tr("h.tradesBlocked")}
                     </th>
                   </tr>
                 </thead>
@@ -553,12 +554,12 @@ export default function HomePage() {
                             {row.guardrail_enabled ? (
                               <>
                                 <ShieldCheck className="h-3 w-3" />
-                                <span>ON</span>
+                                <span>{tr("ch.on")}</span>
                               </>
                             ) : (
                               <>
                                 <ShieldOff className="h-3 w-3" />
-                                <span>OFF</span>
+                                <span>{tr("ch.off")}</span>
                               </>
                             )}
                           </span>
@@ -617,7 +618,7 @@ export default function HomePage() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <p>
-            Regenerable from scratch via the 1-minute simulator in{" "}
+            {tr("h.regen")}{" "}
             <code className="font-mono">api/src/perptail/arena/</code>.
           </p>
           <AttributionBar items={arenaAttributions} />
@@ -627,7 +628,7 @@ export default function HomePage() {
       {/* Five-terminal PerpTail workflow index */}
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-8">
-          <span className="pt-stamp">[ WORKFLOW · FIVE TERMINALS ]</span>
+          <span className="pt-stamp">{tr("h.workflow")}</span>
           <span className="pt-stamp">A 03</span>
         </div>
 
@@ -640,20 +641,20 @@ export default function HomePage() {
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="pt-stamp">{mod.stamp}</span>
+                  <span className="pt-stamp">{tr(mod.stamp)}</span>
                   <span className="font-mono text-xs text-[var(--text-muted)]">
                     {mod.index}
                   </span>
                 </div>
                 <h3 className="mt-4 font-serif text-xl font-normal text-[var(--text-primary)] transition-colors duration-150 group-hover:text-[var(--accent)]">
-                  {mod.title}
+                  {tr(mod.title)}
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {mod.desc}
+                  {tr(mod.desc)}
                 </p>
               </div>
               <div className="mt-5 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
-                {mod.cta}
+                {tr(mod.cta)}
               </div>
             </Link>
           ))}
@@ -664,9 +665,9 @@ export default function HomePage() {
       <section className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-8">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="pt-stamp">[ BACKGROUND RESEARCH LEDGER ]</span>
+            <span className="pt-stamp">{tr("h.ledger")}</span>
             <span className="pt-pill border border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]">
-              Aggregated research, not regenerable here
+              {tr("h.aggregated")}
             </span>
           </div>
           <span className="pt-stamp shrink-0">A 04</span>
@@ -674,14 +675,11 @@ export default function HomePage() {
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <h2 className="pt-display text-[28px] leading-[1.08] sm:text-[36px]">
-            Why we built the guardrail: historical{" "}
-            <em className="pt-accent-word">audit</em> findings.
+            {tr("h.whyA")}{" "}
+            <em className="pt-accent-word">{tr("h.whyB")}</em> {tr("h.whyC")}
           </h2>
           <p className="max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
-            Aggregated research, not regenerable here—anonymised summary totals
-            from <code className="font-mono">docs/data/case-studies.json</code>{" "}
-            retained as historical motivation. For live, regenerable numbers
-            with CoinGecko citations, see the Agent Arena above.
+            {tr("h.whyNote")}
           </p>
         </div>
 
@@ -700,17 +698,17 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">[ PAID INDICATOR B ]</span>
+                <span className="pt-stamp">{tr("h.paidB")}</span>
                 {indicatorB?.real.inflation_x !== undefined && (
                   <span className="pt-pill border border-[var(--warn-border)] text-[var(--warn-text)]">
-                    {indicatorB.real.inflation_x.toFixed(1)}× inflated
+                    {tr("au.inflatedX", { x: indicatorB.real.inflation_x.toFixed(1) })}
                   </span>
                 )}
               </div>
 
               <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
-                  <span className="text-[var(--text-muted)]">Loading…</span>
+                  <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : indicatorB ? (
                   <>
                     <span className="text-[var(--text-muted)] line-through decoration-[var(--border-muted)]">
@@ -727,19 +725,18 @@ export default function HomePage() {
               </div>
 
               <p className="mt-2 font-serif text-lg text-[var(--text-primary)]">
-                Claimed vs Real total R
+                {tr("h.cvr")}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {indicatorB
-                  ? `${indicatorB.real.trades} trades (${indicatorB.period}). Counting the highest TP on 100% size inflated real return by ${indicatorB.real.inflation_x?.toFixed(1)}×.`
-                  : "Waiting for case-study ledger."}
+                  ? tr("h.bText", { n: indicatorB.real.trades ?? 0, period: indicatorB.period, x: indicatorB.real.inflation_x?.toFixed(1) ?? "?" })
+                  : tr("h.waitLedger")}
               </p>
             </div>
 
             {indicatorB && (
               <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                Real avg: {formatR(indicatorB.real.r_per_trade, 3)}/trade · Net
-                WR {formatPct(indicatorB.real.win_rate_net, 1)}
+                {tr("h.realAvg", { r: formatR(indicatorB.real.r_per_trade, 3), wr: formatPct(indicatorB.real.win_rate_net, 1) })}
               </div>
             )}
           </article>
@@ -748,19 +745,19 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">[ CALLER A ]</span>
+                <span className="pt-stamp">{tr("h.callerA")}</span>
                 <span className="pt-pill border border-[var(--loss-border)] text-[var(--loss-text)]">
-                  Losing book
+                  {tr("au.losing")}
                 </span>
               </div>
 
               <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
-                  <span className="text-[var(--text-muted)]">Loading…</span>
+                  <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : callerA ? (
                   <>
                     <span className="text-[var(--text-muted)]">
-                      {formatPct(callerA.claimed.win_rate, 0)} WR
+                      {tr("au.wr", { v: formatPct(callerA.claimed.win_rate, 0) })}
                     </span>
                     <span className="mx-2 text-[var(--text-muted)]">→</span>
                     <span className="text-[var(--loss-text)]">
@@ -773,12 +770,12 @@ export default function HomePage() {
               </div>
 
               <p className="mt-2 font-serif text-lg text-[var(--text-primary)]">
-                Self-reported win rate vs net book
+                {tr("h.selfReported")}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {callerA
-                  ? `${callerA.real.filled} filled of ${callerA.real.setups} setups (${callerA.period}). Real net win rate was ${formatPct(callerA.real.win_rate_net, 1)} at ${formatR(callerA.real.r_per_trade, 2)}/trade.`
-                  : "Waiting for case-study ledger."}
+                  ? tr("h.aText", { n: callerA.real.filled ?? 0, s: callerA.real.setups ?? 0, period: callerA.period, wr: formatPct(callerA.real.win_rate_net, 1), r: formatR(callerA.real.r_per_trade, 2) })
+                  : tr("h.waitLedger")}
               </p>
               {callerA?.notes?.[0] && (
                 <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
@@ -789,8 +786,7 @@ export default function HomePage() {
 
             {callerA && (
               <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                TP1 before SL: {formatPct(callerA.real.tp1_before_sl_rate, 1)} ·
-                Net WR {formatPct(callerA.real.win_rate_net, 1)}
+                {tr("h.tp1Before", { a: formatPct(callerA.real.tp1_before_sl_rate, 1), b: formatPct(callerA.real.win_rate_net, 1) })}
               </div>
             )}
           </article>
@@ -799,15 +795,15 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">[ 20-COIN SCAN ]</span>
+                <span className="pt-stamp">{tr("h.scan")}</span>
                 <span className="pt-pill border border-[var(--border-strong)] text-[var(--text-secondary)]">
-                  30D BASELINE
+                  {tr("h.baseline")}
                 </span>
               </div>
 
               <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
-                  <span className="text-[var(--text-muted)]">Loading…</span>
+                  <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : marketScan ? (
                   <>
                     <span className="text-[var(--text-body)]">
@@ -824,19 +820,18 @@ export default function HomePage() {
               </div>
 
               <p className="mt-2 font-serif text-lg text-[var(--text-primary)]">
-                Full-market reality check
+                {tr("h.reality")}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {marketScan
-                  ? `Across ${marketScan.coins} perp pairs over ${marketScan.days} days, unfiltered signals averaged ${formatR(marketScan.r_per_trade, 2)}/trade with ${marketScan.max_drawdown_r.toFixed(1)}R max drawdown.`
-                  : "Waiting for case-study ledger."}
+                  ? tr("h.scanText", { coins: marketScan.coins, days: marketScan.days, r: formatR(marketScan.r_per_trade, 2), dd: marketScan.max_drawdown_r.toFixed(1) })
+                  : tr("h.waitLedger")}
               </p>
             </div>
 
             {marketScan && (
               <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                Max drawdown: {marketScan.max_drawdown_r.toFixed(1)}R · Risk
-                checks matter
+                {tr("h.maxDd", { v: marketScan.max_drawdown_r.toFixed(1) })}
               </div>
             )}
           </article>
@@ -844,9 +839,8 @@ export default function HomePage() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <p className="max-w-3xl">
-            Aggregated research, not regenerable here.{" "}
-            {caseStudies?.note ??
-              "Anonymised results computed on 1-minute candles with maker 0.02% / taker 0.05% fees and worst-case same-candle ordering."}
+            {tr("h.aggregated")}.{" "}
+            {caseStudies?.note ?? tr("h.anonNote")}
           </p>
           <AttributionBar items={[COINGECKO_API_ATTRIBUTION]} />
         </div>

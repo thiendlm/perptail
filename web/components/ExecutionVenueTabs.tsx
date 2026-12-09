@@ -1,5 +1,6 @@
 "use client";
 
+import { useI18n } from "@/lib/i18n";
 import type { ComponentProps } from "react";
 import { DriftExecutionPanel } from "@/components/DriftExecutionPanel";
 import { PacificaExecutionPanel } from "@/components/PacificaExecutionPanel";
@@ -33,11 +34,12 @@ export function ExecutionVenueTabs({
   onVenueChange,
   ...props
 }: ExecutionVenueTabsProps) {
+  const { t } = useI18n();
   const venue = executionTabFor(riskVenue);
 
   return (
     <div>
-      <div role="tablist" aria-label="Execution venue" className="mb-2 flex gap-1">
+      <div role="tablist" aria-label={t("tr.venueAria")} className="mb-2 flex gap-1">
         {VENUES.map((v) => (
           <button
             key={v.id}
