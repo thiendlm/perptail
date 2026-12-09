@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
   FlaskConical,
+  Info,
   ShieldCheck,
   ShieldOff,
 } from "lucide-react";
@@ -19,11 +20,14 @@ import {
 } from "@/lib/api";
 import type {
   ArenaEquitySeries,
+  ArenaMode,
   ArenaOverviewResponse,
   CaseStudiesResponse,
 } from "@/lib/types";
 import {
   SMALL_SAMPLE_THRESHOLD,
+  SOLANA_SPOT_CANDLE_CAVEAT,
+  describeBlockedCounterfactual,
   formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
@@ -89,6 +93,7 @@ const WORKFLOW_MODULES = [
 export default function HomePage() {
   const envFixtureMode = isFixtureMode();
 
+  const [arenaMode, setArenaMode] = useState<ArenaMode>("forward");
   const [arenaOverview, setArenaOverview] =
     useState<ArenaOverviewResponse | null>(null);
   const [arenaSeries, setArenaSeries] = useState<ArenaEquitySeries[]>([]);
@@ -112,8 +117,8 @@ export default function HomePage() {
     void (async () => {
       try {
         const [ov, curves] = await Promise.all([
-          getArenaOverview("forward", { useFixture }),
-          getArenaEquityCurves("forward", { useFixture }),
+          getArenaOverview(arenaMode, { useFixture }),
+          getArenaEquityCurves(arenaMode, { useFixture }),
         ]);
         if (!active) return;
         setArenaOverview(ov);
@@ -144,7 +149,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [envFixtureMode, arenaDemoPreview]);
+  }, [arenaMode, envFixtureMode, arenaDemoPreview]);
 
   useEffect(() => {
     let active = true;
@@ -169,7 +174,21 @@ export default function HomePage() {
     };
   }, []);
 
-  const leaderboard = arenaOverview?.leaderboard ?? [];
+  const leaderboard = useMemo(
+    () => arenaOverview?.leaderboard ?? [],
+    [arenaOverview?.leaderboard]
+  );
+  const tradesBySlug = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const row of leaderboard) {
+      map[row.slug] = row.trades_count;
+    }
+    return map;
+  }, [leaderboard]);
+  const blockedDisplay = useMemo(
+    () => describeBlockedCounterfactual(arenaOverview),
+    [arenaOverview]
+  );
   const hasSmallSample =
     arenaOverview?.small_sample === true ||
     leaderboard.some((r) => isSmallSample(r.trades_count, r.small_sample));
@@ -262,13 +281,45 @@ export default function HomePage() {
               data—solid curves run hard guardrails ON, dashed controls run OFF.
             </p>
           </div>
-          <Link
-            href="/arena"
-            className="pt-btn-outline shrink-0 px-4 py-2.5 text-xs"
-          >
-            <span>Full Arena, Citations &amp; Proofs</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Landing Arena preview mode"
+              className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setArenaMode("forward")}
+                aria-pressed={arenaMode === "forward"}
+                className={`px-2.5 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                  arenaMode === "forward"
+                    ? "bg-[var(--accent-strong)] text-black"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Live Forward
+              </button>
+              <button
+                type="button"
+                onClick={() => setArenaMode("backtest")}
+                aria-pressed={arenaMode === "backtest"}
+                className={`px-2.5 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                  arenaMode === "backtest"
+                    ? "bg-[var(--accent-strong)] text-black"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                30d Backtest
+              </button>
+            </div>
+            <Link
+              href="/arena"
+              className="pt-btn-outline shrink-0 px-4 py-2 text-xs"
+            >
+              <span>Full Arena, Citations &amp; Proofs</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
 
         {!envFixtureMode && arenaDemoPreview && (
@@ -317,9 +368,9 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Compact Arena KPI strip */}
-        <div className="grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] lg:grid-cols-4">
-          <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+        {/* Compact Arena KPI strip (Blocked card headlines counterfactual R) */}
+        <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-12">
+          <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
             <div className="pt-stamp">[ ACTIVE AGENTS ]</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.active_agents ?? 5}
@@ -329,7 +380,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+          <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-3">
             <div className="pt-stamp">[ LIVE UPTIME ]</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading
@@ -339,26 +390,82 @@ export default function HomePage() {
             <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
               {arenaOverview?.live_since_utc
                 ? `Since ${formatShortDate(arenaOverview.live_since_utc)} UTC`
-                : "Awaiting live cycle"}
+                : arenaMode === "backtest"
+                  ? "30-day 1m replay window"
+                  : "Awaiting live cycle"}
             </div>
           </div>
 
-          <div className="bg-[var(--bg-surface)] px-4 py-3.5">
-            <div className="pt-stamp">[ BLOCKED BY GUARDRAIL ]</div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--accent)]">
-              {arenaLoading ? "…" : arenaOverview?.blocked_count ?? 0}
-              <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
-                setups
+          <div className="bg-[var(--bg-surface)] px-4 py-3.5 sm:col-span-2 lg:col-span-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="pt-stamp">
+                [ BLOCKED BY GUARDRAIL · COUNTERFACTUAL ]
               </span>
+              {!arenaLoading && blockedDisplay.counterfactualLabel && (
+                <span
+                  className={`pt-pill border font-mono ${
+                    blockedDisplay.tone === "avoided_loss"
+                      ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                      : blockedDisplay.tone === "missed_gain"
+                        ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                        : "border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {blockedDisplay.counterfactualLabel}
+                  {blockedDisplay.counterfactualN
+                    ? ` (n=${blockedDisplay.counterfactualN})`
+                    : ""}
+                </span>
+              )}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[var(--profit-text)]">
-              {arenaOverview
-                ? `~${arenaOverview.estimated_risk_saved_pct.toFixed(1)}% est. risk saved`
-                : "—"}
+
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+                {arenaLoading ? "…" : blockedDisplay.blockedCount}
+                <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
+                  blocked
+                </span>
+              </span>
+              {!arenaLoading && blockedDisplay.counterfactualLabel && (
+                <span
+                  className={`font-mono text-sm font-semibold tabular-nums ${
+                    blockedDisplay.tone === "avoided_loss"
+                      ? "text-[var(--profit-text)]"
+                      : blockedDisplay.tone === "missed_gain"
+                        ? "text-[var(--warn-text)]"
+                        : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {blockedDisplay.counterfactualLabel}
+                  {blockedDisplay.tone === "avoided_loss"
+                    ? " avoided losses"
+                    : blockedDisplay.caveat
+                      ? ` — ${blockedDisplay.caveat}`
+                      : ""}
+                </span>
+              )}
             </div>
+
+            <p className="mt-1 text-[11px] leading-snug text-[var(--text-body)]">
+              {arenaLoading
+                ? "Evaluating guardrail counterfactual…"
+                : blockedDisplay.summary}
+            </p>
+
+            {!arenaLoading && blockedDisplay.riskAtStakePct !== null && (
+              <div
+                title={blockedDisplay.riskAtStakeBasis ?? undefined}
+                className="mt-1 font-mono text-[10px] text-[var(--text-muted)]"
+              >
+                Risk at stake: {blockedDisplay.riskAtStakePct.toFixed(1)}%{" "}
+                <span className="font-sans">
+                  (exposure avoided, not money saved)
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="bg-[var(--bg-surface)] px-4 py-3.5">
+          <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
             <div className="pt-stamp">[ ON-CHAIN PROOFS ]</div>
             <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.onchain_proofs_count ?? 0}
@@ -392,7 +499,7 @@ export default function HomePage() {
         {/* Live Equity Curve + Leaderboard Preview */}
         {arenaSeries.length > 0 && (
           <div className="pt-card p-4 sm:p-5">
-            <ArenaEquityChart series={arenaSeries} />
+            <ArenaEquityChart series={arenaSeries} tradesBySlug={tradesBySlug} />
           </div>
         )}
 
@@ -408,7 +515,7 @@ export default function HomePage() {
                       Equity
                     </th>
                     <th className="px-3 py-2.5 text-right font-medium">
-                      Net R
+                      Net R (n)
                     </th>
                     <th className="px-3 py-2.5 text-right font-medium">PnL</th>
                     <th className="px-3 py-2.5 text-right font-medium">
@@ -466,7 +573,10 @@ export default function HomePage() {
                               : "text-[var(--loss-text)]"
                           }`}
                         >
-                          {formatR(row.net_r, 2)}
+                          <span>{formatR(row.net_r, 2)}</span>
+                          <span className="ml-1.5 text-[10px] font-normal text-[var(--text-muted)]">
+                            n={row.trades_count}
+                          </span>
                         </td>
                         <td
                           className={`px-3 py-2.5 text-right font-mono tabular-nums ${
@@ -497,6 +607,10 @@ export default function HomePage() {
                   })}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-[11px] text-[var(--text-secondary)]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
             </div>
           </div>
         )}
