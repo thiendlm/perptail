@@ -285,3 +285,12 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* Scrollable strips (e.g. panel tabs) that should not show a scrollbar */
+.pt-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pt-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

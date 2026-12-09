@@ -1,10 +1,11 @@
 "use client";
 
+import { useI18n, type TranslationKey } from "@/lib/i18n";
+
 import { useEffect, useState } from "react";
 import { X, Copy, Check, Database, Info } from "lucide-react";
 import type { ArenaSignalItem } from "@/lib/types";
 import {
-  SOLANA_SPOT_CANDLE_CAVEAT,
   isSolanaSpotCandleSignal,
 } from "@/lib/arena";
 import { formatPrice, formatR, formatUtcTime } from "@/lib/format";
@@ -24,11 +25,25 @@ interface ArenaCitationModalProps {
  * Displays the stored CoinGecko / GeckoTerminal source JSON backing every number
  * in an Arena signal so judges can verify zero fabricated data.
  */
+/** Metric labels sent by the Arena UI (English ids) mapped to translated names. */
+const FIELD_KEYS: Record<string, TranslationKey> = {
+  "Entry Price": "f.entry",
+  Entry: "f.entry",
+  "Stop Loss": "f.stop",
+  "Take-Profit Targets": "f.targets",
+  "Leverage & Position Size": "f.levSize",
+  "Blocked Counterfactual R": "f.cf",
+  "Risk at Stake": "f.risk",
+  "Realized R / PnL": "f.realized",
+  "Realized R": "f.realized",
+};
+
 export function ArenaCitationModal({
   signal,
   focusedMetricLabel,
   onClose,
 }: ArenaCitationModalProps) {
+  const { t: tr } = useI18n();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -97,11 +112,11 @@ export function ArenaCitationModal({
             <div className="flex flex-wrap items-center gap-2">
               <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
                 <Database className="h-3 w-3" />
-                [ COINGECKO SOURCE CITATION ]
+                {tr("cm.stamp")}
               </span>
               {focusedMetricLabel && (
                 <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-                  Field: {focusedMetricLabel}
+                  {tr("cm.field")} {FIELD_KEYS[focusedMetricLabel] ? tr(FIELD_KEYS[focusedMetricLabel]) : focusedMetricLabel}
                 </span>
               )}
             </div>
@@ -113,13 +128,13 @@ export function ArenaCitationModal({
               {signal.agent_name ?? signal.agent_slug}
             </h2>
             <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-              Signal #{signal.id} · Opened {formatUtcTime(signal.opened_at)}
+              {tr("cm.opened", { id: signal.id, time: formatUtcTime(signal.opened_at) })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close source citation modal"
+            aria-label={tr("cm.closeAria")}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
           >
             <X className="h-4 w-4" />
@@ -132,14 +147,14 @@ export function ArenaCitationModal({
           {isSpotCandle && (
             <div className="flex items-start gap-2 border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
+              <span>{tr("a.spotCaveat")}</span>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 font-mono tabular-nums sm:grid-cols-4">
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                Entry
+                {tr("f.entry")}
               </div>
               <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                 {formatPrice(signal.entry_price)}
@@ -147,7 +162,7 @@ export function ArenaCitationModal({
             </div>
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                Stop Loss
+                {tr("f.stop")}
               </div>
               <div className="mt-0.5 font-semibold text-[var(--loss-text)]">
                 {formatPrice(signal.stop_loss)}
@@ -155,7 +170,7 @@ export function ArenaCitationModal({
             </div>
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                Targets
+                {tr("f.targets")}
               </div>
               <div className="mt-0.5 font-semibold text-[var(--profit-text)]">
                 {signal.targets.length > 0
@@ -165,7 +180,7 @@ export function ArenaCitationModal({
             </div>
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                Realized R
+                {tr("f.realized")}
               </div>
               <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                 {signal.realized_r !== null && signal.realized_r !== undefined
@@ -179,7 +194,7 @@ export function ArenaCitationModal({
           {sources.length > 0 ? (
             <div className="space-y-2.5">
               <div className="pt-stamp">
-                [ STORED MARKET SNAPSHOTS ({sources.length}) ]
+                {tr("cm.snapshots", { n: sources.length })}
               </div>
               {sources.map((src, i) => (
                 <div
@@ -217,14 +232,14 @@ export function ArenaCitationModal({
             </div>
           ) : (
             <div className="border border-[var(--warn-border)] bg-[var(--warn-bg)] p-3 text-[var(--warn-text)]">
-              No raw CoinGecko source snapshot was attached to this signal record.
+              {tr("cm.noSnapshot")}
             </div>
           )}
 
           {/* Raw JSON viewer */}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="pt-stamp">[ STORED SOURCE JSON ]</span>
+              <span className="pt-stamp">{tr("cm.json")}</span>
               <button
                 type="button"
                 onClick={() => void handleCopy()}
@@ -233,12 +248,12 @@ export function ArenaCitationModal({
                 {copied ? (
                   <>
                     <Check className="h-3 w-3 text-[var(--accent)]" />
-                    <span>Copied</span>
+                    <span>{tr("ap.copied")}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3 w-3" />
-                    <span>Copy JSON</span>
+                    <span>{tr("cm.copy")}</span>
                   </>
                 )}
               </button>
@@ -264,7 +279,7 @@ export function ArenaCitationModal({
             onClick={onClose}
             className="pt-btn-outline px-3 py-1.5 text-[11px]"
           >
-            Close
+            {tr("cm.close")}
           </button>
         </div>
       </div>

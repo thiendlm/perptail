@@ -36,6 +36,7 @@ import {
   formatShortDate,
   formatUsd,
 } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { TermTooltip } from "@/components/TermTooltip";
 
@@ -84,6 +85,7 @@ export function ArenaAgentDrawer({
   onInspectReplay,
   onSendToTrade,
 }: ArenaAgentDrawerProps) {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -112,12 +114,12 @@ export function ArenaAgentDrawer({
     forwardTitle?: string;
   }> = [
     {
-      label: "Equity ($)",
+      label: t("ch.equity"),
       backtestVal: renderKpiValue(backtest, (k) => formatUsd(k.equity_usd)),
       forwardVal: renderKpiValue(forward, (k) => formatUsd(k.equity_usd)),
     },
     {
-      label: "Net R (n)",
+      label: t("th.netR"),
       backtestVal: renderKpiValue(
         backtest,
         (k) => `${formatR(k.net_r, 2)} (n=${k.trades_count})`
@@ -128,7 +130,7 @@ export function ArenaAgentDrawer({
       ),
     },
     {
-      label: "PnL (%)",
+      label: t("dw.pnl"),
       backtestVal: renderKpiValue(backtest, (k) =>
         formatSignedPctPoints(k.pnl_pct, 1)
       ),
@@ -137,21 +139,21 @@ export function ArenaAgentDrawer({
       ),
     },
     {
-      label: "TP1 Hit Rate",
+      label: t("dw.tp1"),
       backtestVal: renderKpiValue(backtest, (k) =>
         formatPct(k.tp1_hit_rate, 1)
       ),
       forwardVal: renderKpiValue(forward, (k) => formatPct(k.tp1_hit_rate, 1)),
     },
     {
-      label: "Net Win Rate",
+      label: t("dw.netWin"),
       backtestVal: renderKpiValue(backtest, (k) =>
         formatPct(k.win_rate_net, 1)
       ),
       forwardVal: renderKpiValue(forward, (k) => formatPct(k.win_rate_net, 1)),
     },
     {
-      label: "Max Drawdown",
+      label: t("dw.maxDd"),
       backtestVal: renderKpiValue(backtest, (k) =>
         k.max_drawdown_r !== null ? `${k.max_drawdown_r.toFixed(1)}R` : "—"
       ),
@@ -160,7 +162,7 @@ export function ArenaAgentDrawer({
       ),
     },
     {
-      label: "15m Avg Markout (R)",
+      label: t("dw.mk15"),
       backtestVal: formatMarkoutR(backtest?.avg_markout_15m_r, 2),
       forwardVal: formatMarkoutR(forward?.avg_markout_15m_r, 2),
       backtestClass: getMarkoutColorClass(backtest?.avg_markout_15m_r),
@@ -175,7 +177,7 @@ export function ArenaAgentDrawer({
           : undefined,
     },
     {
-      label: "1h Avg Markout (R)",
+      label: t("dw.mk1"),
       backtestVal: formatMarkoutR(backtest?.avg_markout_1h_r, 2),
       forwardVal: formatMarkoutR(forward?.avg_markout_1h_r, 2),
       backtestClass: getMarkoutColorClass(backtest?.avg_markout_1h_r),
@@ -190,7 +192,7 @@ export function ArenaAgentDrawer({
           : undefined,
     },
     {
-      label: "4h Avg Markout (R)",
+      label: t("dw.mk4"),
       backtestVal: formatMarkoutR(backtest?.avg_markout_4h_r, 2),
       forwardVal: formatMarkoutR(forward?.avg_markout_4h_r, 2),
       backtestClass: getMarkoutColorClass(backtest?.avg_markout_4h_r),
@@ -205,7 +207,7 @@ export function ArenaAgentDrawer({
           : undefined,
     },
     {
-      label: "Adverse Selection (1h)",
+      label: t("dw.adv"),
       backtestVal: formatAdverseSelectionSummary(
         backtest?.adverse_selection_rate_1h
       ).pctLabel,
@@ -234,7 +236,7 @@ export function ArenaAgentDrawer({
           : undefined,
     },
     {
-      label: "Trades / Blocked",
+      label: t("h.tradesBlocked"),
       backtestVal: renderKpiValue(
         backtest,
         (k) => `${k.trades_count} / ${k.blocked_count}`
@@ -272,7 +274,7 @@ export function ArenaAgentDrawer({
           {agent && <AgentAvatar slug={agent.slug} name={agent.name} size={64} />}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="pt-stamp">[ AGENT DOSSIER ]</span>
+              <span className="pt-stamp">{t("dw.stamp")}</span>
               {agent && (
                 <span
                   className={`pt-pill border ${
@@ -284,12 +286,12 @@ export function ArenaAgentDrawer({
                   {agent.guardrail_enabled ? (
                     <>
                       <ShieldCheck className="h-3 w-3" />
-                      <span>Guardrail ON</span>
+                      <span>{t("dw.gOn")}</span>
                     </>
                   ) : (
                     <>
                       <ShieldOff className="h-3 w-3" />
-                      <span>Guardrail OFF</span>
+                      <span>{t("dw.gOff")}</span>
                     </>
                   )}
                 </span>
@@ -299,7 +301,7 @@ export function ArenaAgentDrawer({
               id="agent-drawer-title"
               className="mt-1.5 font-serif text-2xl font-normal text-[var(--text-primary)]"
             >
-              {agent?.name ?? "Loading agent…"}
+              {agent?.name ?? t("dw.loadingAgent")}
             </h2>
             {agent?.style && (
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
@@ -311,7 +313,7 @@ export function ArenaAgentDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close agent detail drawer"
+            aria-label={t("dw.close")}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
           >
             <X className="h-4 w-4" />
@@ -323,7 +325,7 @@ export function ArenaAgentDrawer({
           {loading && (
             <div className="flex items-center gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-4 text-[var(--text-secondary)]">
               <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent)]" />
-              <span>Loading agent dossier…</span>
+              <span>{t("dw.loading")}</span>
             </div>
           )}
 
@@ -347,9 +349,8 @@ export function ArenaAgentDrawer({
             <div className="flex items-start gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] p-3 text-[var(--warn-text)]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                <strong>Small sample (n = {activeKpi.trades_count} &lt; 30):</strong>{" "}
-                Treat live forward stats cautiously until at least 30 trades
-                settle on the 1-minute simulator.
+                <strong>{t("dw.small", { n: activeKpi.trades_count })}</strong>{" "}
+                {t("dw.smallNote")}
               </span>
             </div>
           )}
@@ -358,19 +359,19 @@ export function ArenaAgentDrawer({
           <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
             <div className="border-b border-[var(--border-subtle)] px-3.5 py-2.5">
               <span className="pt-stamp">
-                [ 30-DAY BACKTEST VS. LIVE FORWARD TEST ]
+                {t("dw.cmp")}
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left font-mono text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    <th className="px-3.5 py-2 font-medium">Metric</th>
+                    <th className="px-3.5 py-2 font-medium">{t("dw.metric")}</th>
                     <th className="px-3.5 py-2 text-right font-medium">
-                      30d Backtest
+                      {t("bt.title")}
                     </th>
                     <th className="px-3.5 py-2 text-right font-medium text-[var(--accent)]">
-                      Live Forward
+                      {t("h.forward")}
                     </th>
                   </tr>
                 </thead>
@@ -407,21 +408,20 @@ export function ArenaAgentDrawer({
           <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
               <span className="pt-stamp">
-                [ ENTRY QUALITY ·{" "}
-                {activeMode === "forward" ? "LIVE FORWARD" : "30D BACKTEST"} ]
+                {t("dw.entryQuality", { mode: activeMode === "forward" ? t("h.forward") : t("bt.title") })}
               </span>
               <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
-                <TermTooltip term="markout" label="Markout" />
-                <TermTooltip term="adverse_selection" label="Adverse selection" />
+                <TermTooltip term="markout" label={t("g.helpMarkout")} />
+                <TermTooltip term="adverse_selection" label={t("g.helpAdverse")} />
               </div>
             </div>
 
             <div className="space-y-3 p-3.5">
               <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
                 {[
-                  { label: "15m avg", value: activeKpi?.avg_markout_15m_r },
-                  { label: "1h avg", value: activeKpi?.avg_markout_1h_r },
-                  { label: "4h avg", value: activeKpi?.avg_markout_4h_r },
+                  { label: t("dw.avg15"), value: activeKpi?.avg_markout_15m_r },
+                  { label: t("dw.avg1"), value: activeKpi?.avg_markout_1h_r },
+                  { label: t("dw.avg4"), value: activeKpi?.avg_markout_4h_r },
                 ].map((m) => {
                   const isMissing =
                     m.value === null ||
@@ -451,7 +451,7 @@ export function ArenaAgentDrawer({
               <div className="flex flex-wrap items-baseline justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5">
                 <div className="min-w-0">
                   <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Adverse selection (1h)
+                    {t("dw.adv")}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[var(--text-body)]">
                     {activeAdverse.caption ?? WAITING_FOR_MARKOUT_TOOLTIP}
@@ -481,8 +481,7 @@ export function ArenaAgentDrawer({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="pt-stamp">
-                [ SIGNAL HISTORY ({signals.length}) ·{" "}
-                {activeMode === "forward" ? "FORWARD" : "BACKTEST"} ]
+                {t("dw.history", { n: signals.length, mode: activeMode === "forward" ? t("h.forward") : t("bt.title") })}
               </span>
               {agent && signals.length > 0 && (
                 <button
@@ -491,14 +490,14 @@ export function ArenaAgentDrawer({
                   className="pt-btn-outline px-2.5 py-1 text-[11px]"
                 >
                   <Play className="h-3 w-3" />
-                  <span>Inspect replay</span>
+                  <span>{t("f.inspect")}</span>
                 </button>
               )}
             </div>
 
             {signals.length === 0 ? (
               <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-4 text-[var(--text-muted)]">
-                No signals recorded for this agent in {activeMode} mode yet.
+                {t("dw.noSignals", { mode: activeMode === "forward" ? t("h.forward") : t("bt.title") })}
               </div>
             ) : (
               <div className="space-y-2">
@@ -537,17 +536,17 @@ export function ArenaAgentDrawer({
                           type="button"
                           onClick={() => onInspectCitation(sig, "Entry")}
                           className="underline decoration-dotted underline-offset-4 hover:text-[var(--accent)]"
-                          title="Inspect CoinGecko source JSON"
+                          title={t("f.clickCitation")}
                         >
-                          Entry: {formatPrice(sig.entry_price)}
+                          {t("dw.entry")} {formatPrice(sig.entry_price)}
                         </button>
                         <button
                           type="button"
                           onClick={() => onInspectCitation(sig, "Stop Loss")}
                           className="text-[var(--loss-text)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent)]"
-                          title="Inspect CoinGecko source JSON"
+                          title={t("f.clickCitation")}
                         >
-                          SL: {formatPrice(sig.stop_loss)}
+                          {t("dw.sl")} {formatPrice(sig.stop_loss)}
                         </button>
                         {sig.realized_r !== null && sig.realized_r !== undefined && (
                           <button
@@ -558,7 +557,7 @@ export function ArenaAgentDrawer({
                                 ? "text-[var(--profit-text)]"
                                 : "text-[var(--loss-text)]"
                             }`}
-                            title="Inspect CoinGecko source JSON"
+                            title={t("f.clickCitation")}
                           >
                             {formatR(sig.realized_r, 2)}
                           </button>
@@ -578,8 +577,7 @@ export function ArenaAgentDrawer({
                           sig.coingecko_sources
                         ) && (
                           <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
-                            Note: {sig.symbol} candles are DEX spot prices from
-                            GeckoTerminal.
+                            {t("f.spot", { sym: sig.symbol })}
                           </p>
                         )}
 
@@ -591,7 +589,7 @@ export function ArenaAgentDrawer({
                             className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2 py-1 font-mono text-[10px] font-semibold text-[var(--accent)] hover:brightness-110"
                           >
                             <Play className="h-3 w-3" />
-                            <span>Inspect replay</span>
+                            <span>{t("f.inspect")}</span>
                           </button>
                         )}
                         <button
@@ -613,7 +611,7 @@ export function ArenaAgentDrawer({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] text-[var(--accent)] hover:border-[var(--accent)]"
                             >
-                              <span>Explorer (Devnet)</span>
+                              <span>{t("dw.explorer")}</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                             <button
@@ -621,7 +619,7 @@ export function ArenaAgentDrawer({
                               onClick={() => onInspectProof(sig)}
                               className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-1 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                             >
-                              Verify proof
+                              {t("f.verify")}
                             </button>
                           </>
                         )}
@@ -632,7 +630,7 @@ export function ArenaAgentDrawer({
                             onClick={() => onSendToTrade(sig)}
                             className="ml-auto inline-flex items-center gap-1 rounded-[4px] bg-[var(--accent-strong)] px-2.5 py-1 font-sans text-[11px] font-semibold text-black hover:brightness-105"
                           >
-                            <span>Send to Trade</span>
+                            <span>{t("f.send")}</span>
                             <ArrowRight className="h-3 w-3" />
                           </button>
                         )}

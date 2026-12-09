@@ -23,7 +23,7 @@ interface PanelTabsProps {
 export function PanelTabs({ tabs, active, onChange, ariaLabel, right, idPrefix }: PanelTabsProps) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4">
-      <div role="tablist" aria-label={ariaLabel} className="-mb-px flex min-w-0 gap-4 overflow-x-auto">
+      <div role="tablist" aria-label={ariaLabel} className="pt-no-scrollbar -mb-px flex min-w-0 gap-4 overflow-x-auto">
         {tabs.map((tab) => {
           const selected = tab.key === active;
           return (
