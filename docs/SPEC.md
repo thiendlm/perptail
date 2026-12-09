@@ -160,6 +160,24 @@ cannot be read, a failing **soft** `token_security` check says so (it never bloc
 
 `GET /api/case-studies` → contents of `docs/data/case-studies.json`.
 
+### Agent Arena (`/api/arena/*`, all with `attributions`)
+
+`GET /api/arena/overview?mode=forward|backtest` → `{mode, active_agents, live_since_utc,
+live_uptime_hours, total_signals, blocked_count, ai_rejected_count, estimated_risk_saved_pct,
+blocked_counterfactual_r, onchain_proofs_count, last_run_at, leaderboard:[{slug, name, style,
+guardrail_enabled, equity_usd, net_r, pnl_pct, tp1_hit_rate, win_rate_net, max_drawdown_r, sharpe,
+trades_count, n_trades, open_count, blocked_count, hold_count, small_sample, sample_note}]}`.
+`GET /api/arena/equity-curves?mode=` → `{series:[{slug, name, guardrail_enabled, points:[{t,
+equity_usd, cumulative_r, drawdown_r}]}]}`. `GET /api/arena/feed?mode=&agent=&status=&limit=` →
+`{signals:[{id, agent_slug, symbol, side, status (OPEN|BLOCKED|CLOSED_TP|CLOSED_SL|EXPIRED|HOLD),
+entry_price, entry_edges, stop_loss, targets, guardrail_passed, guardrail_reasons,
+coingecko_sources:[{source, endpoint, fetched_at_utc, metrics}], ai_decision, ai_rationale,
+proof_hash, canonical_payload_json, solana_tx_sig, solscan_url, realized_r, can_send_to_trade}]}`.
+`GET /api/arena/agents/{slug}?mode=` → strategy + `kpis:{forward, backtest}` + `trades`.
+`GET /api/arena/signals/{id}/trade-payload` → `{risk_request (POST /api/risk body), entry,
+stop, targets, ...}`; 409 unless the signal is a live OPEN one that passed the guardrail.
+Sample sizes are always labelled (`n_trades`, `small_sample` under 30). Details: `api/README.md`.
+
 ## Pages (web)
 
 1. **Monitor** — table/heatmap of funding APR across venues for hot perps, Solana venues

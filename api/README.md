@@ -59,6 +59,11 @@ seeded synthetic candles from `tests/parity_data.py`.
 | POST | `/api/risk` | sizing, liquidation, funding drag, checks, `blocked` |
 | GET | `/api/token-security?symbol=JUP` or `?address=<mint>` | Solana token security (GeckoTerminal token info): fields, checks, plain-English `verdict` |
 | GET | `/api/case-studies` | `docs/data/case-studies.json` |
+| GET | `/api/arena/overview?mode=forward\|backtest` | Agent Arena KPIs + leaderboard of the 5 agents |
+| GET | `/api/arena/equity-curves?mode=` | equity series per agent |
+| GET | `/api/arena/feed?mode=&agent=&status=&limit=50` | latest signals with sources, guardrail reasons, AI rationale, proof |
+| GET | `/api/arena/agents/{slug}?mode=` | one agent: strategy, backtest vs forward KPIs, trades |
+| GET | `/api/arena/signals/{id}/trade-payload` | an OPEN, guardrail-passed live signal in the Trade page format (409 otherwise) |
 
 Fields beyond the contract (safe to ignore): monitor `ticker`, `funding_interval_source`,
 `errors`; audit summary `closed`, `open`, `equity_r`, trade details (`fills`, `flags`,
@@ -279,3 +284,37 @@ check errs on the safe side.
   stop to entry, TP2 25 % and stop to TP1, TP3 25 %, 24h time stop), closed early at the
   next opposite signal, fees 0.02 % / 0.05 %, Binance funding history.
 - `latest` is the newest signal only while its trade is still open; otherwise `null`.
+
+## Agent Arena (`perptail.arena`)
+
+Five agents trade $10,000 each at 1 % risk per trade (1R = $100), on Pacifica rules
+(`risk.assess`, venue `pacifica`, 5x leverage capped by the market maximum).
+Universe: BTC, ETH, SOL, JUP, WIF, HYPE (`ARENA_UNIVERSE` overrides; keep it small).
+
+| Slug | Layer 1 (signal) | Simulator | Guardrail |
+|---|---|---|---|
+| `confluence-raw` | PerpTail Confluence defaults (15m + 30m) | `confluence.simulate` | off (logged) |
+| `confluence-guarded` | Confluence with 1h/4h filter, TP 1.2 / 2 / 3R, AI gate (live) | `confluence.simulate` | on |
+| `limit-pullback-raw` | two limits at EMA20 / EMA50 (15m), stop 1.5 ATR beyond EMA50, TP 1 / 2 / 3R | `engine.simulate` | off (logged) |
+| `limit-pullback-regime` | same setups, only with the 4h EMA50 vs EMA200 regime, AI gate (live) | `engine.simulate` | on |
+| `funding-longtail` | funding contrarian (+0.05 % / -0.03 % per 8h with RSI 70 / 30) and 20-bar volume breakouts on Solana tokens that pass token security (JUP, WIF) | `confluence.simulate` | on |
+
+```bash
+cd api
+uv run perptail-arena-backtest                 # 30 days, 1m candles, stores mode=backtest rows
+uv run perptail-arena-daemon --once            # one forward cycle (cron / launchd / tests)
+uv run perptail-arena-daemon                   # every 15 min, right after each 15m bar closes
+```
+
+State is SQLite (`ARENA_DB`, default `api/data/arena.db`, git-ignored; times ISO-8601 UTC).
+A forward cycle shares one market read between the agents, settles OPEN trades on 1m candles,
+decides new setups (signal -> AI gate -> hard guardrail), hashes each decision with canonical
+JSON + SHA-256 (`perptail.arena.proof`, byte-identical to `web/lib/proofOfCheck.ts`, shared test
+vector `tests/fixtures/proof_vector.json`) and sends a devnet Memo when `ARENA_DEVNET_KEYPAIR`
+is set. Provider errors (429, timeouts, RPC) are logged in `arena_runs.error_log`; the cycle
+continues. Re-running a cycle never duplicates a setup or an OPEN `(agent, symbol, side)`.
+
+Honest limits: the backtest has no AI gate (rows say `BYPASSED`) and uses today's token-security
+report; a setup the guardrail blocks is still simulated, only to show what blocking changed
+(`counterfactual`), and never enters equity. `net_r` is unweighted R (a `REDUCE_SIZE` trade moves
+equity by 0.5R). Every KPI block carries `n_trades` and `small_sample` (true under 30 trades).

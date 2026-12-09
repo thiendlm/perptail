@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -14,6 +15,8 @@ from fastapi.responses import JSONResponse
 
 from perptail import __version__
 from perptail.analyze import Analyzer
+from perptail.arena.service import STATUSES, ArenaService, NotTradable, UnknownAgent
+from perptail.arena.store import Store
 from perptail.attribution import sources_from_detail, with_attributions
 from perptail.audit import Auditor, AuditRequest
 from perptail.binance import Binance
@@ -47,6 +50,7 @@ class Services:
     coingecko: CoinGecko
     binance: Binance
     intervals: VenueIntervals | None = None
+    arena_db: str | Path | None = None  # Arena SQLite file (default ARENA_DB / api/data)
 
     def __post_init__(self) -> None:
         self.candles = CandleService(self.coingecko, self.binance)
@@ -54,6 +58,7 @@ class Services:
         self.auditor = Auditor(self.candles, self.binance)
         self.analyzer = Analyzer(self.candles, self.binance)
         self.token_security = TokenSecurity(self.coingecko)
+        self.arena = ArenaService(Store(self.arena_db))
 
 
 def create_app(
@@ -141,6 +146,11 @@ def create_app(
             result = svc().analyzer.analyze(symbol, tf, lookback_days)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
+        except UpstreamError as error:
+            if error.provider == "binance" and error.status == 400:
+                # Binance answers 400 for a symbol it does not list: not an outage.
+                return JSONResponse(status_code=404, content={"error": "unknown symbol"})
+            raise
         sources = sources_from_detail(result["source_detail"])
         sources |= sources_from_detail(result["history_candles"])
         if result["signals"]:
@@ -171,6 +181,49 @@ def create_app(
         if report["applicable"]:
             sources.add("geckoterminal")
         return with_attributions(report, sources)
+
+    # --- Agent Arena (data written by perptail-arena-daemon / perptail-arena-backtest) ------
+    def arena() -> ArenaService:
+        return svc().arena
+
+    @app.get("/api/arena/overview")
+    def arena_overview(mode: Literal["forward", "backtest"] = "forward") -> dict[str, Any]:
+        return with_attributions(arena().overview(mode), arena().sources(mode))
+
+    @app.get("/api/arena/equity-curves")
+    def arena_equity(mode: Literal["forward", "backtest"] = "forward") -> dict[str, Any]:
+        return with_attributions(arena().equity_curves(mode), arena().sources(mode))
+
+    @app.get("/api/arena/feed")
+    def arena_feed(mode: Literal["forward", "backtest"] = "forward", agent: str | None = None,
+                   status: str | None = None, limit: int = Query(50, ge=1, le=500)
+                   ) -> dict[str, Any]:
+        if status is not None and status not in STATUSES:
+            raise HTTPException(422, f"status must be one of {', '.join(STATUSES)}")
+        try:
+            payload = arena().feed(mode, agent or None, status or None, limit)
+        except UnknownAgent:
+            raise HTTPException(404, "unknown agent") from None
+        return with_attributions(payload, arena().sources(mode))
+
+    @app.get("/api/arena/agents/{slug}")
+    def arena_agent(slug: str, mode: Literal["forward", "backtest"] = "forward"
+                    ) -> dict[str, Any]:
+        try:
+            payload = arena().agent_detail(slug, mode)
+        except UnknownAgent:
+            raise HTTPException(404, "unknown agent") from None
+        return with_attributions(payload, arena().sources("forward") | arena().sources("backtest"))
+
+    @app.get("/api/arena/signals/{signal_id}/trade-payload")
+    def arena_trade_payload(signal_id: int) -> dict[str, Any]:
+        try:
+            payload = arena().trade_payload(signal_id)
+        except KeyError:
+            raise HTTPException(404, "unknown signal") from None
+        except NotTradable as error:
+            raise HTTPException(409, str(error)) from None
+        return with_attributions(payload, arena().sources("forward"))
 
     @app.get("/api/case-studies")
     def case_studies() -> Any:

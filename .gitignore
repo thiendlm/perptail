@@ -12,3 +12,7 @@ out/
 *.log
 .DS_Store
 api/.cache/
+
+# Arena SQLite (api/data/arena.db)
+api/data/*.db
+api/data/*.db-*

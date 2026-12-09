@@ -28,6 +28,7 @@ from solders.message import Message
 from solders.pubkey import Pubkey
 from solders.transaction import Transaction
 
+from perptail.arena.proof import canonical_json as _canonical_json
 from perptail.config import REPO_ROOT, setting
 
 logger = logging.getLogger(__name__)
@@ -42,9 +43,10 @@ DEFAULT_KEYPAIR_OUT = "~/.config/perptail/arena-devnet.json"
 def canonical_json(payload: dict[str, Any]) -> str:
     """Serialize ``payload`` with sorted keys and compact separators (UTF-8).
 
-    Matches ``canonicalizeJson`` in ``web/lib/proofOfCheck.ts`` for ASCII keys.
+    Matches ``canonicalizeJson`` in ``web/lib/proofOfCheck.ts`` for ASCII keys, including how
+    numbers print (``perptail.arena.proof``: ``1.0`` -> ``1``, ``1e-07`` -> ``1e-7``).
     """
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return _canonical_json(payload)
 
 
 def sha256_hex(text: str) -> str:
