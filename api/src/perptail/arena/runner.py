@@ -280,6 +280,7 @@ class Runner:
         self._tried.add(signal_id)
         meta = dict(fields["meta_json"])
         meta["proof_attempts"] = meta.get("proof_attempts", 0) + 1
+        meta["last_proof_attempt_at"] = to_iso(self.clock())
         sig = None
         try:
             sig = self.send_proof(json.loads(fields["canonical_payload_json"]))
@@ -289,7 +290,8 @@ class Runner:
         counts["proofs"] += int(bool(sig))
 
     def retry_proofs(self, counts: dict[str, int], errors: list[str]) -> None:
-        for row in self.store.missing_proofs(MAX_PROOF_ATTEMPTS + len(self._tried)):
+        for row in self.store.missing_proofs(MAX_PROOF_ATTEMPTS + len(self._tried),
+                                             self.clock()):
             if row["id"] in self._tried:
                 continue
             self.prove(row["id"], {"canonical_payload_json": row["canonical_payload_json"],
@@ -303,7 +305,9 @@ class Runner:
                             if r["status"].startswith("CLOSED") and r["realized_pnl_usd"]
                             is not None)
             last = ledger.equity_points(closed, to_iso(now) or "")[-1]
-            open_count = sum(r["status"] == "OPEN" for r in rows)
+            # filled open trades only, same meaning as the overview open_count
+            open_count = sum(r["status"] == "OPEN" and bool((r.get("meta") or {}).get(
+                "filled", True)) for r in rows)
             self.store.add_equity(agent_ids[spec.slug], "forward", to_iso(now) or "",
                                   last["equity_usd"], last["cumulative_r"], last["drawdown_r"],
                                   open_count)

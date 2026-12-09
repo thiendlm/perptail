@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from perptail.config import API_DIR, setting
+from perptail.models import to_ms
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS arena_agents (
@@ -87,6 +88,22 @@ CREATE TABLE IF NOT EXISTS arena_runs (
 
 # Stored exactly as hashed: never decoded (re-encoding could change a byte).
 RAW_TEXT = {"canonical_payload_json"}
+
+
+PROOF_FAST_ATTEMPTS = 5  # retried every cycle
+PROOF_RETRY_EVERY_MS = 60 * 60 * 1000  # then at most once an hour
+PROOF_GIVE_UP_MS = 48 * 60 * 60 * 1000  # and never later than 48 h after the signal
+
+
+def _proof_due(row: dict[str, Any], now_ms: int) -> bool:
+    """True when this unproven signal should get another proof attempt now."""
+    meta = row.get("meta") or {}
+    if meta.get("proof_attempts", 0) < PROOF_FAST_ATTEMPTS:
+        return True
+    if now_ms - to_ms(row["signal_time"]) > PROOF_GIVE_UP_MS:
+        return False
+    last = meta.get("last_proof_attempt_at")
+    return not last or now_ms - to_ms(last) >= PROOF_RETRY_EVERY_MS
 
 
 def utc_now() -> str:
@@ -223,13 +240,18 @@ class Store:
                 "SELECT 1 FROM arena_signals WHERE agent_id=? AND mode='forward' AND symbol=? "
                 "AND side=? AND status='OPEN'", (agent_id, symbol, side)).fetchone() is not None
 
-    def missing_proofs(self, limit: int = 5) -> list[dict[str, Any]]:
-        """Newest forward signals with a proof hash but no Solana signature (to retry)."""
+    def missing_proofs(self, limit: int = 5, now_ms: int | None = None) -> list[dict[str, Any]]:
+        """Newest forward signals with a proof hash but no Solana signature (to retry).
+
+        The first 5 attempts retry every cycle. After that a row is retried at most once an
+        hour (``meta.last_proof_attempt_at``) and abandoned 48 h after its signal_time.
+        """
+        now = now_ms if now_ms is not None else to_ms(utc_now())
         sql = self._signal_sql("WHERE s.mode='forward' AND s.solana_tx_sig IS NULL AND "
                                "s.canonical_payload_json IS NOT NULL ORDER BY s.id DESC")
         with self.connect() as conn:
             rows = [_decode(r) for r in conn.execute(sql)]
-        return [r for r in rows if (r.get("meta") or {}).get("proof_attempts", 0) < 5][:limit]
+        return [r for r in rows if _proof_due(r, now)][:limit]
 
     def source_tags(self, mode: str) -> set[str]:
         """Data sources ('coingecko', 'geckoterminal', 'binance') cited by a mode's signals."""
