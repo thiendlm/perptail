@@ -37,8 +37,8 @@ const WORKFLOW_MODULES = [
   {
     index: "04",
     stamp: "[ RISK GUARDRAIL ]",
-    title: "Size & Sign on Drift",
-    desc: "Verify liquidation buffer, funding drag, and 2% risk caps live—Drift devnet execution stays locked until every hard check passes.",
+    title: "Size & Sign on Solana",
+    desc: "Verify liquidation buffer, funding drag, and 2% risk caps live—Pacifica testnet (default) and Drift devnet (stale-oracle notice) stay locked until every hard check passes.",
     href: "/trade",
     cta: "Check risk",
   },
@@ -97,7 +97,8 @@ export default function HomePage() {
             <p className="text-[15px] leading-[1.6] text-[var(--text-body)]">
               PerpTail audits perpetual-futures trade signals on CoinGecko
               market data, exposes real fee and funding drag, and lets you sign
-              on Solana Drift devnet only when every hard guardrail passes.
+              on Pacifica testnet (default; Drift devnet tab shows a
+              stale-oracle notice) only when every hard guardrail passes.
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
