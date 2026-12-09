@@ -448,3 +448,75 @@ def test_synthetic_demo_export_parse_rate() -> None:
     stats = result["stats"]
     assert (stats["signals_rules"], stats["unparsed"], stats["updates_linked"]) == (8, 1, 5)
     assert stats["updates_orphan"] == 0 and len(result["senders"]) == 2
+
+
+# ---- AI gate regressions (live bug: the default model was retired -> 404 -> silent skip) ---
+
+WIF_JSON = {"is_signal": True, "symbol": "WIF", "side": "long", "entries": [0.12, 0.125],
+            "entry_now": False, "stop": 0.11, "targets": [0.135, 0.145]}
+WIF_TEXT = "Anh em để ý WIF nhé, vùng mua 0.12 đến 0.125, cắt lỗ 0.11, mục tiêu 0.135 rồi 0.145"
+
+
+def fake_gemini(handler_ok_for: str):
+    """Like the real API: the retired model is 404, the current one answers."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if handler_ok_for not in str(request.url):
+            return httpx.Response(404, json={"error": {"status": "NOT_FOUND"}})
+        parts = [{"text": json.dumps(WIF_JSON), "thoughtSignature": "abc"}]
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": parts}}]})
+    return handler
+
+
+def test_default_model_is_not_the_retired_one(monkeypatch) -> None:
+    for name in ("GEMINI_MODEL", "ARENA_LLM_MODEL"):
+        monkeypatch.setenv(name, "")
+    gate = GeminiGate("k", httpx.Client(transport=httpx.MockTransport(
+        fake_gemini("gemini-3-flash-preview"))))
+    assert gate.parse(WIF_TEXT) is not None
+    retired = GeminiGate("k", httpx.Client(transport=httpx.MockTransport(
+        fake_gemini("gemini-3-flash-preview"))), model="gemini-2.0-flash")
+    assert retired.parse(WIF_TEXT) is None
+
+
+def test_model_follows_env(monkeypatch) -> None:
+    monkeypatch.setenv("GEMINI_MODEL", "")
+    monkeypatch.setenv("ARENA_LLM_MODEL", "gemini-9-test")
+    assert GeminiGate("k")._model == "gemini-9-test"
+    monkeypatch.setenv("ARENA_LLM_MODEL", "claude-haiku-5-5")
+    assert GeminiGate("k")._model == "gemini-3-flash-preview"
+
+
+def test_ai_fills_the_free_text_row_with_thought_parts_in_the_answer() -> None:
+    gate = GeminiGate("k", httpx.Client(transport=httpx.MockTransport(
+        fake_gemini("gemini-3-flash-preview"))), model="gemini-3-flash-preview")
+    result = normalize([Message(1, at(1), WIF_TEXT)], gate=gate)
+    row = result.rows[0]
+    assert row["source"] == "ai" and result.stats["signals_ai"] == 1
+    assert row["parsed"]["targets"] == [0.135, 0.145]
+
+
+def test_ai_numbers_not_in_the_message_are_rejected(caplog) -> None:
+    invented = AiSignal(is_signal=True, symbol="WIF", side="long", entries=[0.12],
+                        stop=0.10, targets=[0.135])  # 0.10 is not in the text
+    with caplog.at_level("WARNING"):
+        row = normalize([Message(1, at(1), WIF_TEXT)], gate=FakeGate(invented)).rows[0]
+    assert row["source"] == "rules" and row["parsed"] is None
+    assert "not in the text" in caplog.text
+
+
+def test_http_failure_is_logged(caplog) -> None:
+    with caplog.at_level("WARNING"):
+        assert gemini(lambda request: httpx.Response(404)).parse("x") is None
+    assert "HTTP 404" in caplog.text
+
+
+def test_gemini_3_asks_for_minimal_thinking() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["config"] = json.loads(request.content)["generationConfig"]
+        return reply_with(WIF_JSON)
+
+    GeminiGate("k", httpx.Client(transport=httpx.MockTransport(handler)),
+               model="gemini-3-flash-preview").parse(WIF_TEXT)
+    assert seen["config"]["thinkingConfig"] == {"thinkingLevel": "minimal"}

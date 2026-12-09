@@ -1,5 +1,6 @@
 """Turn messages into confirmable rows: rules first, optional AI gate, then link updates."""
 
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -8,12 +9,13 @@ from typing import Any
 from perptail.audit import MAX_SIGNALS, Signal, check_levels
 from perptail.models import to_iso
 
-from .ai import AiSignal, Gate
+from .ai import AiSignal, Gate, ungrounded_numbers
 from .setup import SetupContext, parse_setup
 from .telegram import Message
 from .text import extract_numbers, lower
 from .update import UpdateAction, classify_update
 
+log = logging.getLogger(__name__)
 EXCERPT_CHARS = 200
 MAX_PARSE_CHARS = 3_000
 MAX_AI_CALLS = 25
@@ -236,7 +238,16 @@ def _ai_row(message: Message, text: str, gate: Gate | None, stats: dict[str, Any
         return None
     stats["ai_calls"] += 1
     result: AiSignal | None = gate.parse(text)
-    if result is None or not result.is_signal or not result.symbol or not result.side:
+    if result is None:
+        log.warning("AI gate: no usable answer for message %s", message.msg_id)
+        return None
+    if not result.is_signal or not result.symbol or not result.side:
+        log.info("AI gate: message %s judged not a signal (or no symbol/side)", message.msg_id)
+        return None
+    bad = ungrounded_numbers(result, text)
+    if bad:
+        log.warning("AI gate: message %s dropped, numbers not in the text: %s",
+                    message.msg_id, bad)
         return None
     draft = _draft(result.symbol, result.side, result.entries, result.entry_now, result.stop,
                    result.targets, None)
