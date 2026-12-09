@@ -17,13 +17,31 @@ interface PanelTabsProps {
   /** Optional controls aligned to the right of the tab row. */
   right?: ReactNode;
   idPrefix: string;
+  /** Wrap tabs onto two rows instead of clipping/scrolling horizontally (e.g. narrow panels in VI). */
+  wrap?: boolean;
 }
 
 /** Panel header: tab titles with counts and a lime underline on the active one. */
-export function PanelTabs({ tabs, active, onChange, ariaLabel, right, idPrefix }: PanelTabsProps) {
+export function PanelTabs({
+  tabs,
+  active,
+  onChange,
+  ariaLabel,
+  right,
+  idPrefix,
+  wrap = false,
+}: PanelTabsProps) {
   return (
     <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4">
-      <div role="tablist" aria-label={ariaLabel} className="pt-no-scrollbar -mb-px flex min-w-0 gap-4 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        className={
+          wrap
+            ? "-mb-px flex min-w-0 flex-wrap gap-x-3 gap-y-0"
+            : "pt-no-scrollbar -mb-px flex min-w-0 gap-4 overflow-x-auto"
+        }
+      >
         {tabs.map((tab) => {
           const selected = tab.key === active;
           return (
@@ -35,7 +53,9 @@ export function PanelTabs({ tabs, active, onChange, ariaLabel, right, idPrefix }
               aria-selected={selected}
               aria-controls={`${idPrefix}-panel`}
               onClick={() => onChange(tab.key)}
-              className={`shrink-0 whitespace-nowrap border-b-2 py-3 text-[13px] font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap border-b-2 font-medium transition-colors ${
+                wrap ? "py-2.5 text-xs" : "py-3 text-[13px]"
+              } ${
                 selected
                   ? "border-[var(--accent)] text-[var(--text-primary)]"
                   : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"

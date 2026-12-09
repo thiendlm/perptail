@@ -330,7 +330,24 @@ export function PacificaExecutionPanel({
       t("pa.levMax", { lev: leverage, sym: cleanSymbol, max: market.max_leverage })
     );
   }
-  disableReasons.push(...sized.problems.filter((p) => !disableReasons.includes(p)));
+  const localizeSizeProblem = (raw: string): string => {
+    if (raw === "Market not listed on Pacifica testnet.") {
+      return t("pa.notListed", { sym: cleanSymbol });
+    }
+    if (raw === "No mark price yet.") return t("pa.noMark");
+    if (raw === "No risk size yet: run the risk check first.") return t("pa.noRiskSize");
+    const lotMatch = /^Size rounds to 0 with lot size (.+)\.$/.exec(raw);
+    if (lotMatch?.[1]) return t("pa.roundsZero", { lot: lotMatch[1] });
+    const minMatch = /^Order value \$([\d.]+) is below Pacifica's \$([\d.]+) minimum\.$/.exec(raw);
+    if (minMatch?.[1] && minMatch[2]) {
+      return t("pa.belowMin", { val: minMatch[1], min: minMatch[2] });
+    }
+    return raw;
+  };
+  for (const p of sized.problems) {
+    const localized = localizeSizeProblem(p);
+    if (!disableReasons.includes(localized)) disableReasons.push(localized);
+  }
   if (!connected) disableReasons.push(t("pa.connectWallet"));
   else if (!signMessage) disableReasons.push(t("pa.noSign"));
   else if (registered !== true) disableReasons.push(t("pa.finishSetup"));
@@ -708,7 +725,14 @@ export function PacificaExecutionPanel({
           type="button"
           onClick={() => void execute()}
           disabled={!canExecute}
-          className="pt-btn-primary mt-3 w-full justify-center px-4 py-2.5 text-sm disabled:cursor-not-allowed"
+          aria-disabled={!canExecute}
+          className={
+            blocked
+              ? "mt-3 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--loss-text)]"
+              : !canExecute && busy === null
+                ? "mt-3 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)]"
+                : "pt-btn-primary mt-3 w-full justify-center px-4 py-2.5 text-sm"
+          }
         >
           {blocked ? (
             <>

@@ -44,10 +44,25 @@ import { ExecutionVenueTabs } from "@/components/ExecutionVenueTabs";
 import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
 import { carryHistoricalSetup, type CarriedSetup } from "@/lib/carryOver";
 
+function buildSafeLevelsAround(price: number): {
+  entry: string;
+  stop: string;
+  targets: string;
+} {
+  return {
+    entry: formatInputNumber(price),
+    stop: formatInputNumber(price * 0.97),
+    targets: `${formatInputNumber(price * 1.03)},${formatInputNumber(price * 1.06)}`,
+  };
+}
+
 function TradeContent() {
   const { t: tr } = useI18n();
   const searchParams = useSearchParams();
   const sourceParam = searchParams.get("from");
+  const hasQueryLevels = Boolean(
+    searchParams.get("entry") || searchParams.get("stop")
+  );
   // Audit, Analyzer, and Arena setups are past signals: re-anchor them on the live price.
   const isHistoricalSetup =
     searchParams.get("historical") === "1" ||
@@ -55,6 +70,7 @@ function TradeContent() {
     sourceParam === "analyzer" ||
     sourceParam === "arena";
   const [carried, setCarried] = useState<CarriedSetup | null>(null);
+  const [defaultAnchored, setDefaultAnchored] = useState(hasQueryLevels);
 
   const [symbol, setSymbol] = useState(
     (searchParams.get("symbol") ?? "SOL").toUpperCase()
@@ -112,6 +128,7 @@ function TradeContent() {
     if (qHold) setHoldHours(qHold);
     if (qVenue) setVenue(qVenue.toLowerCase());
     setCarried(null);
+    setDefaultAnchored(Boolean(qEntry || qStop));
   }, [searchParams]);
 
   const parsedTargets = useMemo(
@@ -210,6 +227,19 @@ function TradeContent() {
     }, 220);
     return () => window.clearTimeout(handle);
   }, [evaluateRisk]);
+
+  // Direct open without URL levels: anchor default entry/stop/targets on live market_price
+  // so /trade opens with a valid non-stale setup instead of immediately blocked.
+  useEffect(() => {
+    if (isHistoricalSetup || defaultAnchored || !risk?.market_price) return;
+    if (!Number.isFinite(risk.market_price) || risk.market_price <= 0) return;
+    if (risk.symbol?.toUpperCase() !== symbol.trim().toUpperCase()) return;
+    const seeded = buildSafeLevelsAround(risk.market_price);
+    setDefaultAnchored(true);
+    setEntry(seeded.entry);
+    setStop(seeded.stop);
+    setTargetsText(seeded.targets);
+  }, [isHistoricalSetup, defaultAnchored, risk, symbol]);
 
   // Historical setup: once /api/risk reports the live price, use it as the entry and keep
   // the stop / targets only where they are still on the correct side.
@@ -417,11 +447,27 @@ function TradeContent() {
             <button
               type="button"
               onClick={() => {
+                const livePx =
+                  risk?.symbol?.toUpperCase() === "SOL" &&
+                  risk.market_price &&
+                  Number.isFinite(risk.market_price) &&
+                  risk.market_price > 0
+                    ? risk.market_price
+                    : null;
                 setSymbol("SOL");
                 setSide("long");
-                setEntry("59.3");
-                setStop("57.5");
-                setTargetsText("61,63");
+                if (livePx !== null) {
+                  const seeded = buildSafeLevelsAround(livePx);
+                  setDefaultAnchored(true);
+                  setEntry(seeded.entry);
+                  setStop(seeded.stop);
+                  setTargetsText(seeded.targets);
+                } else {
+                  setDefaultAnchored(false);
+                  setEntry("59.3");
+                  setStop("57.5");
+                  setTargetsText("61,63");
+                }
                 setAccountUsd("1000");
                 setRiskPctDisplay("1.0");
                 setLeverage("10");
@@ -434,11 +480,21 @@ function TradeContent() {
             <button
               type="button"
               onClick={() => {
+                const livePx =
+                  risk?.symbol?.toUpperCase() === "SOL" &&
+                  risk.market_price &&
+                  Number.isFinite(risk.market_price) &&
+                  risk.market_price > 0
+                    ? risk.market_price
+                    : 59.3;
+                setDefaultAnchored(true);
                 setSymbol("SOL");
                 setSide("long");
-                setEntry("59.3");
-                setStop("55");
-                setTargetsText("61,63");
+                setEntry(formatInputNumber(livePx));
+                setStop(formatInputNumber(livePx * 0.92));
+                setTargetsText(
+                  `${formatInputNumber(livePx * 1.03)},${formatInputNumber(livePx * 1.06)}`
+                );
                 setAccountUsd("1000");
                 setRiskPctDisplay("3.0");
                 setLeverage("25");
@@ -453,9 +509,10 @@ function TradeContent() {
       </header>
 
       {/* Row 1: Parameters (left) + Position Sizing & Guardrail Verdict (right) */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-stretch">
         {/* Left: Risk Input Form */}
-        <section className="pt-card p-5 xl:col-span-5">
+        <section className="pt-card flex flex-col justify-between p-5 xl:col-span-5">
+          <div>
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
               {tr("tr.params")}
@@ -597,9 +654,10 @@ function TradeContent() {
                   autoComplete="off"
                   spellCheck={false}
                   value={entry}
-                  onChange={(e) =>
-                    setEntry(sanitizeDecimalInput(e.target.value))
-                  }
+                  onChange={(e) => {
+                    setDefaultAnchored(true);
+                    setEntry(sanitizeDecimalInput(e.target.value));
+                  }}
                   placeholder="59.3"
                   className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
@@ -615,9 +673,10 @@ function TradeContent() {
                   autoComplete="off"
                   spellCheck={false}
                   value={stop}
-                  onChange={(e) =>
-                    setStop(sanitizeDecimalInput(e.target.value))
-                  }
+                  onChange={(e) => {
+                    setDefaultAnchored(true);
+                    setStop(sanitizeDecimalInput(e.target.value));
+                  }}
                   placeholder="57.5"
                   className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
@@ -634,7 +693,10 @@ function TradeContent() {
                   autoComplete="off"
                   spellCheck={false}
                   value={targetsText}
-                  onChange={(e) => setTargetsText(e.target.value)}
+                  onChange={(e) => {
+                    setDefaultAnchored(true);
+                    setTargetsText(e.target.value);
+                  }}
                   placeholder="61, 63"
                   className="pt-input mt-1.5 w-full font-mono tabular-nums"
                 />
@@ -664,6 +726,29 @@ function TradeContent() {
               <span>{error}</span>
             </div>
           )}
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] text-xs">
+            <div className="bg-[var(--bg-surface-2)] px-3 py-2.5">
+              <div className="text-[var(--text-secondary)]">{tr("tr.livePrice")}</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+                {risk?.market_price ? formatPrice(risk.market_price) : "—"}
+              </div>
+            </div>
+            <div className="bg-[var(--bg-surface-2)] px-3 py-2.5">
+              <div className="text-[var(--text-secondary)]">{tr("tr.riskBudget")}</div>
+              <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+                {risk?.risk_usd !== undefined
+                  ? formatUsd(risk.risk_usd)
+                  : Number.isFinite(parseDecimal(accountUsd)) &&
+                      Number.isFinite(parseDecimal(riskPctDisplay))
+                    ? formatUsd(
+                        (parseDecimal(accountUsd) * parseDecimal(riskPctDisplay)) / 100
+                      )
+                    : "—"}
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* Right: Sizing Metrics + Guardrail Checks */}
@@ -846,7 +931,7 @@ function TradeContent() {
                 </span>
               )}
             </div>
-            <ul className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)]">
+            <ul className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2">
               {positionRiskChecks.map((check) => {
                 const isInfo = check.info === true;
                 const isHard = check.hard !== false;
@@ -861,19 +946,19 @@ function TradeContent() {
                 return (
                   <li
                     key={check.id}
-                    className={`flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs ${rowTone}`}
+                    className={`flex items-start justify-between gap-2.5 px-3 py-2.5 text-xs ${rowTone}`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2">
                       {isInfo ? (
-                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                       ) : check.ok ? (
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--profit-text)]" />
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--profit-text)]" />
                       ) : isHard ? (
-                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--loss-text)]" />
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--loss-text)]" />
                       ) : (
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warn-text)]" />
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn-text)]" />
                       )}
-                      <span className="leading-relaxed">{check.message}</span>
+                      <span className="leading-snug">{check.message}</span>
                     </div>
                     <span
                       className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
@@ -944,7 +1029,7 @@ export default function TradePage() {
     <Suspense
       fallback={
         <div className="pt-card p-6 text-sm text-[var(--text-muted)]">
-          Loading Risk Guardrail &amp; Drift Devnet Trade screen…
+          Loading Risk Guardrail &amp; Solana Execution screen…
         </div>
       }
     >

@@ -42,6 +42,34 @@ function truncateAddress(addr: string): string {
   return `${addr.slice(0, 6)}…${addr.slice(-6)}`;
 }
 
+function formatVerdictHeadline(
+  security: NormalizedTokenSecurity,
+  t: TFunction
+): string | null {
+  const raw = security.verdictLines[0];
+  if (!raw) return null;
+  const cautionMatch = /^CAUTION:\s*(\d+)\s+warning/i.exec(raw);
+  if (cautionMatch) {
+    return t("sec.verdictCaution", { n: cautionMatch[1]! });
+  }
+  const blockMatch = /^BLOCK:\s*(\d+)/i.exec(raw);
+  if (blockMatch) {
+    return t("sec.verdictBlock", { n: blockMatch[1]! });
+  }
+  if (/^(PASS:|No red flags|No security flags)/i.test(raw)) {
+    return t("sec.verdictPass");
+  }
+  if (security.verdict === "warn") {
+    const n = security.checks.filter((c) => !c.ok && !c.info).length;
+    if (n > 0) return t("sec.verdictCaution", { n });
+  }
+  if (security.verdict === "danger") {
+    const n = security.checks.filter((c) => !c.ok && c.hard !== false && !c.info).length;
+    if (n > 0) return t("sec.verdictBlock", { n });
+  }
+  return raw;
+}
+
 /**
  * Dedicated "Token security (Solana)" panel on the Trade page.
  * Displays on-chain honeypot, mint/freeze authority, GT score, and holder concentration checks,
@@ -262,7 +290,7 @@ export function TokenSecurityPanel({
                     : "border-[var(--border-subtle)] bg-[var(--bg-void)] text-[var(--text-body)]"
               }`}
             >
-              {security.verdictLines[0]}
+              {formatVerdictHeadline(security, t)}
             </div>
           )}
 

@@ -19,7 +19,6 @@ import type {
 } from "@/lib/types";
 import {
   formatInputNumber,
-  formatLosingBookGap,
   formatPct,
   formatPrice,
   formatR,
@@ -516,7 +515,13 @@ function AnalyzerContent() {
                       })}
                     </div>
                   ) : (
-                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">{formatLosingBookGap(history)}</div>
+                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
+                      {t("an.losingGap", {
+                        c: formatR(history.claimed_r_total),
+                        r: formatR(history.real_r_total),
+                        g: getRGapTotal(history).toFixed(2),
+                      })}
+                    </div>
                   )}
                 </div>
 

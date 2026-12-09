@@ -358,7 +358,16 @@ export function ImpactPanel({
         )}
       </div>
       <p className="max-w-prose text-[13px] leading-relaxed text-[var(--text-body)]">
-        {loading ? t("im.evaluating") : display.summary}
+        {loading
+          ? t("im.evaluating")
+          : display.blockedCount === 0
+            ? t("im.noneBlocked")
+            : display.counterfactualLabel
+              ? t("im.blockedSettled", {
+                  n: display.blockedCount,
+                  r: `${display.counterfactualLabel}${display.counterfactualN ? ` (n=${display.counterfactualN})` : ""}`,
+                })
+              : t("im.blockedUnknown", { n: display.blockedCount })}
       </p>
       {!loading && display.riskAtStakePct !== null && (
         <p title={display.riskAtStakeBasis ?? undefined} className="text-xs text-[var(--text-muted)]">
@@ -528,6 +537,7 @@ export function DecisionList({
         tabs={tabs}
         active={statusKey}
         onChange={setStatusKey}
+        wrap
       />
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2">
         <select
@@ -640,7 +650,7 @@ function DecisionRow({
     rightValue = formatR(sig.realized_r, 2);
     rightClass = toneClass(sig.realized_r);
   } else {
-    rightValue = status === "OPEN" ? "open" : "—";
+    rightValue = status === "OPEN" ? t("f.openStatus") : "—";
     rightClass = "text-[var(--text-muted)]";
   }
 

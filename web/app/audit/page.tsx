@@ -17,7 +17,6 @@ import type {
 import {
   formatHoldDuration,
   formatInputNumber,
-  formatLosingBookGap,
   formatPct,
   formatPrice,
   formatR,
@@ -322,7 +321,11 @@ export default function AuditPage() {
                 <span className="font-mono">{activeCaseStudy.period}</span>
               </div>
               <h2 className="mt-1.5 font-serif text-2xl font-normal text-[var(--text-primary)]">
-                {activeCaseStudy.name}
+                {activeCaseStudy.id === "caller-a"
+                  ? tr("cs.callerA.name")
+                  : activeCaseStudy.id === "indicator-b"
+                    ? tr("cs.indicatorB.name")
+                    : activeCaseStudy.name}
               </h2>
             </div>
             {activeCaseStudy.real.inflation_x !== undefined && (
@@ -345,7 +348,11 @@ export default function AuditPage() {
                     : "—"}
               </div>
               <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                {activeCaseStudy.claimed.how}
+                {activeCaseStudy.id === "caller-a"
+                  ? tr("cs.callerA.how")
+                  : activeCaseStudy.id === "indicator-b"
+                    ? tr("cs.indicatorB.how")
+                    : activeCaseStudy.claimed.how}
               </div>
             </div>
 
@@ -409,7 +416,9 @@ export default function AuditPage() {
                 </>
               ) : (
                 <div className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {activeCaseStudy.notes?.[0] ?? tr("au.noNotes")}
+                  {activeCaseStudy.id === "caller-a"
+                    ? tr("cs.callerA.note")
+                    : activeCaseStudy.notes?.[0] ?? tr("au.noNotes")}
                 </div>
               )}
             </div>
@@ -417,7 +426,7 @@ export default function AuditPage() {
 
           {caseStudies?.note && (
             <p className="mt-3 max-w-md text-xs text-[var(--text-muted)]">
-              {tr("au.provenance")} {caseStudies.note}
+              {tr("au.provenance")} {tr("h.anonNote")}
             </p>
           )}
         </section>
@@ -645,7 +654,11 @@ export default function AuditPage() {
                     </>
                   ) : (
                     <div className="mt-1.5 font-mono text-xs font-semibold leading-snug tabular-nums text-[var(--loss-text)]">
-                      {formatLosingBookGap(summary)}
+                      {tr("an.losingGap", {
+                        c: formatR(summary.claimed_r_total),
+                        r: formatR(summary.real_r_total),
+                        g: getRGapTotal(summary).toFixed(2),
+                      })}
                     </div>
                   )
                 ) : (

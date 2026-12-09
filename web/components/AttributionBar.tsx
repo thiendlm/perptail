@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import type { Attribution } from "@/lib/types";
 import { dedupeAttributions } from "@/lib/attribution";
+import { useI18n, type TFunction } from "@/lib/i18n";
 
 interface AttributionBarProps {
   items: Attribution[];
@@ -12,8 +13,35 @@ interface AttributionBarProps {
 }
 
 /**
+ * Translates complementary non-CoinGecko API labels while keeping required
+ * CoinGecko and GeckoTerminal attributions verbatim in English.
+ */
+function formatAttributionText(item: Attribution, t: TFunction): string {
+  const lower = item.text.toLowerCase();
+  if (lower.includes("coingecko api") || lower.includes("geckoterminal")) {
+    return item.text;
+  }
+  if (
+    item.source === "venue-api" ||
+    lower.includes("funding intervals from the binance")
+  ) {
+    return t("attr.venueApi");
+  }
+  if (lower.includes("complementary data from the binance")) {
+    return t("attr.binance");
+  }
+  if (lower.includes("fallback candles by binance")) {
+    return t("attr.binanceFallback");
+  }
+  if (lower.includes("funding by binance")) {
+    return t("attr.fundingBinance");
+  }
+  return item.text;
+}
+
+/**
  * Renders one or more API-provided attributions ({ text, url }) generically.
- * Keeps CoinGecko / GeckoTerminal links prominent and Binance-fallback labels distinct.
+ * Keeps CoinGecko / GeckoTerminal links verbatim in English and translates complementary labels.
  */
 export function AttributionBar({
   items,
@@ -21,6 +49,7 @@ export function AttributionBar({
   bordered = false,
   className = "",
 }: AttributionBarProps) {
+  const { t } = useI18n();
   const deduped = dedupeAttributions(items);
   if (deduped.length === 0) return null;
 
@@ -36,6 +65,7 @@ export function AttributionBar({
           item.source === "venue-api" ||
           item.text.toLowerCase().includes("binance") ||
           item.text.toLowerCase().includes("not coingecko");
+        const label = formatAttributionText(item, t);
         const colorClass = isNonCoinGecko
           ? "text-[var(--warn-text)]"
           : "text-[var(--accent)]";
@@ -52,7 +82,7 @@ export function AttributionBar({
               rel="noopener noreferrer"
               className={`inline font-sans font-medium leading-snug transition-opacity duration-150 hover:underline ${colorClass} ${boxClass}`}
             >
-              <span>{item.text}</span>
+              <span>{label}</span>
               <ExternalLink className="ml-1 inline-block h-3 w-3 align-[-2px]" />
             </a>
           );
@@ -63,7 +93,7 @@ export function AttributionBar({
             key={item.text}
             className={`inline-flex items-center gap-1 font-sans font-medium ${colorClass} ${boxClass}`}
           >
-            <span>{item.text}</span>
+            <span>{label}</span>
           </span>
         );
       })}

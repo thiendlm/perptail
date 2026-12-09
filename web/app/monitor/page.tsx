@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   RefreshCw,
+  ArrowRight,
   ArrowUpDown,
   Search,
   AlertTriangle,
@@ -97,6 +98,8 @@ export default function MonitorPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [countdown, setCountdown] = useState(AUTO_REFRESH_SECONDS);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const matrixWrapRef = useRef<HTMLDivElement | null>(null);
+  const [matrixOverflows, setMatrixOverflows] = useState(false);
 
   const loadMonitor = useCallback(async () => {
     setLoading(true);
@@ -215,6 +218,16 @@ export default function MonitorPage() {
     attribution: data?.attribution,
     fallback: [COINGECKO_API_ATTRIBUTION],
   });
+
+  useEffect(() => {
+    const el = matrixWrapRef.current;
+    if (!el) return;
+    const check = () => setMatrixOverflows(el.scrollWidth > el.clientWidth + 4);
+    check();
+    const obs = new ResizeObserver(check);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [venueColumns.length, sortedRows.length]);
 
   return (
     <div className="space-y-8">
@@ -407,9 +420,17 @@ export default function MonitorPage() {
       {/* Funding APR Heatmap Table */}
       <section className="pt-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-            {t("m.matrix")}
-          </h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+              {t("m.matrix")}
+            </h2>
+            {matrixOverflows && (
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                <span>{t("m.scrollHint")}</span>
+                <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-[var(--profit-border)] bg-[var(--profit-bg)]" />
@@ -436,18 +457,20 @@ export default function MonitorPage() {
             <span>{t("m.fetching")}</span>
           </div>
         ) : (
-          <div className="pt-scroll overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+          <div ref={matrixWrapRef} className="pt-scroll overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
-                  <th className="px-5 py-3 font-medium">{t("m.coin")}</th>
-                  <th className="px-3 py-3 text-right font-medium">
+                  <th className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3 font-medium">
+                    {t("m.coin")}
+                  </th>
+                  <th className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                     {t("m.maxSpread")}
                   </th>
                   {venueColumns.map((col) => (
                     <th
                       key={col.exchange_id}
-                      className={`px-3 py-3 text-right font-medium ${
+                      className={`px-2 py-3 text-right font-medium ${
                         col.is_solana
                           ? "border-x border-[var(--solana-border)] bg-[var(--solana-bg)]"
                           : ""
@@ -465,7 +488,9 @@ export default function MonitorPage() {
                       </div>
                     </th>
                   ))}
-                  <th className="px-5 py-3 text-right font-medium">{t("m.chart")}</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium sm:sticky sm:right-0 sm:z-10 sm:border-l sm:border-[var(--border-subtle)] sm:bg-[var(--bg-surface-2)]">
+                    {t("m.chart")}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -474,17 +499,20 @@ export default function MonitorPage() {
                     row.venues.map((v) => [v.exchange_id, v])
                   );
                   const isSelected = activeRow?.symbol === row.symbol;
+                  const stickyRowBg = isSelected
+                    ? "bg-[var(--bg-surface-2)]"
+                    : "bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-2)]";
                   return (
                     <tr
                       key={row.symbol}
                       onClick={() => setSelectedSymbol(row.symbol)}
-                      className={`cursor-pointer transition-colors duration-150 focus-within:bg-[var(--bg-surface-2)] ${
+                      className={`group cursor-pointer transition-colors duration-150 focus-within:bg-[var(--bg-surface-2)] ${
                         isSelected
                           ? "bg-[var(--bg-surface-2)]"
-                          : "hover:bg-[var(--bg-surface-3)]/50"
+                          : "hover:bg-[var(--bg-surface-2)]"
                       }`}
                     >
-                      <td className="px-5 py-3.5">
+                      <td className={`sticky left-0 z-10 border-r border-[var(--border-subtle)] px-4 py-3 ${stickyRowBg}`}>
                         <button
                           type="button"
                           aria-pressed={isSelected}
@@ -493,12 +521,12 @@ export default function MonitorPage() {
                         >
                           {row.symbol}
                         </button>
-                        <div className="max-w-[195px] truncate text-xs text-[var(--text-muted)]">
+                        <div className="max-w-[140px] truncate text-xs text-[var(--text-muted)]">
                           {row.note}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3.5 text-right font-mono text-sm font-semibold tabular-nums text-[var(--accent)]">
+                      <td className="whitespace-nowrap px-2.5 py-3 text-right font-mono text-sm font-semibold tabular-nums text-[var(--accent)]">
                         {formatPct(row.max_funding_spread_apr, 1)}
                       </td>
 
@@ -508,7 +536,7 @@ export default function MonitorPage() {
                           return (
                             <td
                               key={col.exchange_id}
-                              className={`px-3 py-3.5 text-right font-mono text-xs text-[var(--text-muted)] ${
+                              className={`px-2 py-3 text-right font-mono text-xs text-[var(--text-muted)] ${
                                 col.is_solana ? "border-x border-[var(--border-subtle)]" : ""
                               }`}
                             >
@@ -527,7 +555,7 @@ export default function MonitorPage() {
                         return (
                           <td
                             key={col.exchange_id}
-                            className={`px-2 py-2.5 text-right ${
+                            className={`px-1.5 py-2 text-right ${
                               col.is_solana ? "border-x border-[var(--border-subtle)]" : ""
                             }`}
                           >
@@ -545,7 +573,7 @@ export default function MonitorPage() {
                                   ? "var(--border-muted)"
                                   : style.border,
                               }}
-                              className={`inline-block min-w-[116px] border px-2.5 py-1.5 text-right ${
+                              className={`inline-block min-w-[98px] border px-2 py-1.5 text-right ${
                                 isIlliquid ? "border-dashed" : ""
                               }`}
                             >
@@ -562,11 +590,11 @@ export default function MonitorPage() {
                         );
                       })}
 
-                      <td className="px-5 py-3.5 text-right">
+                      <td className={`whitespace-nowrap px-4 py-3 text-right sm:sticky sm:right-0 sm:z-10 sm:border-l sm:border-[var(--border-subtle)] ${stickyRowBg}`}>
                         <Link
                           href={`/analyzer?symbol=${encodeURIComponent(row.symbol)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="pt-btn-ghost px-3 py-1.5 text-xs uppercase tracking-[0.08em]"
+                          className="pt-btn-ghost px-2.5 py-1.5 text-xs uppercase tracking-[0.06em]"
                         >
                           {t("m.analyze")}
                         </Link>

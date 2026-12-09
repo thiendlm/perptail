@@ -257,62 +257,62 @@ export default function HomePage() {
 
       {/* Lead section: Live Agent Arena (live, regenerable numbers) */}
       <section className="space-y-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              {arenaOverview?.live_since_utc && (
-                <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  {tr("h.liveSince", { time: formatUtcTime(arenaOverview.live_since_utc) })}
-                </span>
-              )}
+        <div className="space-y-2.5">
+          {arenaOverview?.live_since_utc && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                {tr("h.liveSince", { time: formatUtcTime(arenaOverview.live_since_utc) })}
+              </span>
             </div>
+          )}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <h2 className="pt-display text-[32px] leading-[1.08] sm:text-[42px]">
               {tr("a.h1a")} <em className="pt-accent-word">{tr("a.h1b")}</em> {tr("a.h1c")}
             </h2>
-            <p className="mt-2 max-w-[65ch] text-sm text-[var(--text-secondary)]">
-              {tr("h.figures")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={tr("h.previewMode")}
-              className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setArenaMode("forward")}
-                aria-pressed={arenaMode === "forward"}
-                className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
-                  arenaMode === "forward"
-                    ? "bg-[var(--accent-strong)] text-black"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+            <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+              <div
+                role="group"
+                aria-label={tr("h.previewMode")}
+                className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
               >
-                {tr("h.forward")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setArenaMode("backtest")}
-                aria-pressed={arenaMode === "backtest"}
-                className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
-                  arenaMode === "backtest"
-                    ? "bg-[var(--accent-strong)] text-black"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
+                <button
+                  type="button"
+                  onClick={() => setArenaMode("forward")}
+                  aria-pressed={arenaMode === "forward"}
+                  className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                    arenaMode === "forward"
+                      ? "bg-[var(--accent-strong)] text-black"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {tr("h.forward")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArenaMode("backtest")}
+                  aria-pressed={arenaMode === "backtest"}
+                  className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                    arenaMode === "backtest"
+                      ? "bg-[var(--accent-strong)] text-black"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {tr("bt.title")}
+                </button>
+              </div>
+              <Link
+                href="/arena"
+                className="pt-btn-outline shrink-0 px-4 py-2 text-xs"
               >
-                {tr("bt.title")}
-              </button>
+                <span>{tr("h.fullArena")}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
-            <Link
-              href="/arena"
-              className="pt-btn-outline shrink-0 px-4 py-2 text-xs"
-            >
-              <span>{tr("h.fullArena")}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
           </div>
+          <p className="max-w-[65ch] text-sm text-[var(--text-secondary)]">
+            {tr("h.figures")}
+          </p>
         </div>
 
         {!envFixtureMode && arenaDemoPreview && (
@@ -432,9 +432,11 @@ export default function HomePage() {
                   {blockedDisplay.counterfactualLabel}
                   {blockedDisplay.tone === "avoided_loss"
                     ? ` ${tr("im.avoided")}`
-                    : blockedDisplay.caveat
-                      ? ` — ${blockedDisplay.caveat}`
-                      : ""}
+                    : blockedDisplay.tone === "missed_gain"
+                      ? ` — ${tr("im.missedGain")}`
+                      : blockedDisplay.caveat
+                        ? ` — ${blockedDisplay.caveat}`
+                        : ""}
                 </span>
               )}
             </div>
@@ -442,7 +444,14 @@ export default function HomePage() {
             <p className="mt-1.5 text-xs leading-snug text-[var(--text-body)]">
               {arenaLoading
                 ? tr("im.evaluating")
-                : blockedDisplay.summary}
+                : blockedDisplay.blockedCount === 0
+                  ? tr("im.noneBlocked")
+                  : blockedDisplay.counterfactualLabel
+                    ? tr("im.blockedSettled", {
+                        n: blockedDisplay.blockedCount,
+                        r: `${blockedDisplay.counterfactualLabel}${blockedDisplay.counterfactualN ? ` (n=${blockedDisplay.counterfactualN})` : ""}`,
+                      })
+                    : tr("im.blockedUnknown", { n: blockedDisplay.blockedCount })}
             </p>
 
             {!arenaLoading && blockedDisplay.riskAtStakePct !== null && (
@@ -780,7 +789,7 @@ export default function HomePage() {
               </p>
               {callerA?.notes?.[0] && (
                 <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                  {callerA.notes[0]}
+                  {tr("cs.callerA.note")}
                 </p>
               )}
             </div>
@@ -841,7 +850,7 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <p className="max-w-[65ch]">
             {tr("h.aggregated")}.{" "}
-            {caseStudies?.note ?? tr("h.anonNote")}
+            {tr("h.anonNote")}
           </p>
           <AttributionBar items={[COINGECKO_API_ATTRIBUTION]} />
         </div>

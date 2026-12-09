@@ -646,6 +646,7 @@ export default function ArenaPage() {
             ariaLabel={t("bt.title")}
             active={btTab}
             onChange={setBtTab}
+            wrap
             tabs={[
               { key: "equity", label: t("bt.equity") },
               { key: "leaderboard", label: t("bt.leaderboard"), count: rankedBacktest.length },
