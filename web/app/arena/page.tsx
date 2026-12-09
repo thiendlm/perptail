@@ -1063,6 +1063,9 @@ export default function ArenaPage() {
                   {sig.ai_rationale && (
                     <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-body)]">
                       {sig.ai_rationale}
+                      <span className="ml-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                              {sig.ai_fallback ? "[ deterministic ]" : sig.ai_model ? `[ ${sig.ai_model} ]` : ""}
+                            </span>
                     </p>
                   )}
 

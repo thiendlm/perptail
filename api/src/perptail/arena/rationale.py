@@ -27,13 +27,20 @@ from typing import Any, Literal
 import httpx
 
 from perptail.config import setting
+from perptail.gemini import (
+    API_BASE as GEMINI_API_BASE,
+)
+from perptail.gemini import (
+    TIMEOUT_SECONDS,
+    explicit_model,
+    generate,
+)
 
 logger = logging.getLogger(__name__)
 
 Decision = Literal["APPROVE", "REJECT", "REDUCE_SIZE", "BYPASSED"]
 Provider = Literal["gemini", "anthropic"]
 
-GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 GEMINI_MODELS_URL = f"{GEMINI_API_BASE}/models"
 GEMINI_MAX_LIST_PAGES = 5
 
@@ -42,7 +49,6 @@ ANTHROPIC_VERSION = "2023-06-01"
 DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5"
 DEFAULT_MODEL = DEFAULT_ANTHROPIC_MODEL  # kept for backwards-compatible imports
 
-TIMEOUT_SECONDS = 15.0
 MAX_SENTENCES = 3
 DEFAULT_MAX_CALLS_PER_CYCLE = 10
 MAX_CALLS_PER_AGENT_PER_CYCLE = 1
@@ -413,6 +419,7 @@ def _fallback(
         "decision": "APPROVE",
         "rationale": _deterministic_rationale(agent_slug, candidate, snapshot),
         "model": None,
+        "fallback": True,
     }
 
 
@@ -428,32 +435,6 @@ def _extract_anthropic_text(payload: Any) -> str | None:
         if isinstance(block, dict)
         and block.get("type") == "text"
         and isinstance(block.get("text"), str)
-    ]
-    return "\n".join(texts).strip() if texts else None
-
-
-def _extract_gemini_text(payload: Any) -> str | None:
-    """Extract non-thought text parts from a Gemini generateContent response."""
-    if not isinstance(payload, dict):
-        return None
-    candidates = payload.get("candidates")
-    if not isinstance(candidates, list) or not candidates:
-        return None
-    first = candidates[0]
-    if not isinstance(first, dict):
-        return None
-    content = first.get("content")
-    if not isinstance(content, dict):
-        return None
-    parts = content.get("parts")
-    if not isinstance(parts, list):
-        return None
-    texts = [
-        part["text"]
-        for part in parts
-        if isinstance(part, dict)
-        and not part.get("thought")
-        and isinstance(part.get("text"), str)
     ]
     return "\n".join(texts).strip() if texts else None
 
@@ -515,9 +496,9 @@ def _resolve_gemini_model(
     budget: CycleBudget | None,
 ) -> tuple[str | None, bool]:
     """Return ``(model_id, is_auto)`` from ``ARENA_LLM_MODEL`` or cached ``ListModels``."""
-    explicit = setting("ARENA_LLM_MODEL", "").strip()
+    explicit = explicit_model()
     if explicit:
-        return explicit.removeprefix("models/").strip() or None, False
+        return explicit, False
 
     fingerprint = _key_fingerprint(api_key)
     cached = _GEMINI_MODEL_CACHE.get(fingerprint)
@@ -575,20 +556,6 @@ def _mark_auto_model_unhealthy(api_key: str, model: str) -> None:
     _GEMINI_SKIPPED_MODELS.setdefault(fingerprint, set()).add(model)
 
 
-def _gemini_thinking_config(model_id: str) -> dict[str, Any] | None:
-    """Keep thinking light on 2.5/3+ Flash models so replies stay within the 15 s timeout."""
-    match = _GEMINI_VERSION_RE.match(model_id.lower())
-    if not match:
-        return None
-    major = int(match.group(1))
-    minor = int(match.group(2)) if match.group(2) is not None else 0
-    if major >= 3:
-        return {"thinkingLevel": "LOW"}
-    if (major, minor) == (2, 5):
-        return {"thinkingBudget": 0}
-    return None
-
-
 def _call_gemini(
     api_key: str,
     agent_slug: str,
@@ -596,7 +563,7 @@ def _call_gemini(
     http: httpx.Client,
     budget: CycleBudget | None,
 ) -> tuple[str | None, str | None]:
-    """Call Gemini REST generateContent with JSON responseSchema; return (raw_text, model)."""
+    """Call Gemini through the shared client; return (raw_text, model) or (None, None)."""
     model, is_auto = _resolve_gemini_model(api_key, http, budget)
     if not model:
         return None, None
@@ -604,60 +571,18 @@ def _call_gemini(
     if budget is not None:
         budget.record_call(agent_slug)
 
-    url = f"{GEMINI_API_BASE}/models/{model}:generateContent"
-    headers = {
-        "x-goog-api-key": api_key,
-        "content-type": "application/json",
-    }
-    generation_config: dict[str, Any] = {
-        "temperature": 0.0,
-        "maxOutputTokens": 1024,
-        "responseMimeType": "application/json",
-        "responseSchema": GEMINI_RESPONSE_SCHEMA,
-    }
-    thinking_cfg = _gemini_thinking_config(model)
-    if thinking_cfg is not None:
-        generation_config["thinkingConfig"] = thinking_cfg
-
-    request_body = {
-        "systemInstruction": {
-            "parts": [{"text": _system_prompt(agent_slug)}],
-        },
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{"text": snapshot_json}],
-            }
-        ],
-        "generationConfig": generation_config,
-    }
-    try:
-        response = http.post(
-            url,
-            headers=headers,
-            json=request_body,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except httpx.TimeoutException:
-        if is_auto:
+    answer = generate(
+        http, api_key, model, contents=snapshot_json, schema=GEMINI_RESPONSE_SCHEMA,
+        system=_system_prompt(agent_slug), max_tokens=1024, label=f"Arena gate ({agent_slug})",
+    )
+    if answer.status == 429 and budget is not None:
+        budget.trip_rate_limit()
+        logger.warning("Arena Gemini HTTP 429; falling back for rest of cycle")
+    if answer.text is None:
+        if is_auto and (answer.reason == "timeout" or answer.status in {404, 503}):
             _mark_auto_model_unhealthy(api_key, model)
-        raise
-
-    if response.status_code == 429:
-        if budget is not None:
-            budget.trip_rate_limit()
-        logger.warning(
-            "Arena Gemini HTTP 429 for %s; falling back for rest of cycle",
-            agent_slug,
-        )
         return None, None
-    if response.status_code != 200:
-        if is_auto and response.status_code in {404, 503}:
-            _mark_auto_model_unhealthy(api_key, model)
-        logger.warning("Arena Gemini HTTP %s for %s", response.status_code, agent_slug)
-        return None, None
-
-    return _extract_gemini_text(response.json()), model
+    return answer.text, model
 
 
 def _call_anthropic(
@@ -758,6 +683,7 @@ def _validate_response(
         "decision": decision,
         "rationale": clean_rationale,
         "model": model,
+        "fallback": False,
     }
 
 

@@ -546,6 +546,10 @@ export interface ArenaSignalItem {
   coingecko_sources?: ArenaCoinGeckoSource[] | null;
   ai_decision?: "APPROVE" | "REJECT" | "REDUCE_SIZE" | "BYPASSED" | (string & {}) | null;
   ai_rationale?: string | null;
+  /** AI model that wrote the rationale; null when the text is deterministic. */
+  ai_model?: string | null;
+  /** True when the rationale is the deterministic fallback, not a model answer. */
+  ai_fallback?: boolean | null;
   canonical_payload_json?: string | null;
   proof_hash?: string | null;
   solana_tx_sig?: string | null;
