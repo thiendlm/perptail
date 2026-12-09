@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,14 +19,25 @@ from perptail.audit import Auditor, AuditRequest
 from perptail.binance import Binance
 from perptail.candles import CandleService
 from perptail.coingecko import CoinGecko
-from perptail.config import REPO_ROOT
+from perptail.config import REPO_ROOT, setting
 from perptail.funding_intervals import VenueIntervals
 from perptail.http import UpstreamError
 from perptail.monitor import MIN_OI_USD, MIN_VOL_USD, Monitor
+from perptail.ratelimit import TokenBucketLimiter, client_ip, limiter_from_env
 from perptail.risk import VENUE_RULES, RiskRequest, assess, hourly_funding
 from perptail.token_security import TokenSecurity, unavailable
 
 CASE_STUDIES = REPO_ROOT / "docs" / "data" / "case-studies.json"
+DEFAULT_CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+def cors_origins_from_env() -> list[str]:
+    """Read comma-separated CORS origins from CORS_ORIGINS (default localhost:3000)."""
+    raw = setting("CORS_ORIGINS", "").strip()
+    if not raw:
+        return list(DEFAULT_CORS_ORIGINS)
+    origins = [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+    return origins or list(DEFAULT_CORS_ORIGINS)
 
 
 @dataclass
@@ -44,12 +56,34 @@ class Services:
         self.token_security = TokenSecurity(self.coingecko)
 
 
-def create_app(services: Services | None = None) -> FastAPI:
+def create_app(
+    services: Services | None = None,
+    *,
+    limiter: TokenBucketLimiter | None = None,
+) -> FastAPI:
     """Build the app. Services are created lazily so importing never needs a key."""
     app = FastAPI(title="PerpTail API", version=__version__)
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000",
-                                                      "http://127.0.0.1:3000"],
-                       allow_methods=["GET", "POST"], allow_headers=["*"])
+    rate_limiter = limiter if limiter is not None else limiter_from_env()
+
+    @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next: Any) -> Any:
+        if request.method != "OPTIONS" and rate_limiter.enabled:
+            allowed, retry_after = rate_limiter.allow(client_ip(request))
+            if not allowed:
+                wait = max(1, math.ceil(retry_after))
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Try again shortly."},
+                    headers={"Retry-After": str(wait)},
+                )
+        return await call_next(request)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins_from_env(),
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
     state: dict[str, Services] = {}
 
     def svc() -> Services:

@@ -226,6 +226,12 @@ class Auditor:
     binance: Binance
 
     def audit(self, request: AuditRequest) -> dict[str, Any]:
+        if request.text and len(request.text) > MAX_AUDIT_TEXT_CHARS:
+            raise ValueError(
+                f"text exceeds maximum length of {MAX_AUDIT_TEXT_CHARS} characters"
+            )
+        if len(request.signals) > MAX_SIGNALS:
+            raise ValueError(f"at most {MAX_SIGNALS} signals per request")
         signals = list(request.signals)
         if request.text:
             signals += parse_text(request.text)
@@ -340,7 +346,8 @@ class Auditor:
         return trade, stat
 
 
-MAX_SIGNALS = 300
+MAX_SIGNALS = 200
+MAX_AUDIT_TEXT_CHARS = 50_000
 ASSUMPTIONS = [
     "1-minute candles: CoinGecko on-chain pool OHLCV for Solana tokens, else Binance USDT-M.",
     "Stop is checked before targets inside the same minute (worst case).",
