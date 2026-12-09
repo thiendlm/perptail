@@ -19,6 +19,9 @@ class TradeStat:
     fees_r: float
     funding_r: float
     exit_time: int | None
+    markout_15m_r: float | None = None
+    markout_1h_r: float | None = None
+    markout_4h_r: float | None = None
 
 
 def max_drawdown(values: Sequence[float]) -> float:
@@ -62,7 +65,23 @@ def summarise(stats: Sequence[TradeStat]) -> dict[str, Any]:
         "fees_r_per_trade": sum(s.fees_r for s in closed) / n_closed if n_closed else 0.0,
         "funding_r_per_trade": sum(s.funding_r for s in closed) / n_closed if n_closed else 0.0,
         "equity_r": _equity(closed),
+        "avg_markout_15m_r": _mean([s.markout_15m_r for s in filled]),
+        "avg_markout_1h_r": _mean([s.markout_1h_r for s in filled]),
+        "avg_markout_4h_r": _mean([s.markout_4h_r for s in filled]),
+        "adverse_selection_rate_1h": _negative_share([s.markout_1h_r for s in filled]),
     }
+
+
+def _mean(values: Sequence[float | None]) -> float | None:
+    """Mean of the values that exist, else None."""
+    known = [v for v in values if v is not None]
+    return sum(known) / len(known) if known else None
+
+
+def _negative_share(values: Sequence[float | None]) -> float | None:
+    """Share of the existing values below 0 (price went against the entry), else None."""
+    known = [v for v in values if v is not None]
+    return sum(v < 0 for v in known) / len(known) if known else None
 
 
 def _equity(closed: Sequence[TradeStat]) -> list[dict[str, Any]]:

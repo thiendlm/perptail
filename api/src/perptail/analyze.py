@@ -20,6 +20,7 @@ from perptail.candles import CandleService
 from perptail.confluence.indicator import Bars, Signal, run
 from perptail.confluence.simulate import DAY_MS, Outcome, Plan, simulate
 from perptail.http import UpstreamError
+from perptail.markout import compute_markouts
 from perptail.models import INTERVAL_MS, Candle, boundary, now_ms, resample, to_iso
 from perptail.stats import TradeStat, summarise
 
@@ -59,10 +60,10 @@ class Analyzer:
         htf = {i: Bars.from_candles(series[i], i) for i in ("15m", "30m") if i != tf}
         result = run(bars, htf, chart_interval=tf)
         signals = [s for s in result.signals if s.open_time_ms >= start]
-        outcomes, history_source = self.track_record(symbol, signals, end)
+        outcomes, history_source, markouts = self.track_record(symbol, signals, end)
         shown = [c for c in chart if c.open_time_ms >= start]
         items = []
-        for signal, outcome in zip(signals, outcomes, strict=True):
+        for signal, outcome, marks in zip(signals, outcomes, markouts, strict=True):
             items.append({
                 "t": to_iso(signal.open_time_ms), "entry_at": to_iso(signal.close_time_ms),
                 "side": signal.side.lower(), "entry": signal.entry, "stop": signal.stop,
@@ -71,11 +72,13 @@ class Analyzer:
                 "outcome": outcome.outcome if outcome else None,
                 "real_r": outcome.net_r if outcome else None,
                 "claimed_r": outcome.claimed_r if outcome else None,
+                "markout_15m_r": marks["15m"], "markout_1h_r": marks["1h"],
+                "markout_4h_r": marks["4h"],
             })
         latest = None
         if signals and outcomes[-1] is not None and outcomes[-1].outcome == "open":
             latest = to_signal(symbol, signals[-1])
-        stats = [_stat(o) for o in outcomes if o is not None]
+        stats = [_stat(o, m) for o, m in zip(outcomes, markouts, strict=True) if o is not None]
         return {
             "symbol": symbol, "tf": tf, "lookback_days": lookback_days,
             "candles": [candle_json(c) for c in shown],
@@ -85,21 +88,22 @@ class Analyzer:
         }
 
     def track_record(self, symbol: str, signals: list[Signal],
-                     end: int) -> tuple[list[Outcome | None], str]:
-        """Replay each signal on 1-minute candles (chart candles if 1m is unavailable)."""
+                     end: int) -> tuple[list[Outcome | None], str, list[dict[str, float | None]]]:
+        """Replay each signal on 1-minute candles; also the 15m/1h/4h markouts in R."""
         if not signals:
-            return [], "none"
+            return [], "none", []
         first = signals[0].close_time_ms
         try:
             minutes = self.candles.get(symbol, "1m", first, end)
             candles, source = minutes.candles, f"1m:{minutes.detail}"
         except UpstreamError:
-            return [None] * len(signals), "unavailable"
+            return [None] * len(signals), "unavailable", [_NO_MARKOUT] * len(signals)
         try:
             funding = self.binance.funding_history(symbol, first, end)
         except UpstreamError:
             funding = []
         outcomes: list[Outcome | None] = []
+        markouts: list[dict[str, float | None]] = []
         for i, signal in enumerate(signals):
             plan = Plan(signal.side, signal.entry, signal.stop, signal.tp1, signal.tp2,
                         signal.tp3)
@@ -107,7 +111,13 @@ class Analyzer:
             reversal = (opposite.close_time_ms, opposite.entry) if opposite else None
             outcomes.append(simulate(plan, candles, signal.close_time_ms, reversal=reversal,
                                      funding=funding))
-        return outcomes, source
+            if outcomes[-1].outcome == "no_data":
+                markouts.append(_NO_MARKOUT)
+                continue
+            marks = compute_markouts(signal.side, signal.entry, signal.stop,
+                                     signal.close_time_ms, candles)
+            markouts.append({k: m.r for k, m in marks.items()})
+        return outcomes, source, markouts
 
 
 def to_signal(symbol: str, signal: Signal) -> dict[str, Any]:
@@ -120,9 +130,12 @@ def to_signal(symbol: str, signal: Signal) -> dict[str, Any]:
     }
 
 
-def _stat(outcome: Outcome) -> TradeStat:
+_NO_MARKOUT: dict[str, float | None] = {"15m": None, "1h": None, "4h": None}
+
+
+def _stat(outcome: Outcome, marks: dict[str, float | None]) -> TradeStat:
     filled = outcome.outcome != "no_data"
     closed = outcome.outcome not in {"open", "no_data"}
     return TradeStat(filled, closed, outcome.tp1_hit, outcome.net_r if closed else None,
                      outcome.claimed_r if closed else None, outcome.fees_r, outcome.funding_r,
-                     outcome.exit_time_ms)
+                     outcome.exit_time_ms, marks["15m"], marks["1h"], marks["4h"])

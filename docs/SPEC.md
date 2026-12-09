@@ -105,6 +105,17 @@ shows every item of `attributions` next to the data (logo optional, official ass
   "stop":number,"targets":[number],"tp_split":[number]?, "leverage":number? }`. Also accept a
   plain-text block (one signal per line, documented format) via `{"text": "..."}`.
 - `inflation_x` = claimed_r_total / real_r_total, `null` when real_r_total <= 0.
+- **Markout** (entry quality, independent of TP/SL): every filled `AuditedTrade` (and every
+  Analyzer `signals[]` item, and every Arena signal) carries `markout_15m_r`, `markout_1h_r`,
+  `markout_4h_r` = `sign * (open - entry) / |entry - stop|`, with `open` the first 1m candle
+  opening at/after fill + horizon (`null` if the horizon is not reached yet, the candle is
+  more than 5 min late, or the risk is 0; never extrapolated). `summary` (also Analyzer
+  `history` and Arena `kpis` / leaderboard rows) adds `avg_markout_15m_r`, `avg_markout_1h_r`,
+  `avg_markout_4h_r` (mean over filled trades with a value, else `null`) and
+  `adverse_selection_rate_1h` (share of known 1h markouts < 0, else `null`). Still-open
+  trades that passed a horizon count. Arena rows are filled by the daemon each cycle and by
+  `perptail-arena-markout-backfill [--db PATH] [--dry-run]` for older rows (only the three
+  markout columns are written).
   `r_gap_total` = claimed_r_total − real_r_total and `r_gap_per_trade` = r_gap_total / closed
   trades are always numbers (0 with no closed trade): use them when `inflation_x` is null.
 - `claimed_r` = how signal channels usually count: the highest TP touched before SL, on the

@@ -41,6 +41,8 @@ class Trade:
     exit_time_ms: int | None
     claimed_r: float | None = None
     flags: tuple[str, ...] = ()
+    fill_time_ms: int | None = None  # first entry fill (markout anchor)
+    entry_avg: float | None = None  # average entry price actually filled
 
 
 def window(candles: Sequence[Candle], times: Sequence[int], start_ms: int,
@@ -73,7 +75,8 @@ def run_candidate(cand: Candidate, simulator: str, minutes: Sequence[Candle],
         return Trade(CLOSED if closed else OPEN, out.outcome, True,
                      out.net_r if closed else None, out.gross_r if closed else None,
                      out.fees_r, out.funding_r, out.tp1_hit,
-                     out.exit_time_ms if closed else None, out.claimed_r)
+                     out.exit_time_ms if closed else None, out.claimed_r,
+                     fill_time_ms=start, entry_avg=cand.entry)
     if simulator != SIM_ENGINE:
         raise ValueError(f"unknown simulator {simulator}")
     # The engine posts a setup at `time` and starts with the next whole minute.
@@ -83,14 +86,20 @@ def run_candidate(cand: Candidate, simulator: str, minutes: Sequence[Candle],
     result = simulate_engine(setup, part, funding, end=end_ms)
     flags = tuple(sorted(result.flags))
     net = result.net_r
+    entries = [f for f in result.fills if f.kind == "entry"]
+    size_in = sum(f.size for f in entries)
+    anchor = {"fill_time_ms": entries[0].time,
+              "entry_avg": sum(f.price * f.size for f in entries) / size_in} if size_in else {}
     if net is not None:
         risk = result.risk
         return Trade(CLOSED, result.reason, True, net, result.gross / risk, result.fees / risk,
-                     result.funding / risk, result.tp1 == "win", result.exit_time, None, flags)
+                     result.funding / risk, result.tp1 == "win", result.exit_time, None, flags,
+                     **anchor)
     if result.reason == "expired":
         return Trade(EXPIRED, "expired", False, None, None, 0.0, 0.0, False, None, None, flags)
     if result.reason == "incomplete":
-        return Trade(OPEN, "open", result.filled, None, None, 0.0, 0.0, False, None, None, flags)
+        return Trade(OPEN, "open", result.filled, None, None, 0.0, 0.0, False, None, None, flags,
+                     **anchor)
     return Trade(NO_DATA, result.reason, result.filled, None, None, 0.0, 0.0, False, None, None,
                  flags)
 

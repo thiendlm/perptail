@@ -44,7 +44,8 @@ def _stat(row: dict[str, Any]) -> TradeStat:
     filled = closed or (row["status"] == "OPEN" and bool(meta.get("filled", True)))
     return TradeStat(filled, closed, bool(meta.get("tp1_hit")),
                      row["realized_r"] if closed else None, None, row["fees_r"] or 0.0,
-                     row["funding_r"] or 0.0, to_ms(row["closed_at"]) if closed else None)
+                     row["funding_r"] or 0.0, to_ms(row["closed_at"]) if closed else None,
+                     row["markout_15m_r"], row["markout_1h_r"], row["markout_4h_r"])
 
 
 def _sharpe(rs: list[float]) -> float | None:
@@ -81,6 +82,10 @@ def kpis(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "unfiltered_count": sum(bool((r.get("meta") or {}).get("unfiltered")) for r in trades),
         "fees_r_per_trade": stats["fees_r_per_trade"],
         "funding_r_per_trade": stats["funding_r_per_trade"],
+        "avg_markout_15m_r": stats["avg_markout_15m_r"],
+        "avg_markout_1h_r": stats["avg_markout_1h_r"],
+        "avg_markout_4h_r": stats["avg_markout_4h_r"],
+        "adverse_selection_rate_1h": stats["adverse_selection_rate_1h"],
         "small_sample": n < MIN_SAMPLE,
         "sample_note": (f"n = {n} closed trades" + (" (small sample, fewer than 30)"
                                                      if n < MIN_SAMPLE else "")),
@@ -128,6 +133,8 @@ def signal_item(row: dict[str, Any]) -> dict[str, Any]:
         "canonical_payload_json": row["canonical_payload_json"],
         "realized_r": row["realized_r"], "realized_pnl_usd": row["realized_pnl_usd"],
         "fees_r": row["fees_r"], "funding_r": row["funding_r"],
+        "markout_15m_r": row["markout_15m_r"], "markout_1h_r": row["markout_1h_r"],
+        "markout_4h_r": row["markout_4h_r"],
         "close_reason": meta.get("close_reason"), "opened_at": row["opened_at"],
         "closed_at": row["closed_at"],
         "can_send_to_trade": row["mode"] == "forward" and row["status"] == "OPEN"
