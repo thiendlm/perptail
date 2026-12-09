@@ -185,6 +185,11 @@ def hourly_funding(monitor: Monitor, symbol: str, venue: VenueRules) -> FundingQ
         row = monitor.rows([symbol])["rows"][0]
     except (UpstreamError, IndexError):
         return FundingQuote(None, "unavailable")
+    return funding_from_row(row, venue)
+
+
+def funding_from_row(row: dict[str, Any], venue: VenueRules) -> FundingQuote:
+    """Same as `hourly_funding` for a monitor row already in hand (no extra requests)."""
     price, price_source = _live_price(row, venue)
     priced = [v for v in row["venues"] if v["funding_rate"] is not None]
     hourly = {v["exchange_id"]: v["funding_rate"] / v["funding_interval_h"] for v in priced}

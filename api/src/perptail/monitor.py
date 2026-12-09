@@ -177,6 +177,8 @@ class Monitor:
             "as_of": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "source": "coingecko", "liquidity": {"min_oi_usd": min_oi, "min_vol_usd": min_vol},
             "rows": rows,
+            # Symbols no venue lists a perpetual for (typo or not a perp): not an empty market.
+            "unknown_symbols": [s for s in wanted if not per_symbol[s]],
         }
         if errors:
             payload["errors"] = errors

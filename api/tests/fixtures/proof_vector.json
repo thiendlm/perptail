@@ -1,0 +1,52 @@
+{
+  "payload": {
+    "app": "perptail",
+    "v": 1,
+    "kind": "risk",
+    "recorded_at": "2026-12-09T05:30:00Z",
+    "setup": {
+      "symbol": "JUP",
+      "side": "short",
+      "entry": 0.196,
+      "stop": 0.2013,
+      "targets": [
+        0.1907,
+        0.1854,
+        0.1801
+      ],
+      "account_usd": 10000,
+      "risk_pct": 0.01,
+      "leverage": 5,
+      "venue": "pacifica",
+      "hold_hours": 24
+    },
+    "risk": {
+      "size_usd": 36981.13207547,
+      "liq_price": 0.2339,
+      "funding_rate": 5e-7,
+      "funding_drag_r": -0.0000023,
+      "blocked": false,
+      "huge": 1.5e+21,
+      "tiny": 1.234e-7,
+      "whole": 2,
+      "neg_zero": 0,
+      "checks": [
+        {
+          "id": "funding_drag",
+          "ok": true,
+          "hard": true,
+          "message": "Funding over 24h costs 0.000R"
+        }
+      ]
+    },
+    "token_security": null,
+    "arena": {
+      "agent": "confluence-guarded",
+      "ai_rationale": "Funding −0.0123%/8h, RSI(14)=74.2 → có thể đảo chiều",
+      "unicode": "é ü 日本",
+      "tp_split": null
+    }
+  },
+  "canonical": "{\"app\":\"perptail\",\"arena\":{\"agent\":\"confluence-guarded\",\"ai_rationale\":\"Funding −0.0123%/8h, RSI(14)=74.2 → có thể đảo chiều\",\"tp_split\":null,\"unicode\":\"é ü 日本\"},\"kind\":\"risk\",\"recorded_at\":\"2026-12-09T05:30:00Z\",\"risk\":{\"blocked\":false,\"checks\":[{\"hard\":true,\"id\":\"funding_drag\",\"message\":\"Funding over 24h costs 0.000R\",\"ok\":true}],\"funding_drag_r\":-0.0000023,\"funding_rate\":5e-7,\"huge\":1.5e+21,\"liq_price\":0.2339,\"neg_zero\":0,\"size_usd\":36981.13207547,\"tiny\":1.234e-7,\"whole\":2},\"setup\":{\"account_usd\":10000,\"entry\":0.196,\"hold_hours\":24,\"leverage\":5,\"risk_pct\":0.01,\"side\":\"short\",\"stop\":0.2013,\"symbol\":\"JUP\",\"targets\":[0.1907,0.1854,0.1801],\"venue\":\"pacifica\"},\"token_security\":null,\"v\":1}",
+  "sha256": "cf82f217ff54c583b8509847725112a60dfd43894ccf3822a8d2fdb0320e6abe"
+}
