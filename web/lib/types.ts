@@ -399,7 +399,18 @@ export interface ArenaOverviewResponse {
   live_uptime_hours: number | null;
   total_signals: number;
   blocked_count: number;
-  estimated_risk_saved_pct: number;
+  /** Plain-English sentence describing blocked setups and counterfactual outcome (PR #20). */
+  blocked_summary?: string | null;
+  /** Counterfactual net R of blocked setups if taken (negative = guardrail avoided losses; positive = blocked setups would have made money; null in forward mode). */
+  blocked_counterfactual_r?: number | null;
+  /** Number of blocked setups with a settled counterfactual simulation (null or 0 in forward mode). */
+  blocked_counterfactual_n?: number | null;
+  /** Sum of planned capital risked across blocked setups (exposure avoided, not money saved). */
+  risk_at_stake_pct?: number | null;
+  /** Explanation of how risk_at_stake_pct is computed. */
+  risk_at_stake_basis?: string | null;
+  /** @deprecated Alias for risk_at_stake_pct kept for backward compatibility. */
+  estimated_risk_saved_pct?: number;
   onchain_proofs_count: number;
   last_run_at: string | null;
   small_sample?: boolean;
@@ -432,6 +443,12 @@ export interface ArenaEquityCurvesResponse {
   attributions?: Attribution[];
 }
 
+export interface ArenaSignalCounterfactual {
+  state?: string | null;
+  net_r?: number | null;
+  reason?: string | null;
+}
+
 export interface ArenaSignalItem {
   id: number | string;
   agent_id?: number;
@@ -442,6 +459,7 @@ export interface ArenaSignalItem {
   symbol: string;
   side: TradeSide;
   status: ArenaSignalStatus;
+  signal_time?: string | null;
   entry_price: number | null;
   entry_edges?: number[] | null;
   stop_loss: number | null;
@@ -453,6 +471,7 @@ export interface ArenaSignalItem {
   guardrail_passed: boolean;
   guardrail_reasons?: Array<ArenaGuardrailReason | string> | null;
   estimated_risk_saved_pct?: number | null;
+  counterfactual?: ArenaSignalCounterfactual | null;
   coingecko_sources?: ArenaCoinGeckoSource[] | null;
   ai_decision?: "APPROVE" | "REJECT" | "REDUCE_SIZE" | "BYPASSED" | (string & {}) | null;
   ai_rationale?: string | null;
@@ -504,11 +523,16 @@ export interface ArenaAgentDetailResponse {
   agent: ArenaAgentInfo;
   backtest?: ArenaAgentKpi | null;
   forward?: ArenaAgentKpi | null;
+  kpis?: {
+    backtest?: ArenaAgentKpi | null;
+    forward?: ArenaAgentKpi | null;
+  } | null;
   comparison?: {
     backtest?: ArenaAgentKpi | null;
     forward?: ArenaAgentKpi | null;
   } | null;
   signals: ArenaSignalItem[];
+  trades?: ArenaSignalItem[];
   attribution?: Attribution;
   attributions?: Attribution[];
 }

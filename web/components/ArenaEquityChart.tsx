@@ -6,6 +6,7 @@ import { formatR, formatShortDate, formatUsd } from "@/lib/format";
 
 interface ArenaEquityChartProps {
   series: ArenaEquitySeries[];
+  tradesBySlug?: Record<string, number>;
   selectedSlug?: string | null;
   onSelectAgent?: (slug: string) => void;
 }
@@ -58,6 +59,7 @@ function getAgentLineStyle(
 
 export function ArenaEquityChart({
   series,
+  tradesBySlug,
   selectedSlug = null,
   onSelectAgent,
 }: ArenaEquityChartProps) {
@@ -293,6 +295,9 @@ export function ArenaEquityChart({
                       {metric === "equity"
                         ? formatR(pt.cumulative_r, 1)
                         : formatUsd(pt.equity_usd)}
+                      {tradesBySlug && tradesBySlug[s.slug] !== undefined
+                        ? ` · n=${tradesBySlug[s.slug]}`
+                        : ""}
                     </span>
                   </>
                 ) : (

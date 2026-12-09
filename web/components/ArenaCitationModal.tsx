@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Copy, Check, Database } from "lucide-react";
+import { X, Copy, Check, Database, Info } from "lucide-react";
 import type { ArenaSignalItem } from "@/lib/types";
+import {
+  SOLANA_SPOT_CANDLE_CAVEAT,
+  isSolanaSpotCandleSignal,
+} from "@/lib/arena";
 import { formatPrice, formatR, formatUtcTime } from "@/lib/format";
 import {
   COINGECKO_API_ATTRIBUTION,
@@ -63,6 +67,7 @@ export function ArenaCitationModal({
       s.endpoint.toLowerCase().includes("pool") ||
       s.endpoint.toLowerCase().includes("geckoterminal")
   );
+  const isSpotCandle = isSolanaSpotCandleSignal(signal.symbol, sources);
 
   const handleCopy = async () => {
     try {
@@ -124,6 +129,13 @@ export function ArenaCitationModal({
         {/* Body */}
         <div className="pt-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
           {/* Signal numbers summary */}
+          {isSpotCandle && (
+            <div className="flex items-start gap-2 border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3 font-mono tabular-nums sm:grid-cols-4">
             <div>
               <div className="text-[10px] uppercase text-[var(--text-muted)]">

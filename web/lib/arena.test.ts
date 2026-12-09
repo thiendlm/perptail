@@ -11,11 +11,13 @@ import {
   buildArenaTradeHref,
   buildSolanaDevnetTxUrl,
   canSendSignalToTrade,
+  describeBlockedCounterfactual,
   extractEquitySeries,
   extractFeedSignals,
   formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
+  isSolanaSpotCandleSignal,
   normalizeArenaAgentDetail,
   normalizeArenaOverview,
   normalizeArenaSignal,
@@ -209,6 +211,91 @@ test("defensive extractors handle partial/empty API payloads", () => {
   const detail = normalizeArenaAgentDetail({}, "confluence-guarded");
   assert.equal(detail.agent.slug, "confluence-guarded");
   assert.deepEqual(detail.signals, []);
+
+  // Matches live backend /api/arena/agents/{slug} shape (kpis + trades)
+  const liveDetail = normalizeArenaAgentDetail(
+    {
+      slug: "funding-longtail",
+      name: "Funding & Long-Tail Native",
+      guardrail_enabled: true,
+      kpis: {
+        backtest: { equity_usd: 9500, net_r: -5, trades_count: 61, blocked_count: 0 },
+        forward: { equity_usd: 10000, net_r: 0, trades_count: 0, blocked_count: 0 },
+      },
+      trades: [
+        {
+          id: 99,
+          agent_slug: "funding-longtail",
+          symbol: "JUP",
+          side: "long",
+          status: "CLOSED_SL",
+          entry_price: 0.2,
+          stop_loss: 0.19,
+          targets: [0.22],
+          guardrail_passed: true,
+          opened_at: "2026-12-08T12:30:00Z",
+        },
+      ],
+    },
+    "funding-longtail"
+  );
+  assert.equal(liveDetail.backtest?.trades_count, 61);
+  assert.equal(liveDetail.forward?.trades_count, 0);
+  assert.equal(liveDetail.signals.length, 1);
+  assert.equal(liveDetail.signals[0]?.symbol, "JUP");
+});
+
+test("describeBlockedCounterfactual colors avoided losses green and missed gains amber with explicit caveat", () => {
+  const avoided = describeBlockedCounterfactual({
+    blocked_count: 12,
+    blocked_summary: "The guardrail blocked 12 setups; taken, they would have lost -4.50R.",
+    blocked_counterfactual_r: -4.5,
+    blocked_counterfactual_n: 10,
+    risk_at_stake_pct: 12.0,
+    risk_at_stake_basis: "sum of 1% planned risk",
+  });
+  assert.equal(avoided.tone, "avoided_loss");
+  assert.equal(avoided.counterfactualLabel, "-4.50R");
+  assert.equal(avoided.caveat, null);
+  assert.equal(avoided.riskAtStakePct, 12.0);
+
+  const missedGain = describeBlockedCounterfactual({
+    blocked_count: 33,
+    blocked_summary: "The guardrail blocked 33 setups; taken, they would have made +1.08R (simulated for 30).",
+    blocked_counterfactual_r: 1.078,
+    blocked_counterfactual_n: 30,
+    risk_at_stake_pct: 33.0,
+    risk_at_stake_basis: "sum of 1% planned risk",
+  });
+  assert.equal(missedGain.tone, "missed_gain");
+  assert.equal(missedGain.counterfactualLabel, "+1.08R");
+  assert.equal(missedGain.caveat, "the blocked setups would have made money");
+  assert.equal(missedGain.counterfactualN, 30);
+
+  const forwardNull = describeBlockedCounterfactual({
+    blocked_count: 5,
+    blocked_summary: "The guardrail blocked 5 setups.",
+    blocked_counterfactual_r: null,
+    blocked_counterfactual_n: null,
+    risk_at_stake_pct: 5.0,
+    risk_at_stake_basis: "sum of 1% planned risk",
+  });
+  assert.equal(forwardNull.tone, "neutral");
+  assert.equal(forwardNull.counterfactualLabel, null);
+  assert.equal(forwardNull.caveat, null);
+  assert.equal(forwardNull.riskAtStakePct, 5.0);
+});
+
+test("isSolanaSpotCandleSignal flags JUP, WIF, and GeckoTerminal pool OHLCV signals", () => {
+  assert.equal(isSolanaSpotCandleSignal("JUP"), true);
+  assert.equal(isSolanaSpotCandleSignal("wif"), true);
+  assert.equal(isSolanaSpotCandleSignal("BTC"), false);
+  assert.equal(
+    isSolanaSpotCandleSignal("BONK", [
+      { endpoint: "coingecko-onchain:solana:pool123" },
+    ]),
+    true
+  );
 });
 
 test("web/fixtures/arena.json canonical payloads match their SHA-256 proof hashes", () => {
