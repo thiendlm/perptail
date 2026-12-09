@@ -15,7 +15,7 @@
         "r_total": -11.0
       },
       "notes": [
-        "Short setups entered at market: +0.47R per trade (n=35); long setups: -0.34R per trade (n=86), during a ~28% BTC drawdown."
+        "Enter-at-market scenario across all 121 setups (including setups the limit-only replay never filled): shorts +0.47R per trade (n=35), longs -0.34R per trade (n=86), during a ~28% BTC drawdown. The 119 setups / 85 filled figures above are the limit-only replay."
       ]
     },
     {

@@ -2,7 +2,8 @@
 
 **Which perp signal is telling the truth?** PerpTail audits perpetual-futures trade signals with
 CoinGecko market data. It shows the real risk (fees, funding, liquidation) and lets you sign the
-trade on Solana (Drift devnet) only when the guardrails pass.
+trade on Solana (**Pacifica testnet** by default; the **Drift devnet** tab shows a stale-oracle
+notice) only when the guardrails pass.
 
 Built for the Superteam × CoinGecko **Long Tail** hackathon, track *Trading & Financial Markets*.
 
@@ -100,8 +101,8 @@ Takes about 5 minutes from a fresh clone.
 `COINGECKO_PLAN=demo`), and for the Trade page a Solana wallet extension (Phantom, Solflare or
 Backpack).
 
-**1. Key.** Copy the template and put your key in it (the file is git-ignored; the key stays
-on the API server):
+**1. Key.** Copy the template (`.env.example` and `env.example` are identical) and put your key
+in `.env` (git-ignored; keys stay on the API server):
 
 ```bash
 cp .env.example .env
@@ -129,20 +130,72 @@ npm run dev                    # http://localhost:3000, talks to the API on :800
 ```
 
 Open <http://localhost:3000>: **Monitor** (funding across venues), **Audit** (claimed vs real
-R, preloaded case studies), **Analyzer** (chart + PerpTail Confluence), **Trade** (risk checks
-and Drift devnet). No key at hand? `NEXT_PUBLIC_USE_FIXTURES=1 npm run dev` runs the web app on
-demo fixtures (a "DEMO FIXTURE" ribbon is shown).
+R, preloaded case studies), **Analyzer** (chart + PerpTail Confluence), **Trade** (risk checks,
+**Pacifica testnet** default, and **Drift devnet** tab with stale-oracle notice). No key at
+hand? `NEXT_PUBLIC_USE_FIXTURES=1 npm run dev` runs the web app on demo fixtures (a "DEMO
+FIXTURE" ribbon is shown).
 
-**4. Drift devnet trade (optional).** Switch your wallet to **Devnet**, get test SOL at
-[faucet.solana.com](https://faucet.solana.com), then on the Trade page click
-**1. Mint 100 Devnet USDC** and follow the steps.
+**4. Pacifica testnet trade (default, optional).** Connect Phantom, Solflare or Backpack on
+Solana **Devnet**, mint mock USDP at the
+[Pacifica testnet faucet](https://test-app.pacifica.fi/faucet), deposit at least $10, and
+follow the onboarding steps on the Trade page. The second execution tab inspects **Drift
+devnet** (currently gated with a stale-oracle notice because Drift devnet oracles are stale).
+
+**5. Arena devnet memo burner keypair (optional).** To let the Arena write Solana devnet Memo
+proofs without touching any personal wallet, generate a burner keypair **outside** the repo and
+fund it with test SOL at [faucet.solana.com](https://faucet.solana.com):
+
+```bash
+cd api
+uv run perptail-arena-keygen --out ~/.config/perptail/arena-devnet.json   # chmod 600, prints pubkey only
+# set ARENA_DEVNET_KEYPAIR=~/.config/perptail/arena-devnet.json in .env, fund pubkey on devnet, then:
+uv run perptail-arena-memo-test
+```
 
 **Checks** (what CI runs):
 
 ```bash
 cd api && uv run ruff check . && uv run pytest -q          # offline, recorded fixtures
-cd web && npm run lint && npm run typecheck && npm run build
+cd web && npm test && npm run lint && npm run typecheck && npm run build
 ```
+
+## Built from 1 Dec
+
+Transparency on what existed before the hackathon window (1–15 Dec 2026) versus what was built
+new for this repository:
+
+- **Ported from pre-1 Dec private research (verified with parity tests):**
+  - The 1-minute trade simulator (`api/src/perptail/engine.py`)
+  - The **PerpTail Confluence** indicator logic (`api/src/perptail/confluence/`)
+  - Both were ported into this repo with deterministic parity tests
+    (`api/tests/test_parity.py` against `api/tests/fixtures/parity.json`).
+- **Built fresh during 1–15 Dec 2026:**
+  - **CoinGecko & GeckoTerminal data layer:** API client, disk/memory caching, on-chain Solana
+    pool OHLCV loader, and per-response source attribution (`perptail.coingecko`,
+    `perptail.candles`, `perptail.attribution`).
+  - **Funding & Basis Monitor:** cross-venue funding APR/basis/OI comparison including Solana
+    venues (Pacifica, GMX v2), venue funding-interval fetcher, and liquidity filter
+    (`perptail.monitor`, `perptail.funding_intervals`).
+  - **Signal Auditor & Chart Analyzer:** plain-text signal parser, Claimed vs Real R /
+    `r_gap` / `inflation_x` stats, and live Confluence track-record endpoint (`perptail.audit`,
+    `perptail.stats`, `perptail.analyze`).
+  - **Risk & Sizing Guardrail:** Pacifica / Hyperliquid / Drift venue rules, fee-aware
+    liquidation buffer, funding drag check, and stale-setup (`entry_near_market`) blocking
+    (`perptail.risk`).
+  - **Solana Token Security:** GeckoTerminal mint resolution, authority/honeypot/holder checks,
+    and plain-English verdicts (`perptail.token_security`).
+  - **Agent Arena support:** grounded AI persona gate with snapshot-number verification
+    (`perptail.arena.rationale`) and Solana devnet Memo proof writer + burner keygen/test CLIs
+    (`perptail.arena.memo`).
+  - **Public deploy hardening:** per-IP token-bucket rate limiter (`perptail.ratelimit`),
+    `/api/audit` text/signal caps, and `CORS_ORIGINS` env configuration.
+  - **Offline test suite:** recorded HTTP fixture harness and 290+ offline backend tests +
+    frontend unit and cross-language SHA-256 parity tests.
+  - **Next.js web app (`web/`):** Landing, Monitor, Audit, Analyzer, and Trade pages,
+    wallet-signed **Pacifica testnet** execution (`web/lib/pacifica.ts`), **Drift devnet**
+    inspection/simulation with stale-oracle notice (`web/app/api/drift`), and Solana devnet
+    **Proof-of-Check** Memo signing and verification (`web/lib/proofOfCheck.ts`,
+    `web/app/api/proof`, `ProofVerifyView`).
 
 ## Attribution
 
