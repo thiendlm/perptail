@@ -181,7 +181,7 @@ export function TokenSecurityPanel({
                   ? t("sec.unknown")
                   : security.isHoneypot
                     ? t("sec.detected")
-                    : "No"}
+                    : t("sec.no")}
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                 {t("sec.hardBlock")}
