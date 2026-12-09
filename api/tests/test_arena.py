@@ -326,6 +326,11 @@ def test_daemon_survives_failures_everywhere(store, market, series):
     guarded = [r for r in rows if r["agent_slug"] == "confluence-guarded"]
     assert all(r["status"] == "BLOCKED" for r in guarded)  # cannot prove funding is safe
     assert store.runs("forward")[-1]["status"] == "partial_error"
+    traded = [r for r in rows if r["status"] != "HOLD"]
+    assert all(r["meta"]["proof_attempts"] == 1 and r["solana_tx_sig"] is None for r in traded)
+    runner.run_cycle()  # the next cycle retries the missing proofs once more
+    assert all(r["meta"]["proof_attempts"] == 2 for r in store.signals("forward")
+               if r["status"] != "HOLD" and r["id"] in {t["id"] for t in traded})
 
 
 def test_hold_signals_are_stored_not_traded(store, market, series):

@@ -82,12 +82,14 @@ class Runner:
         self.universe = universe or [s.strip().upper() for s in env.split(",") if s.strip()] \
             or list(DEFAULT_UNIVERSE)
         self.clock = clock
+        self._tried: set[int] = set()  # signals whose proof was attempted in this cycle
 
     # --- the cycle ----------------------------------------------------------------------
     def run_cycle(self) -> dict[str, Any]:
         now = self.clock()
         run_id = self.store.start_run("forward")
         data = self.make_data()
+        self._tried = set()
         counts = defaultdict(int)
         errors: list[str] = []
         status = "ok"
@@ -265,6 +267,7 @@ class Runner:
     # --- proofs -------------------------------------------------------------------------
     def prove(self, signal_id: int, fields: dict[str, Any], counts: dict[str, int]) -> None:
         """Send the Memo proof (never raises); keep the attempt count for retries."""
+        self._tried.add(signal_id)
         meta = dict(fields["meta_json"])
         meta["proof_attempts"] = meta.get("proof_attempts", 0) + 1
         sig = None
@@ -276,7 +279,9 @@ class Runner:
         counts["proofs"] += int(bool(sig))
 
     def retry_proofs(self, counts: dict[str, int], errors: list[str]) -> None:
-        for row in self.store.missing_proofs(MAX_PROOF_ATTEMPTS):
+        for row in self.store.missing_proofs(MAX_PROOF_ATTEMPTS + len(self._tried)):
+            if row["id"] in self._tried:
+                continue
             self.prove(row["id"], {"canonical_payload_json": row["canonical_payload_json"],
                                    "meta_json": row.get("meta") or {}}, counts)
 
