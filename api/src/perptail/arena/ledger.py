@@ -77,6 +77,7 @@ def proof_payload(*, mode: str, spec: AgentSpec, cand: Candidate, request: RiskR
                   "note": cand.note, "entry_edges": list(cand.entry_edges),
                   "tp_split": list(cand.tp_split) if cand.tp_split else None,
                   "ai_decision": ai["decision"], "ai_rationale": ai["rationale"],
+                  "ai_model": ai.get("model"),
                   "coingecko_sources": sources},
     }
 

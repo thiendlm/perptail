@@ -288,12 +288,20 @@ def test_open_trade_settles_on_one_minute_candles(store, market, series):
 
 def test_ai_reject_blocks_guarded_agent_but_not_the_control(store, market, series):
     cand = fresh_candidate(series, "confluence-guarded")
-    reject = {"decision": "REJECT", "rationale": "Funding looks stretched", "model": "m"}
+    reject = {"decision": "REJECT", "rationale": "Funding looks stretched",
+              "model": "gemini-2.5-flash"}
     runner, _ = make_runner(store, market, series, cand, evaluate=lambda *a: reject)
     runner.run_cycle()
     row = next(r for r in store.signals("forward", agent_slug="confluence-guarded")
                if r["signal_time"] == to_iso(cand.signal_time_ms))
     assert row["status"] == "BLOCKED" and row["meta"]["blocked_by"] == "ai"
+    assert row["meta"]["ai_model"] == "gemini-2.5-flash"
+    assert json.loads(row["canonical_payload_json"])["arena"]["ai_model"] == "gemini-2.5-flash"
+    feed = ArenaService(store).feed("forward", "confluence-guarded", None, 20)
+    feed_item = next(s for s in feed["signals"] if s["id"] == row["id"])
+    assert feed_item["ai_model"] == "gemini-2.5-flash"
+    assert feed_item["ai_decision"] == "REJECT"
+    assert feed_item["ai_rationale"] == "Funding looks stretched"
     assert row["estimated_risk_saved_pct"] == 0.0  # only the hard guardrail claims saved risk
     assert any(x["check_id"] == "ai_gate" for x in row["guardrail_reasons"])
     raw = [r for r in store.signals("forward", agent_slug="confluence-raw")]
@@ -395,8 +403,9 @@ def test_equity_curves_and_feed(api):
     assert raw["guardrail_enabled"] is False and raw["points"][0]["equity_usd"] == 10_000
     feed = api.get("/api/arena/feed", params={"mode": "forward", "limit": 5}).json()
     item = feed["signals"][0]
-    for key in ("coingecko_sources", "guardrail_reasons", "ai_rationale", "proof_hash",
-                "solana_tx_sig", "canonical_payload_json", "can_send_to_trade"):
+    for key in ("coingecko_sources", "guardrail_reasons", "ai_decision", "ai_rationale",
+                "ai_model", "proof_hash", "solana_tx_sig", "canonical_payload_json",
+                "can_send_to_trade"):
         assert key in item
     assert item["proof_hash"] == sha256_hex(item["canonical_payload_json"])
     assert item["solscan_url"] == f"https://solscan.io/tx/{item['solana_tx_sig']}?cluster=devnet"

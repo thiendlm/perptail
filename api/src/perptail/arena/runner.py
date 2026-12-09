@@ -28,6 +28,7 @@ from perptail.arena.backtest import data_factory
 from perptail.arena.data import ArenaData, build_snapshot, quote_for
 from perptail.arena.guardrail import check, failed_checks
 from perptail.arena.memo import send_proof as send_devnet_proof
+from perptail.arena.rationale import cycle_budget
 from perptail.arena.rationale import evaluate as evaluate_gate
 from perptail.arena.sim import NO_DATA, run_candidate
 from perptail.arena.store import Store, utc_now
@@ -104,9 +105,10 @@ class Runner:
                 f"{spec.slug} {sym} signals", errors, generate, spec, sd) or []
                 for spec in AGENTS for sym, sd in symbols.items()}
             counts["settled"] = self.settle(data, candidates, now, errors)
-            for spec in AGENTS:
-                self.evaluate_agent(spec, agent_ids[spec.slug], data, rows, symbols, candidates,
-                                    now, counts, errors)
+            with cycle_budget():
+                for spec in AGENTS:
+                    self.evaluate_agent(spec, agent_ids[spec.slug], data, rows, symbols,
+                                        candidates, now, counts, errors)
             self.retry_proofs(counts, errors)
             self.snapshot_equity(agent_ids, now)
         except Exception as error:  # noqa: BLE001 - the daemon must survive anything

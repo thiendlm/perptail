@@ -141,7 +141,18 @@ Solana **Devnet**, mint mock USDP at the
 follow the onboarding steps on the Trade page. The second execution tab inspects **Drift
 devnet** (currently gated with a stale-oracle notice because Drift devnet oracles are stale).
 
-**5. Arena devnet memo burner keypair (optional).** To let the Arena write Solana devnet Memo
+**5. Arena AI gate (optional).** Guarded Arena agents can run a grounded AI persona check
+(`perptail.arena.rationale`) before the hard risk guardrail. It uses **Google Gemini's free API
+tier by default** when `GEMINI_API_KEY` is set in `.env` (auto-picking the newest Flash model
+that supports `generateContent` via `ListModels`, or an explicit `ARENA_LLM_MODEL`; falls back
+to Anthropic when only `ANTHROPIC_API_KEY` is set). The AI gate is completely optional: without
+a key — or on any timeout, HTTP 429, schema error, or ungrounded number — it falls back to a
+deterministic snapshot-grounded approval and respects free-tier limits (at most 1 call per agent
+per cycle, `ARENA_LLM_MAX_CALLS_PER_CYCLE` default 10, and rest-of-cycle fallback on 429).
+**Only public market numbers** from the CoinGecko / GeckoTerminal / candle snapshot are sent to
+the model (no keys, wallet addresses, or private user data).
+
+**6. Arena devnet memo burner keypair (optional).** To let the Arena write Solana devnet Memo
 proofs without touching any personal wallet, generate a burner keypair **outside** the repo and
 fund it with test SOL at [faucet.solana.com](https://faucet.solana.com):
 
