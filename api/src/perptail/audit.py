@@ -41,6 +41,7 @@ from perptail.engine import (
     normalise_split,
 )
 from perptail.http import UpstreamError
+from perptail.markout import HORIZONS_MS, MAX_GAP_MS, compute_markouts
 from perptail.models import DAY_MS, MINUTE_MS, Candle, now_ms, to_iso, to_ms
 from perptail.stats import TradeStat, summarise
 
@@ -302,6 +303,7 @@ class Auditor:
         source = detail = ""
         checked = gap = False
         last_seen = start
+        seen: list[Candle] = []
         chunk_start = start
         while chunk_start < end and not gap:
             chunk_end = min(chunk_start + DAY_MS, end)
@@ -315,6 +317,7 @@ class Auditor:
                 if candle.open_time_ms <= start:
                     continue
                 last_seen = candle.open_time_ms
+                seen.append(candle)
                 if not checked:
                     checked = True
                     problem = level_problem_at_open(signal, candle.open)
@@ -345,12 +348,17 @@ class Auditor:
             result.filled and planned is not None and decided) else None
         entries = [f for f in result.fills if f.kind == "entry"]
         size_in = sum(f.size for f in entries)
+        entry_avg = sum(f.price * f.size for f in entries) / size_in if size_in else None
+        marks = self.markouts(signal, setup.sl, entries[0].time if entries else None,
+                              entry_avg, seen, request)
         trade = {
             **base,
             "status": result.reason,
             "filled": result.filled,
             "fill_ratio": size_in,
-            "entry_avg": sum(f.price * f.size for f in entries) / size_in if size_in else None,
+            "entry_avg": entry_avg,
+            "markout_15m_r": marks["15m"], "markout_1h_r": marks["1h"],
+            "markout_4h_r": marks["4h"],
             "planned_entry": planned,
             "exit_at": to_iso(result.exit_time),
             "real_r": real,
@@ -373,8 +381,33 @@ class Auditor:
             fees_r=result.fees / risk if risk else 0.0,
             funding_r=result.funding / risk if risk else 0.0,
             exit_time=result.exit_time,
+            markout_15m_r=marks["15m"], markout_1h_r=marks["1h"], markout_4h_r=marks["4h"],
         )
         return trade, stat
+
+    def markouts(self, signal: Signal, stop: float | None, fill_time: int | None,
+                 entry: float | None, seen: list[Candle],
+                 request: AuditRequest) -> dict[str, float | None]:
+        """15m/1h/4h markouts in R from the candles read so far (+ the missing part).
+
+        Any upstream error gives None: markouts never fail the audit.
+        """
+        none: dict[str, float | None] = {name: None for name in HORIZONS_MS}
+        if fill_time is None or entry is None or stop is None:
+            return none
+        candles = seen
+        want = min(fill_time + max(HORIZONS_MS.values()), now_ms())
+        have = seen[-1].open_time_ms if seen else fill_time
+        if have < want:
+            try:
+                more = self.candles.get(signal.symbol, "1m", have + MINUTE_MS,
+                                        want + MAX_GAP_MS + MINUTE_MS, request.candle_source)
+            except UpstreamError:
+                more = None
+            if more is not None:
+                candles = seen + [c for c in more.candles if c.open_time_ms > have]
+        marks = compute_markouts(signal.side, entry, stop, fill_time, candles)
+        return {name: m.r for name, m in marks.items()}
 
 
 MAX_SIGNALS = 200

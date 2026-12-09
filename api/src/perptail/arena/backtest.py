@@ -24,6 +24,7 @@ from typing import Any
 from perptail.arena import ledger
 from perptail.arena.data import ArenaData, historical_quote
 from perptail.arena.guardrail import check
+from perptail.arena.markouts import trade_markouts
 from perptail.arena.sim import CLOSED, OPEN, Trade, run_candidate, summary
 from perptail.arena.store import Store
 from perptail.arena.strategies import (
@@ -176,6 +177,7 @@ def backtest_agent(spec: AgentSpec, agent_id: int, runs: dict[str, SymbolRun],
             else:
                 settled = ledger.settlement_fields(trade, cand.signal_time_ms, request.risk_pct)
                 fields.update({k: v for k, v in settled.items() if k != "meta"})
+                fields.update(trade_markouts(trade, cand.side, cand.stop, run.minutes))
                 fields["meta_json"].update(settled["meta"])
                 report.trades.append(trade)
                 busy[key] = trade.exit_time_ms if trade.state == CLOSED else (

@@ -20,6 +20,7 @@ perptail-arena-memo-test = "perptail.arena.memo:memo_test_main"
 perptail-arena-daemon = "perptail.arena.runner:main"
 perptail-arena-backtest = "perptail.arena.backtest:main"
 perptail-arena-repair = "perptail.arena.repair:main"
+perptail-arena-markout-backfill = "perptail.arena.markouts:main"
 
 [dependency-groups]
 dev = [

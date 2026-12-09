@@ -27,6 +27,7 @@ from perptail.arena import ledger
 from perptail.arena.backtest import data_factory
 from perptail.arena.data import ArenaData, build_snapshot, quote_for
 from perptail.arena.guardrail import check, failed_checks
+from perptail.arena.markouts import fill_markouts
 from perptail.arena.memo import send_proof as send_devnet_proof
 from perptail.arena.rationale import cycle_budget
 from perptail.arena.rationale import evaluate as evaluate_gate
@@ -84,6 +85,8 @@ class Runner:
             or list(DEFAULT_UNIVERSE)
         self.clock = clock
         self._tried: set[int] = set()  # signals whose proof was attempted in this cycle
+        # 1m candles read by settle() this cycle: symbol -> (first open, data end, candles)
+        self._minutes: dict[str, tuple[int, int, list[Any]]] = {}
 
     # --- the cycle ----------------------------------------------------------------------
     def run_cycle(self) -> dict[str, Any]:
@@ -91,6 +94,7 @@ class Runner:
         run_id = self.store.start_run("forward")
         data = self.make_data()
         self._tried = set()
+        self._minutes = {}
         counts = defaultdict(int)
         errors: list[str] = []
         status = "ok"
@@ -105,6 +109,7 @@ class Runner:
                 f"{spec.slug} {sym} signals", errors, generate, spec, sd) or []
                 for spec in AGENTS for sym, sd in symbols.items()}
             counts["settled"] = self.settle(data, candidates, now, errors)
+            counts["markouts"] = self.safe("markouts", errors, self.fill_markouts, data, now) or 0
             with cycle_budget():
                 for spec in AGENTS:
                     self.evaluate_agent(spec, agent_ids[spec.slug], data, rows, symbols,
@@ -168,6 +173,7 @@ class Runner:
             # The newest minutes can lag (DEX pools publish late): the data ends at the last
             # candle we have, so an unfinished trade is "open", never a "missing candle" gap.
             data_end = min(end, minutes[-1].open_time_ms + MINUTE_MS)
+            self._minutes[symbol] = (first, data_end, minutes)
             funding = data.funding_history(symbol, first, now)
             for row in rows:
                 done += self.settle_one(row, candidates, minutes, times, funding, data_end, errors)
@@ -198,6 +204,24 @@ class Runner:
         meta = {**(row.get("meta") or {}), **fields.pop("meta")}
         self.store.update_signal(row["id"], meta_json=meta, **fields)
         return int(fields["status"] != "OPEN")
+
+    # --- markouts -----------------------------------------------------------------------
+    def fill_markouts(self, data: ArenaData, now: int) -> int:
+        """Fill the 15m/1h/4h markouts of filled forward rows whose horizon has passed.
+
+        Reuses the 1m candles settle() already read; rows older than a day past the 4h
+        horizon are left to `perptail-arena-markout-backfill`.
+        """
+        def minutes_for(symbol: str, start: int, end: int) -> list[Any] | None:
+            cached = self._minutes.get(symbol)
+            if cached and cached[0] <= start and cached[1] >= end:
+                return cached[2]
+            return data.minutes(symbol, start, end) or None
+
+        rows = self.store.signals("forward", newest_first=False)
+        counts = fill_markouts(self.store, minutes_for, rows, now=now,
+                               retry_window_ms=DAY_MS)
+        return counts["updated"]
 
     # --- new setups ---------------------------------------------------------------------
     def evaluate_agent(self, spec: AgentSpec, agent_id: int, data: ArenaData,

@@ -20,6 +20,8 @@ def settlement_fields(trade: Trade, cand_time_ms: int, risk_pct: float) -> dict[
     """Row fields for a finished (or still open) trade."""
     meta = {"close_reason": trade.reason, "flags": list(trade.flags), "filled": trade.filled,
             "tp1_hit": trade.tp1_hit}
+    if trade.fill_time_ms is not None and trade.entry_avg is not None:
+        meta.update(fill_at=to_iso(trade.fill_time_ms), entry_avg=trade.entry_avg)
     if trade.state == CLOSED:
         r = trade.net_r or 0.0
         return {"status": "CLOSED_TP" if r > 0 else "CLOSED_SL", "realized_r": r,

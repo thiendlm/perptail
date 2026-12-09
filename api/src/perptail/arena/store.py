@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS arena_signals (
   canonical_payload_json TEXT, proof_hash TEXT, solana_tx_sig TEXT,
   realized_r REAL, realized_pnl_usd REAL, fees_r REAL, funding_r REAL,
   opened_at TEXT NOT NULL, closed_at TEXT,
-  meta_json TEXT
+  meta_json TEXT,
+  markout_15m_r REAL, markout_1h_r REAL, markout_4h_r REAL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS arena_signal_once
   ON arena_signals(agent_id, mode, symbol, side, signal_time);
@@ -84,6 +85,18 @@ CREATE TABLE IF NOT EXISTS arena_runs (
   error_log TEXT
 );
 """
+
+
+# Columns added after the first release: added to an existing database when missing.
+MARKOUT_COLUMNS = ("markout_15m_r", "markout_1h_r", "markout_4h_r")
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    """Idempotent: add the markout columns to an older `arena_signals` (data is kept)."""
+    have = {row[1] for row in conn.execute("PRAGMA table_info(arena_signals)")}
+    for column in MARKOUT_COLUMNS:
+        if column not in have:
+            conn.execute(f"ALTER TABLE arena_signals ADD COLUMN {column} REAL")
 
 
 # Stored exactly as hashed: never decoded (re-encoding could change a byte).
@@ -150,6 +163,7 @@ class Store:
             if not self._ready:
                 conn.execute("PRAGMA journal_mode=WAL")
                 conn.executescript(SCHEMA)
+                migrate(conn)
                 self._ready = True
             yield conn
             conn.commit()
