@@ -1,0 +1,641 @@
+/**
+ * Pure helpers and defensive normalizers for the PerpTail Agent Arena.
+ * Self-contained (no "@/..." runtime imports) so `node --test` can load it directly.
+ */
+import type {
+  ArenaAgentDetailResponse,
+  ArenaAgentKpi,
+  ArenaCoinGeckoSource,
+  ArenaEquityCurvesResponse,
+  ArenaEquityPoint,
+  ArenaEquitySeries,
+  ArenaFeedResponse,
+  ArenaGuardrailReason,
+  ArenaLeaderboardRow,
+  ArenaMode,
+  ArenaOverviewResponse,
+  ArenaSignalItem,
+  ArenaTradePayloadResponse,
+  TradeSide,
+} from "./types.ts";
+
+export const SMALL_SAMPLE_THRESHOLD = 30;
+export const SOLANA_DEVNET_EXPLORER_BASE = "https://explorer.solana.com/tx";
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function toBoolean(value: unknown, fallback = false): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    const lower = value.trim().toLowerCase();
+    if (lower === "true" || lower === "1" || lower === "yes") return true;
+    if (lower === "false" || lower === "0" || lower === "no") return false;
+  }
+  return fallback;
+}
+
+function parseJsonIfString(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function formatNumberForQuery(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  const abs = Math.abs(value);
+  const digits = abs >= 1000 ? 2 : abs >= 1 ? 4 : 6;
+  return String(Number(value.toFixed(digits)));
+}
+
+/** True when closed/recorded trade sample size is below 30 (or explicitly flagged). */
+export function isSmallSample(
+  tradesCount: number | null | undefined,
+  explicitFlag?: boolean | null
+): boolean {
+  if (explicitFlag === true) return true;
+  if (tradesCount === null || tradesCount === undefined || !Number.isFinite(tradesCount)) {
+    return true;
+  }
+  return tradesCount < SMALL_SAMPLE_THRESHOLD;
+}
+
+/**
+ * Strictly allows "Send to Trade ->" ONLY for OPEN signals that passed risk guardrails
+ * and carry valid positive entry & stop prices.
+ */
+export function canSendSignalToTrade(
+  signal: Pick<
+    ArenaSignalItem,
+    "status" | "guardrail_passed" | "entry_price" | "stop_loss"
+  >
+): boolean {
+  const normalizedStatus = (signal.status ?? "").trim().toUpperCase();
+  if (normalizedStatus !== "OPEN") return false;
+  if (signal.guardrail_passed !== true) return false;
+  if (
+    typeof signal.entry_price !== "number" ||
+    !Number.isFinite(signal.entry_price) ||
+    signal.entry_price <= 0
+  ) {
+    return false;
+  }
+  if (
+    typeof signal.stop_loss !== "number" ||
+    !Number.isFinite(signal.stop_loss) ||
+    signal.stop_loss <= 0
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Builds the /trade URL with `from=arena&historical=1` so /trade re-anchors the setup
+ * on the live CoinGecko price via `carryHistoricalSetup()` in `web/lib/carryOver.ts`.
+ */
+export function buildArenaTradeHref(
+  signal: ArenaSignalItem,
+  payload?: ArenaTradePayloadResponse | null
+): string | null {
+  if (!canSendSignalToTrade(signal)) return null;
+
+  const symbol = (payload?.symbol ?? signal.symbol ?? "").trim().toUpperCase();
+  const side: TradeSide =
+    (payload?.side ?? signal.side) === "short" ? "short" : "long";
+  const entry = payload?.entry ?? signal.entry_price;
+  const stop = payload?.stop ?? signal.stop_loss;
+  const targets = (payload?.targets ?? signal.targets ?? []).filter(
+    (n) => typeof n === "number" && Number.isFinite(n) && n > 0
+  );
+  const leverage = payload?.leverage ?? signal.leverage ?? 5;
+  const venue = (payload?.venue ?? "pacifica").trim().toLowerCase();
+
+  if (
+    !symbol ||
+    entry === null ||
+    !Number.isFinite(entry) ||
+    entry <= 0 ||
+    stop === null ||
+    !Number.isFinite(stop) ||
+    stop <= 0
+  ) {
+    return null;
+  }
+
+  const params = new URLSearchParams({
+    symbol,
+    side,
+    entry: formatNumberForQuery(entry),
+    stop: formatNumberForQuery(stop),
+    targets: targets.map(formatNumberForQuery).join(","),
+    leverage: String(leverage),
+    venue,
+    from: "arena",
+    historical: "1",
+  });
+
+  const riskPct = payload?.risk_pct ?? signal.risk_pct;
+  if (typeof riskPct === "number" && Number.isFinite(riskPct) && riskPct > 0) {
+    const pctDisplay = riskPct <= 0.2 ? riskPct * 100 : riskPct;
+    params.set("risk_pct", String(Number(pctDisplay.toFixed(2))));
+  }
+
+  if (
+    typeof payload?.hold_hours === "number" &&
+    Number.isFinite(payload.hold_hours) &&
+    payload.hold_hours >= 0
+  ) {
+    params.set("hold_hours", String(Math.round(payload.hold_hours)));
+  }
+
+  return `/trade?${params.toString()}`;
+}
+
+/** Returns the official Solana Explorer Devnet transaction URL (never mainnet). */
+export function buildSolanaDevnetTxUrl(signature: string): string {
+  return `${SOLANA_DEVNET_EXPLORER_BASE}/${encodeURIComponent(signature.trim())}?cluster=devnet`;
+}
+
+/** Normalizes guardrail failure reasons whether returned as objects, strings, or JSON text. */
+export function normalizeGuardrailReasons(raw: unknown): ArenaGuardrailReason[] {
+  const parsed = parseJsonIfString(raw);
+  if (!parsed) return [];
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  const out: ArenaGuardrailReason[] = [];
+
+  for (const item of list) {
+    if (typeof item === "string" && item.trim()) {
+      out.push({ message: item.trim() });
+    } else if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      const id =
+        typeof rec.check_id === "string"
+          ? rec.check_id
+          : typeof rec.id === "string"
+            ? rec.id
+            : undefined;
+      const msg =
+        typeof rec.message === "string" && rec.message.trim()
+          ? rec.message.trim()
+          : id
+            ? `Failed guardrail check: ${id}`
+            : "";
+      if (msg) {
+        out.push({
+          id,
+          check_id: id,
+          hard: rec.hard === undefined ? undefined : toBoolean(rec.hard, true),
+          message: msg,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Normalizes stored CoinGecko / GeckoTerminal citation objects from array, object, or JSON text. */
+export function normalizeCoinGeckoSources(raw: unknown): ArenaCoinGeckoSource[] {
+  const parsed = parseJsonIfString(raw);
+  if (!parsed) return [];
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  const out: ArenaCoinGeckoSource[] = [];
+
+  for (const item of list) {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const rec = item as Record<string, unknown>;
+      const endpoint =
+        typeof rec.endpoint === "string" && rec.endpoint.trim()
+          ? rec.endpoint.trim()
+          : typeof rec.source === "string" && rec.source.trim()
+            ? rec.source.trim()
+            : "coingecko-snapshot";
+      const fetchedAt =
+        typeof rec.fetched_at_utc === "string"
+          ? rec.fetched_at_utc
+          : typeof rec.fetched_at === "string"
+            ? rec.fetched_at
+            : null;
+      const metrics =
+        rec.metrics && typeof rec.metrics === "object" && !Array.isArray(rec.metrics)
+          ? (rec.metrics as Record<string, unknown>)
+          : undefined;
+      out.push({
+        ...rec,
+        endpoint,
+        fetched_at_utc: fetchedAt,
+        metrics,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Normalizes PnL % into percentage points (e.g. +5.0 for +5.0%) whether the API
+ * sends percentage points (5.0) or decimals (0.05).
+ */
+export function normalizePnlPct(
+  pnlPct: number | null | undefined,
+  equityUsd?: number | null,
+  initialCapital = 10000
+): number | null {
+  if (pnlPct === null || pnlPct === undefined || !Number.isFinite(pnlPct)) {
+    if (
+      typeof equityUsd === "number" &&
+      Number.isFinite(equityUsd) &&
+      initialCapital > 0
+    ) {
+      return ((equityUsd - initialCapital) / initialCapital) * 100;
+    }
+    return null;
+  }
+  if (
+    typeof equityUsd === "number" &&
+    Number.isFinite(equityUsd) &&
+    initialCapital > 0 &&
+    Math.abs(equityUsd - initialCapital) > 0.01
+  ) {
+    const decimalPnl = (equityUsd - initialCapital) / initialCapital;
+    const pctPnl = decimalPnl * 100;
+    if (Math.abs(pnlPct - decimalPnl) < Math.abs(pnlPct - pctPnl)) {
+      return pnlPct * 100;
+    }
+  }
+  return pnlPct;
+}
+
+/** Formats signed percentage points (e.g. 5.0 -> "+5.0%", -2.5 -> "-2.5%"). */
+export function formatSignedPctPoints(
+  pctPoints: number | null | undefined,
+  digits = 1
+): string {
+  if (pctPoints === null || pctPoints === undefined || !Number.isFinite(pctPoints)) {
+    return "—";
+  }
+  const sign = pctPoints > 0 ? "+" : "";
+  return `${sign}${pctPoints.toFixed(digits)}%`;
+}
+
+/** Formats live uptime hours cleanly (e.g. 26.5 -> "1d 2h", 4.5 -> "4h 30m"). */
+export function formatUptimeHours(hours: number | null | undefined): string {
+  if (hours === null || hours === undefined || !Number.isFinite(hours) || hours < 0) {
+    return "—";
+  }
+  if (hours < 1) {
+    return `${Math.max(1, Math.round(hours * 60))}m`;
+  }
+  if (hours < 24) {
+    const h = Math.floor(hours);
+    const m = Math.round((hours - h) * 60);
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHours = Math.floor(hours % 24);
+  return `${days}d ${remHours}h`;
+}
+
+function normalizeNumberArray(raw: unknown): number[] {
+  const parsed = parseJsonIfString(raw);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .map((v) => toFiniteNumber(v))
+    .filter((n): n is number => n !== null);
+}
+
+/** Defensively normalizes a raw signal object from live API or fixtures. */
+export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
+  const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const sideRaw = typeof rec.side === "string" ? rec.side.toLowerCase() : "long";
+  const side: TradeSide = sideRaw === "short" ? "short" : "long";
+  const modeRaw = typeof rec.mode === "string" ? rec.mode.toLowerCase() : "forward";
+  const mode: ArenaMode = modeRaw === "backtest" ? "backtest" : "forward";
+
+  const targets = normalizeNumberArray(rec.targets ?? rec.targets_json);
+  const entryEdges = normalizeNumberArray(rec.entry_edges ?? rec.entry_edges_json);
+  const tpSplit = normalizeNumberArray(rec.tp_split ?? rec.tp_split_json);
+
+  const canonicalRaw = rec.canonical_payload_json;
+  const canonicalPayloadJson =
+    typeof canonicalRaw === "string"
+      ? canonicalRaw
+      : canonicalRaw && typeof canonicalRaw === "object"
+        ? JSON.stringify(canonicalRaw)
+        : null;
+
+  return {
+    id:
+      typeof rec.id === "number" || typeof rec.id === "string"
+        ? rec.id
+        : `${String(rec.agent_slug ?? "agent")}-${String(rec.opened_at ?? "0")}`,
+    agent_id: toFiniteNumber(rec.agent_id) ?? undefined,
+    agent_slug:
+      typeof rec.agent_slug === "string" && rec.agent_slug.trim()
+        ? rec.agent_slug.trim()
+        : typeof rec.slug === "string" && rec.slug.trim()
+          ? rec.slug.trim()
+          : "unknown-agent",
+    agent_name:
+      typeof rec.agent_name === "string" && rec.agent_name.trim()
+        ? rec.agent_name.trim()
+        : undefined,
+    guardrail_enabled:
+      rec.guardrail_enabled === undefined
+        ? undefined
+        : toBoolean(rec.guardrail_enabled),
+    mode,
+    symbol:
+      typeof rec.symbol === "string" && rec.symbol.trim()
+        ? rec.symbol.trim().toUpperCase()
+        : "—",
+    side,
+    status:
+      typeof rec.status === "string" && rec.status.trim()
+        ? rec.status.trim().toUpperCase()
+        : "HOLD",
+    entry_price: toFiniteNumber(rec.entry_price),
+    entry_edges: entryEdges.length > 0 ? entryEdges : null,
+    stop_loss: toFiniteNumber(rec.stop_loss),
+    targets,
+    tp_split: tpSplit.length > 0 ? tpSplit : null,
+    leverage: toFiniteNumber(rec.leverage),
+    risk_pct: toFiniteNumber(rec.risk_pct),
+    position_size_usd: toFiniteNumber(rec.position_size_usd),
+    guardrail_passed: toBoolean(rec.guardrail_passed, false),
+    guardrail_reasons: normalizeGuardrailReasons(
+      rec.guardrail_reasons ?? rec.guardrail_reasons_json
+    ),
+    estimated_risk_saved_pct: toFiniteNumber(rec.estimated_risk_saved_pct),
+    coingecko_sources: normalizeCoinGeckoSources(
+      rec.coingecko_sources ?? rec.coingecko_sources_json
+    ),
+    ai_decision:
+      typeof rec.ai_decision === "string" && rec.ai_decision.trim()
+        ? rec.ai_decision.trim().toUpperCase()
+        : null,
+    ai_rationale:
+      typeof rec.ai_rationale === "string" && rec.ai_rationale.trim()
+        ? rec.ai_rationale.trim()
+        : null,
+    canonical_payload_json: canonicalPayloadJson,
+    proof_hash:
+      typeof rec.proof_hash === "string" && rec.proof_hash.trim()
+        ? rec.proof_hash.trim()
+        : null,
+    solana_tx_sig:
+      typeof rec.solana_tx_sig === "string" && rec.solana_tx_sig.trim()
+        ? rec.solana_tx_sig.trim()
+        : null,
+    realized_r: toFiniteNumber(rec.realized_r),
+    realized_pnl_usd: toFiniteNumber(rec.realized_pnl_usd),
+    fees_r: toFiniteNumber(rec.fees_r),
+    funding_r: toFiniteNumber(rec.funding_r),
+    opened_at:
+      typeof rec.opened_at === "string" && rec.opened_at.trim()
+        ? rec.opened_at.trim()
+        : new Date(0).toISOString(),
+    closed_at:
+      typeof rec.closed_at === "string" && rec.closed_at.trim()
+        ? rec.closed_at.trim()
+        : null,
+  };
+}
+
+/** Defensively normalizes a leaderboard row so missing optional metrics never crash rendering. */
+export function normalizeLeaderboardRow(raw: unknown): ArenaLeaderboardRow {
+  const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const initialCapital = toFiniteNumber(rec.initial_capital) ?? 10000;
+  const equityUsd = toFiniteNumber(rec.equity_usd) ?? initialCapital;
+  const tradesCount = toFiniteNumber(rec.trades_count) ?? 0;
+  const pnlPct =
+    normalizePnlPct(toFiniteNumber(rec.pnl_pct), equityUsd, initialCapital) ?? 0;
+
+  return {
+    slug:
+      typeof rec.slug === "string" && rec.slug.trim()
+        ? rec.slug.trim()
+        : "unknown",
+    name:
+      typeof rec.name === "string" && rec.name.trim()
+        ? rec.name.trim()
+        : String(rec.slug ?? "Unnamed Agent"),
+    style:
+      typeof rec.style === "string" && rec.style.trim()
+        ? rec.style.trim()
+        : "Perp Strategy",
+    description:
+      typeof rec.description === "string" ? rec.description : null,
+    guardrail_enabled: toBoolean(rec.guardrail_enabled, false),
+    equity_usd: equityUsd,
+    initial_capital: initialCapital,
+    net_r: toFiniteNumber(rec.net_r) ?? 0,
+    pnl_pct: pnlPct,
+    tp1_hit_rate: toFiniteNumber(rec.tp1_hit_rate),
+    win_rate_net: toFiniteNumber(rec.win_rate_net),
+    max_drawdown_r: toFiniteNumber(rec.max_drawdown_r),
+    sharpe: toFiniteNumber(rec.sharpe),
+    trades_count: tradesCount,
+    closed_trades_count: toFiniteNumber(rec.closed_trades_count) ?? undefined,
+    open_positions_count: toFiniteNumber(rec.open_positions_count) ?? undefined,
+    blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
+    small_sample: isSmallSample(
+      tradesCount,
+      rec.small_sample === undefined ? undefined : toBoolean(rec.small_sample)
+    ),
+  };
+}
+
+/** Normalizes /api/arena/overview response gracefully. */
+export function normalizeArenaOverview(
+  raw: unknown,
+  fallbackMode: ArenaMode = "forward"
+): ArenaOverviewResponse {
+  const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const rawLeaderboard = Array.isArray(rec.leaderboard) ? rec.leaderboard : [];
+  const leaderboard = rawLeaderboard.map(normalizeLeaderboardRow);
+
+  const anySmallSample =
+    rec.small_sample !== undefined
+      ? toBoolean(rec.small_sample)
+      : leaderboard.length > 0 && leaderboard.every((row) => isSmallSample(row.trades_count));
+
+  return {
+    mode:
+      rec.mode === "backtest" || rec.mode === "forward"
+        ? rec.mode
+        : fallbackMode,
+    active_agents: toFiniteNumber(rec.active_agents) ?? leaderboard.length,
+    live_since_utc:
+      typeof rec.live_since_utc === "string" && rec.live_since_utc.trim()
+        ? rec.live_since_utc
+        : null,
+    live_uptime_hours: toFiniteNumber(rec.live_uptime_hours),
+    total_signals: toFiniteNumber(rec.total_signals) ?? 0,
+    blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
+    estimated_risk_saved_pct: toFiniteNumber(rec.estimated_risk_saved_pct) ?? 0,
+    onchain_proofs_count: toFiniteNumber(rec.onchain_proofs_count) ?? 0,
+    last_run_at:
+      typeof rec.last_run_at === "string" && rec.last_run_at.trim()
+        ? rec.last_run_at
+        : null,
+    small_sample: anySmallSample,
+    note: typeof rec.note === "string" ? rec.note : null,
+    leaderboard,
+    attribution: rec.attribution as ArenaOverviewResponse["attribution"],
+    attributions: rec.attributions as ArenaOverviewResponse["attributions"],
+  };
+}
+
+/** Extracts normalized equity series from { series }, { curves }, { agents }, or bare array. */
+export function extractEquitySeries(raw: unknown): ArenaEquitySeries[] {
+  const candidate = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object"
+      ? ((raw as ArenaEquityCurvesResponse).series ??
+          (raw as ArenaEquityCurvesResponse).curves ??
+          (raw as ArenaEquityCurvesResponse).agents ??
+          [])
+      : [];
+
+  if (!Array.isArray(candidate)) return [];
+
+  return candidate.map((entry) => {
+    const rec = (entry && typeof entry === "object" ? entry : {}) as Record<
+      string,
+      unknown
+    >;
+    const rawPoints = Array.isArray(rec.points) ? rec.points : [];
+    const points: ArenaEquityPoint[] = rawPoints
+      .map((pt): ArenaEquityPoint | null => {
+        const p = (pt && typeof pt === "object" ? pt : {}) as Record<
+          string,
+          unknown
+        >;
+        const t = typeof p.t === "string" ? p.t : typeof p.timestamp === "string" ? p.timestamp : "";
+        const equityUsd = toFiniteNumber(p.equity_usd);
+        const cumulativeR = toFiniteNumber(p.cumulative_r);
+        if (!t || (equityUsd === null && cumulativeR === null)) return null;
+        return {
+          t,
+          equity_usd: equityUsd ?? 10000 + (cumulativeR ?? 0) * 100,
+          cumulative_r: cumulativeR ?? (equityUsd !== null ? (equityUsd - 10000) / 100 : 0),
+          drawdown_r: toFiniteNumber(p.drawdown_r),
+        };
+      })
+      .filter((p): p is ArenaEquityPoint => p !== null);
+
+    return {
+      slug: typeof rec.slug === "string" ? rec.slug : "unknown",
+      name:
+        typeof rec.name === "string" && rec.name.trim()
+          ? rec.name.trim()
+          : String(rec.slug ?? "Agent"),
+      guardrail_enabled: toBoolean(rec.guardrail_enabled, false),
+      points,
+    };
+  });
+}
+
+/** Extracts normalized feed signals from { signals }, { items }, or bare array. */
+export function extractFeedSignals(raw: unknown): ArenaSignalItem[] {
+  const candidate = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object"
+      ? ((raw as ArenaFeedResponse).signals ??
+          (raw as ArenaFeedResponse).items ??
+          [])
+      : [];
+  if (!Array.isArray(candidate)) return [];
+  return candidate.map(normalizeArenaSignal);
+}
+
+function normalizeAgentKpi(raw: unknown): ArenaAgentKpi | null {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = raw as Record<string, unknown>;
+  const equityUsd = toFiniteNumber(rec.equity_usd);
+  const netR = toFiniteNumber(rec.net_r);
+  const tradesCount = toFiniteNumber(rec.trades_count);
+  if (equityUsd === null && netR === null && tradesCount === null) return null;
+  const count = tradesCount ?? 0;
+  return {
+    equity_usd: equityUsd ?? 10000,
+    net_r: netR ?? 0,
+    pnl_pct:
+      normalizePnlPct(toFiniteNumber(rec.pnl_pct), equityUsd ?? 10000, 10000) ?? 0,
+    tp1_hit_rate: toFiniteNumber(rec.tp1_hit_rate),
+    win_rate_net: toFiniteNumber(rec.win_rate_net),
+    max_drawdown_r: toFiniteNumber(rec.max_drawdown_r),
+    sharpe: toFiniteNumber(rec.sharpe),
+    trades_count: count,
+    blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
+    small_sample: isSmallSample(
+      count,
+      rec.small_sample === undefined ? undefined : toBoolean(rec.small_sample)
+    ),
+  };
+}
+
+/** Defensively normalizes /api/arena/agents/{slug} response. */
+export function normalizeArenaAgentDetail(
+  raw: unknown,
+  fallbackSlug: string
+): ArenaAgentDetailResponse {
+  const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const agentRec = (
+    rec.agent && typeof rec.agent === "object" ? rec.agent : rec
+  ) as Record<string, unknown>;
+  const comparison =
+    rec.comparison && typeof rec.comparison === "object"
+      ? (rec.comparison as Record<string, unknown>)
+      : null;
+
+  const backtest = normalizeAgentKpi(rec.backtest ?? comparison?.backtest);
+  const forward = normalizeAgentKpi(rec.forward ?? comparison?.forward);
+  const rawSignals = Array.isArray(rec.signals) ? rec.signals : [];
+
+  return {
+    mode:
+      rec.mode === "backtest" || rec.mode === "forward" ? rec.mode : undefined,
+    agent: {
+      slug:
+        typeof agentRec.slug === "string" && agentRec.slug.trim()
+          ? agentRec.slug.trim()
+          : fallbackSlug,
+      name:
+        typeof agentRec.name === "string" && agentRec.name.trim()
+          ? agentRec.name.trim()
+          : fallbackSlug,
+      style:
+        typeof agentRec.style === "string" && agentRec.style.trim()
+          ? agentRec.style.trim()
+          : "Perp Strategy",
+      description:
+        typeof agentRec.description === "string" ? agentRec.description : null,
+      guardrail_enabled: toBoolean(agentRec.guardrail_enabled, false),
+      initial_capital: toFiniteNumber(agentRec.initial_capital) ?? 10000,
+      strategy_config:
+        agentRec.strategy_config &&
+        typeof agentRec.strategy_config === "object" &&
+        !Array.isArray(agentRec.strategy_config)
+          ? (agentRec.strategy_config as Record<string, unknown>)
+          : null,
+    },
+    backtest,
+    forward,
+    signals: rawSignals.map(normalizeArenaSignal),
+    attribution: rec.attribution as ArenaAgentDetailResponse["attribution"],
+    attributions: rec.attributions as ArenaAgentDetailResponse["attributions"],
+  };
+}

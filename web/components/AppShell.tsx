@@ -9,6 +9,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { isFixtureMode } from "@/lib/api";
 
 const NAV_ITEMS = [
+  { href: "/arena", label: "Arena" },
   { href: "/monitor", label: "Monitor" },
   { href: "/audit", label: "Audit" },
   { href: "/analyzer", label: "Analyzer" },
@@ -102,10 +103,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          {/* Ghost top-bar navigation */}
+          {/* Ghost top-bar navigation (5 tabs + Home logo = 6 items) */}
           <nav
             aria-label="Primary navigation"
-            className="grid w-full grid-cols-4 border-t border-[var(--border-subtle)] pt-2.5 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-7 sm:border-t-0 sm:pt-0"
+            className="grid w-full grid-cols-5 border-t border-[var(--border-subtle)] pt-2.5 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:border-t-0 sm:pt-0 lg:gap-7"
           >
             {NAV_ITEMS.map(({ href, label }) => {
               const active =
@@ -115,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative py-1.5 text-center font-sans text-[12px] font-medium uppercase tracking-[0.18em] transition-colors duration-150 sm:text-[13px] ${
+                  className={`relative py-1.5 text-center font-sans text-[11px] font-medium uppercase tracking-[0.11em] transition-colors duration-150 sm:text-[13px] sm:tracking-[0.18em] ${
                     active
                       ? "text-[var(--accent)]"
                       : "text-[var(--text-primary)] hover:text-[var(--accent)]"
