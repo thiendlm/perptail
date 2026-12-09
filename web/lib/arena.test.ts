@@ -309,21 +309,21 @@ test("web/fixtures/arena.json canonical payloads match their SHA-256 proof hashe
   assert.equal(forwardOverview.leaderboard.length, 5);
   assert.equal(forwardOverview.small_sample, true);
 
-  // Fixture must stay neutral (mixed winners & losers in both ON and OFF groups)
+  // Real recorded data: signs are whatever the store holds, so only check structure.
+  const rootMeta = raw as unknown as { snapshot_mode?: string; provenance_note?: string };
+  assert.equal(rootMeta.snapshot_mode, "recorded_snapshot");
+  assert.ok(rootMeta.provenance_note && rootMeta.provenance_note.length > 0);
   for (const modeOverview of [
     forwardOverview,
     normalizeArenaOverview(raw.backtest.overview, "backtest"),
   ]) {
-    const guarded = modeOverview.leaderboard.filter((r) => r.guardrail_enabled);
-    const unguarded = modeOverview.leaderboard.filter((r) => !r.guardrail_enabled);
-    assert.ok(
-      guarded.some((r) => r.net_r > 0) && guarded.some((r) => r.net_r < 0),
-      "Guardrail-ON fixture agents must include both winners and losers (neutral)"
-    );
-    assert.ok(
-      unguarded.some((r) => r.net_r > 0) && unguarded.some((r) => r.net_r < 0),
-      "Guardrail-OFF fixture agents must include both winners and losers (neutral)"
-    );
+    assert.equal(modeOverview.leaderboard.length, 5);
+    assert.ok(modeOverview.leaderboard.some((r) => r.guardrail_enabled));
+    assert.ok(modeOverview.leaderboard.some((r) => !r.guardrail_enabled));
+    for (const r of modeOverview.leaderboard) {
+      assert.ok(Number.isFinite(r.net_r), `${r.slug} net_r must be finite`);
+      assert.ok(Number.isFinite(r.equity_usd), `${r.slug} equity must be finite`);
+    }
   }
 
   const backtestCurves = extractEquitySeries(raw.backtest.equity_curves);
@@ -350,10 +350,12 @@ test("web/fixtures/arena.json canonical payloads match their SHA-256 proof hashe
         `SHA-256 mismatch for fixture signal #${sig.id}`
       );
     }
-    // Every signal in fixture carries CoinGecko citation sources
-    assert.ok(
-      (sig.coingecko_sources?.length ?? 0) > 0,
-      `Missing coingecko_sources on fixture signal #${sig.id}`
-    );
+    // Every setup that was actually proofed cites its CoinGecko sources (HOLD rows have none)
+    if (sig.proof_hash) {
+      assert.ok(
+        (sig.coingecko_sources?.length ?? 0) > 0,
+        `Missing coingecko_sources on fixture signal #${sig.id}`
+      );
+    }
   }
 });

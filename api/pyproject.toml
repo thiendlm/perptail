@@ -21,6 +21,7 @@ perptail-arena-daemon = "perptail.arena.runner:main"
 perptail-arena-backtest = "perptail.arena.backtest:main"
 perptail-arena-repair = "perptail.arena.repair:main"
 perptail-arena-markout-backfill = "perptail.arena.markouts:main"
+perptail-arena-export-snapshot = "perptail.arena.export_snapshot:main"
 
 [dependency-groups]
 dev = [
