@@ -80,6 +80,20 @@ def kpis(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def blocked_sentence(blocked: int, counterfactual_r: float | None, n: int) -> str:
+    """Plain-English headline for what the guardrail did (the counterfactual, not risk at stake)."""
+    if not blocked:
+        return "The guardrail has not blocked any setup yet."
+    setups = f"{blocked} setup{'s' if blocked != 1 else ''}"
+    if counterfactual_r is None:
+        return (f"The guardrail blocked {setups}; their outcome is unknown "
+                "(blocked live setups are not simulated).")
+    verdict = ("they would have made" if counterfactual_r > 0 else
+               "they would have lost" if counterfactual_r < 0 else "they would have broken even")
+    return (f"The guardrail blocked {setups}; taken, {verdict} {counterfactual_r:+.2f}R "
+            f"(simulated for {n}).")
+
+
 def signal_item(row: dict[str, Any]) -> dict[str, Any]:
     """One signal as the API returns it."""
     meta = row.get("meta") or {}
@@ -149,6 +163,9 @@ class ArenaService:
         counterfactual = [r["meta"]["counterfactual"]["net_r"] for r in blocked
                           if (r.get("meta") or {}).get("counterfactual", {}).get("net_r")
                           is not None]
+        at_stake = sum(r["estimated_risk_saved_pct"] or 0.0 for r in blocked)
+        cf_total = sum(counterfactual) if counterfactual else None
+        summary_sentence = blocked_sentence(len(blocked), cf_total, len(counterfactual))
         runs = self.store.runs(mode)
         usable = [r for r in runs if r["status"] != "failed"]
         since = usable[0]["started_at"] if usable and mode == "forward" else None
@@ -159,11 +176,12 @@ class ArenaService:
             "blocked_count": len(blocked),
             "ai_rejected_count": sum((r.get("meta") or {}).get("blocked_by") == "ai"
                                      for r in rows),
-            "estimated_risk_saved_pct": sum(r["estimated_risk_saved_pct"] or 0.0
-                                            for r in blocked),
-            "risk_saved_basis": f"sum of the {RISK_PCT:.0%} of capital each blocked setup "
-                                "would have risked",
-            "blocked_counterfactual_r": sum(counterfactual) if counterfactual else None,
+            "risk_at_stake_pct": at_stake,
+            "estimated_risk_saved_pct": at_stake,  # deprecated alias of risk_at_stake_pct
+            "risk_at_stake_basis": f"sum of the {RISK_PCT:.0%} of capital each blocked setup "
+                                   "would have risked (exposure avoided, not money saved)",
+            "blocked_summary": summary_sentence,
+            "blocked_counterfactual_r": cf_total,
             "blocked_counterfactual_n": len(counterfactual),
             "onchain_proofs_count": sum(bool(r["solana_tx_sig"]) for r in rows),
             "last_run_at": runs[-1]["finished_at"] or runs[-1]["started_at"] if runs else None,
