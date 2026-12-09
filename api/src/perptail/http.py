@@ -13,7 +13,17 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
 class UpstreamError(RuntimeError):
-    """A data provider failed or answered with an error."""
+    """A data provider failed or answered with an error.
+
+    `status` is the HTTP status of the last answer (None for timeouts / network errors) and
+    `provider` the client name (e.g. "binance"), so callers can tell "unknown symbol" (a 400
+    from Binance) from an outage.
+    """
+
+    def __init__(self, message: str, status: int | None = None, provider: str = "") -> None:
+        super().__init__(message)
+        self.status = status
+        self.provider = provider
 
 
 class JsonHttp:
@@ -46,17 +56,17 @@ class JsonHttp:
         return data
 
     def _fetch(self, path: str, params: dict[str, Any] | None) -> Any:
-        last = "no response"
+        last, status = "no response", None
         for attempt in range(self.retries):
             try:
                 response = self.client.get(f"{self.base_url}{path}", params=params,
                                            headers=self.headers)
             except httpx.HTTPError as error:
-                last = type(error).__name__
+                last, status = type(error).__name__, None
             else:
                 if response.status_code == 200:
                     return response.json()
-                last = f"HTTP {response.status_code}"
+                last, status = f"HTTP {response.status_code}", response.status_code
                 if response.status_code not in RETRY_STATUS:
                     break
                 wait = response.headers.get("retry-after")
@@ -65,4 +75,4 @@ class JsonHttp:
                     continue
             if attempt < self.retries - 1:
                 self.sleep(0.5 * 2 ** attempt)
-        raise UpstreamError(f"{self.name} {path}: {last}")
+        raise UpstreamError(f"{self.name} {path}: {last}", status, self.name)
