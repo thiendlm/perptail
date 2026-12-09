@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FlaskConical,
   Info,
+  Play,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
   getArenaAgentDetail,
   getArenaEquityCurves,
   getArenaFeed,
+  getArenaFixtureMetadata,
   getArenaOverview,
   getArenaTradePayload,
   isFixtureMode,
@@ -36,15 +38,20 @@ import type {
 import {
   SMALL_SAMPLE_THRESHOLD,
   SOLANA_SPOT_CANDLE_CAVEAT,
+  WAITING_FOR_MARKOUT_TOOLTIP,
   buildArenaTradeHref,
   buildSolanaDevnetTxUrl,
   canSendSignalToTrade,
+  describeArenaDataSource,
   describeBlockedCounterfactual,
+  formatMarkoutR,
   formatSignedPctPoints,
   formatUptimeHours,
+  getMarkoutTone,
   isSmallSample,
   isSolanaSpotCandleSignal,
   normalizeGuardrailReasons,
+  sortAgentSignalsChronologically,
 } from "@/lib/arena";
 import {
   formatPct,
@@ -65,6 +72,7 @@ import { ArenaEquityChart } from "@/components/ArenaEquityChart";
 import { ArenaCitationModal } from "@/components/ArenaCitationModal";
 import { ArenaProofModal } from "@/components/ArenaProofModal";
 import { ArenaAgentDrawer } from "@/components/ArenaAgentDrawer";
+import { ArenaDecisionInspector } from "@/components/ArenaDecisionInspector";
 
 const AUTO_REFRESH_MS = 45_000;
 
@@ -129,13 +137,24 @@ function getSignalStatusBadge(sig: ArenaSignalItem): {
   };
 }
 
+function getMarkoutCellClass(value: number | null | undefined): string {
+  const tone = getMarkoutTone(value);
+  if (tone === "positive") return "text-[var(--profit-text)]";
+  if (tone === "negative") return "text-[var(--loss-text)]";
+  if (tone === "neutral") return "text-[var(--text-secondary)]";
+  return "text-[var(--text-muted)]";
+}
+
 export default function ArenaPage() {
   const router = useRouter();
   const envFixtureMode = isFixtureMode();
+  const fixtureMeta = useMemo(() => getArenaFixtureMetadata(), []);
 
   const [mode, setMode] = useState<ArenaMode>("forward");
   const [useDemoPreview, setUseDemoPreview] = useState(false);
+  const [apiOffline, setApiOffline] = useState(false);
   const [backendPending, setBackendPending] = useState(false);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
 
   const [overview, setOverview] = useState<ArenaOverviewResponse | null>(null);
   const [series, setSeries] = useState<ArenaEquitySeries[]>([]);
@@ -164,6 +183,13 @@ export default function ArenaPage() {
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [agentDetail, setAgentDetail] =
     useState<ArenaAgentDetailResponse | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorLoading, setInspectorLoading] = useState(false);
+  const [inspectorError, setInspectorError] = useState<string | null>(null);
+  const [inspectorSignals, setInspectorSignals] = useState<ArenaSignalItem[]>(
+    []
+  );
+  const [inspectorIndex, setInspectorIndex] = useState(0);
   const [sendingSignalId, setSendingSignalId] = useState<
     number | string | null
   >(null);
@@ -199,6 +225,9 @@ export default function ArenaPage() {
         setSeries(curves.series ?? []);
         setFeed(fd.signals ?? []);
         setBackendPending(false);
+        if (!useFixture) {
+          setApiOffline(false);
+        }
 
         const resolved = resolveAttributions({
           attributions: [
@@ -211,19 +240,53 @@ export default function ArenaPage() {
         });
         setAttributions(resolved);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.status === 404 || err.status === 405 || err.status === 501)
-        ) {
-          setBackendPending(true);
-          setError(
-            `Live Arena endpoints (/api/arena/*) are not deployed yet at ${API_BASE_URL} (HTTP ${err.status}). Switch to live once feat/arena-backend lands, or preview the UI with the clearly labelled DEMO FIXTURE.`
+        if (!useFixture) {
+          // API offline or Arena routes unavailable: fall back cleanly to snapshot / fixture
+          setApiOffline(true);
+          setUseDemoPreview(true);
+          setBackendPending(
+            err instanceof ApiError &&
+              (err.status === 404 || err.status === 405 || err.status === 501)
           );
+          try {
+            const [ov, curves, fd] = await Promise.all([
+              getArenaOverview(targetMode, { useFixture: true }),
+              getArenaEquityCurves(targetMode, { useFixture: true }),
+              getArenaFeed(
+                {
+                  mode: targetMode,
+                  agent: agentFilter || undefined,
+                  status: statusFilter || undefined,
+                  limit: 50,
+                },
+                { useFixture: true }
+              ),
+            ]);
+            setOverview(ov);
+            setSeries(curves.series ?? []);
+            setFeed(fd.signals ?? []);
+            const resolved = resolveAttributions({
+              attributions: [
+                ...(ov.attributions ?? []),
+                ...(curves.attributions ?? []),
+                ...(fd.attributions ?? []),
+              ],
+              attribution: ov.attribution,
+              fallback: [COINGECKO_API_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION],
+            });
+            setAttributions(resolved);
+          } catch {
+            setError(
+              err instanceof Error
+                ? err.message
+                : `Unable to reach PerpTail Arena API at ${API_BASE_URL}`
+            );
+          }
         } else {
           setError(
             err instanceof Error
               ? err.message
-              : `Unable to reach PerpTail Arena API at ${API_BASE_URL}`
+              : `Unable to load Arena fixture data.`
           );
         }
       } finally {
@@ -238,14 +301,14 @@ export default function ArenaPage() {
     void loadArena(mode);
   }, [mode, loadArena]);
 
-  // Auto-refresh every 45s in Live Forward Test mode
+  // Auto-refresh every 45s in Live Forward Test mode when live API is reachable
   useEffect(() => {
-    if (mode !== "forward" || backendPending) return;
+    if (mode !== "forward" || backendPending || activeFixture) return;
     const handle = window.setInterval(() => {
       void loadArena("forward", { silent: true });
     }, AUTO_REFRESH_MS);
     return () => window.clearInterval(handle);
-  }, [mode, backendPending, loadArena]);
+  }, [mode, backendPending, activeFixture, loadArena]);
 
   const openAgentDrawer = useCallback(
     async (slug: string) => {
@@ -267,6 +330,81 @@ export default function ArenaPage() {
       }
     },
     [mode, activeFixture]
+  );
+
+  const openDecisionInspector = useCallback(
+    async (agentSlug: string, anchorSignal?: ArenaSignalItem | null) => {
+      setDrawerOpen(false);
+      setInspectorOpen(true);
+      setInspectorError(null);
+
+      // Seed immediately from cached agent detail or visible feed so there is no blank flash
+      const matchingDetail =
+        agentDetail &&
+        agentDetail.agent.slug === agentSlug &&
+        (agentDetail.mode === undefined || agentDetail.mode === mode)
+          ? agentDetail
+          : null;
+
+      const initialPool: ArenaSignalItem[] = matchingDetail
+        ? [...matchingDetail.signals]
+        : feed.filter((s) => s.agent_slug === agentSlug);
+
+      if (
+        anchorSignal &&
+        !initialPool.some((s) => String(s.id) === String(anchorSignal.id))
+      ) {
+        initialPool.push(anchorSignal);
+      }
+
+      const initialSorted = sortAgentSignalsChronologically(initialPool);
+      const anchorId = anchorSignal ? String(anchorSignal.id) : null;
+      const initialIdx = anchorId
+        ? Math.max(
+            0,
+            initialSorted.findIndex((s) => String(s.id) === anchorId)
+          )
+        : Math.max(0, initialSorted.length - 1);
+
+      setInspectorSignals(initialSorted);
+      setInspectorIndex(initialIdx);
+
+      // Fetch full agent history for current mode if not already cached
+      if (matchingDetail) {
+        setInspectorLoading(false);
+        return;
+      }
+
+      setInspectorLoading(true);
+      try {
+        const detail = await getArenaAgentDetail(agentSlug, mode, {
+          useFixture: activeFixture,
+        });
+        setAgentDetail(detail);
+        const fullPool = [...detail.signals];
+        if (
+          anchorSignal &&
+          !fullPool.some((s) => String(s.id) === String(anchorSignal.id))
+        ) {
+          fullPool.push(anchorSignal);
+        }
+        const sortedFull = sortAgentSignalsChronologically(fullPool);
+        const nextIdx = anchorId
+          ? sortedFull.findIndex((s) => String(s.id) === anchorId)
+          : sortedFull.length - 1;
+        setInspectorSignals(sortedFull);
+        setInspectorIndex(nextIdx >= 0 ? nextIdx : Math.max(0, sortedFull.length - 1));
+      } catch (err) {
+        setInspectorError(
+          err instanceof Error
+            ? err.message
+            : "Loaded visible signals; failed to fetch full agent history."
+        );
+      } finally {
+        setInspectorLoading(false);
+      }
+    },
+    [agentDetail, feed, mode, activeFixture]
   );
 
   const handleSendToTrade = useCallback(
@@ -317,47 +455,113 @@ export default function ArenaPage() {
   const showGlobalSmallSample =
     overview?.small_sample === true || smallSampleAgents.length > 0;
 
+  const liveReachable = !activeFixture && !apiOffline && !error && overview !== null;
+  const dataSourceBadge = useMemo(
+    () =>
+      describeArenaDataSource({
+        liveReachable,
+        lastRunAt: overview?.last_run_at,
+        fixtureMeta,
+      }),
+    [liveReachable, overview?.last_run_at, fixtureMeta]
+  );
+
   return (
     <div className="space-y-5 sm:space-y-6">
-      {/* Explicit DEMO FIXTURE ribbon when user activates preview fallback in live mode */}
-      {!envFixtureMode && useDemoPreview && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-4 py-2 text-xs text-[var(--warn-text)]"
-        >
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em]">
-              [ DEMO FIXTURE PREVIEW ]
-            </span>
-            <span className="text-[var(--text-body)]">
-              Showing obviously fake round numbers from{" "}
-              <code className="font-mono">web/fixtures/arena.json</code> while
-              live Arena API is pending.
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setUseDemoPreview(false);
-              void loadArena(mode, { forceFixture: false });
-            }}
-            className="pt-btn-ghost px-2.5 py-1 text-[11px]"
+      {/* Explicit DEMO FIXTURE ribbon when API is offline and fixture is NOT a recorded snapshot */}
+      {!envFixtureMode &&
+        useDemoPreview &&
+        dataSourceBadge.kind === "demo_fixture" && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-4 py-2 text-xs text-[var(--warn-text)]"
           >
-            Retry live API
-          </button>
-        </div>
-      )}
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em]">
+                [ DEMO FIXTURE ]
+              </span>
+              <span className="text-[var(--text-body)]">
+                Live API offline ({API_BASE_URL}) — showing placeholder round
+                numbers from <code className="font-mono">web/fixtures/arena.json</code>.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setUseDemoPreview(false);
+                setApiOffline(false);
+                void loadArena(mode, { forceFixture: false });
+              }}
+              className="pt-btn-ghost px-2.5 py-1 text-[11px]"
+            >
+              Retry live API
+            </button>
+          </div>
+        )}
 
       {/* 1. First-screen Header & Mode Toggle — tells the story in 5 seconds */}
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="pt-stamp">[ PERPTAIL AGENT ARENA ]</span>
-            {overview?.live_since_utc && (
-              <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                Live since {formatUtcTime(overview.live_since_utc)}
+
+            {/* Data-source badge: LIVE SHADOW-MODE / RECORDED SNAPSHOT / DEMO FIXTURE */}
+            {!loading && dataSourceBadge.kind === "live" && (
+              <span
+                title={dataSourceBadge.tooltip ?? undefined}
+                className="pt-pill border border-[var(--profit-border)] bg-[var(--profit-bg)] font-mono text-[var(--profit-text)]"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--profit)]" />
+                {dataSourceBadge.label}
+              </span>
+            )}
+
+            {!loading && dataSourceBadge.kind === "recorded_snapshot" && (
+              <span className="relative inline-flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  title={dataSourceBadge.tooltip ?? undefined}
+                  aria-expanded={provenanceOpen}
+                  onClick={() => setProvenanceOpen((v) => !v)}
+                  onMouseEnter={() => setProvenanceOpen(true)}
+                  onMouseLeave={() => setProvenanceOpen(false)}
+                  className="pt-pill border border-[var(--warn-border)] bg-[var(--warn-bg)] font-mono text-[var(--warn-text)]"
+                >
+                  <Database className="h-3 w-3 shrink-0" />
+                  <span>{dataSourceBadge.label}</span>
+                  <Info className="h-3 w-3 shrink-0" />
+                </button>
+                {provenanceOpen && dataSourceBadge.tooltip && (
+                  <span
+                    role="tooltip"
+                    className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] border border-[var(--border-strong)] bg-[var(--bg-surface-3)] p-3 text-left font-sans text-xs font-normal leading-relaxed text-[var(--text-body)]"
+                  >
+                    <span className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--warn-text)]">
+                      Snapshot Provenance
+                    </span>
+                    {dataSourceBadge.tooltip}
+                  </span>
+                )}
+                {!envFixtureMode && apiOffline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseDemoPreview(false);
+                      setApiOffline(false);
+                      void loadArena(mode, { forceFixture: false });
+                    }}
+                    className="pt-btn-ghost px-2 py-0.5 font-mono text-[10px]"
+                  >
+                    Retry live API
+                  </button>
+                )}
+              </span>
+            )}
+
+            {overview?.live_since_utc && dataSourceBadge.kind === "live" && (
+              <span className="hidden font-mono text-[11px] text-[var(--text-muted)] sm:inline">
+                Since {formatUtcTime(overview.live_since_utc)}
               </span>
             )}
           </div>
@@ -625,11 +829,15 @@ export default function ArenaPage() {
               Start $10,000 · 1R = $100 · Click a row for Backtest vs Forward
             </span>
           </div>
-          <TermTooltip term="r" label="What is R?" />
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+            <TermTooltip term="r" label="What is R?" />
+            <TermTooltip term="markout" label="Markout" />
+            <TermTooltip term="adverse_selection" label="Adverse selection" />
+          </div>
         </div>
 
         <div className="pt-scroll overflow-x-auto">
-          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[940px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
                 <th className="px-4 py-2.5 font-medium">Agent &amp; Style</th>
@@ -641,6 +849,12 @@ export default function ArenaPage() {
                   WR (TP1 / Net)
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">Max DD</th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  1h markout (R)
+                </th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  4h markout (R)
+                </th>
                 <th className="px-4 py-2.5 text-right font-medium">
                   Trades / Blocked
                 </th>
@@ -650,7 +864,7 @@ export default function ArenaPage() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={10}
                     className="px-4 py-8 text-center text-[var(--text-muted)]"
                   >
                     Loading leaderboard…
@@ -659,7 +873,7 @@ export default function ArenaPage() {
               ) : leaderboard.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={10}
                     className="px-4 py-8 text-center text-[var(--text-muted)]"
                   >
                     No agents reported for this mode yet.
@@ -747,6 +961,32 @@ export default function ArenaPage() {
                         {row.max_drawdown_r !== null
                           ? `${row.max_drawdown_r.toFixed(1)}R`
                           : "—"}
+                      </td>
+
+                      <td
+                        title={
+                          row.avg_markout_1h_r == null
+                            ? WAITING_FOR_MARKOUT_TOOLTIP
+                            : undefined
+                        }
+                        className={`px-3 py-3 text-right font-mono font-semibold tabular-nums ${getMarkoutCellClass(
+                          row.avg_markout_1h_r
+                        )}`}
+                      >
+                        {formatMarkoutR(row.avg_markout_1h_r, 2)}
+                      </td>
+
+                      <td
+                        title={
+                          row.avg_markout_4h_r == null
+                            ? WAITING_FOR_MARKOUT_TOOLTIP
+                            : undefined
+                        }
+                        className={`px-3 py-3 text-right font-mono font-semibold tabular-nums ${getMarkoutCellClass(
+                          row.avg_markout_4h_r
+                        )}`}
+                      >
+                        {formatMarkoutR(row.avg_markout_4h_r, 2)}
                       </td>
 
                       <td className="px-4 py-3 text-right font-mono tabular-nums">
@@ -861,20 +1101,26 @@ export default function ArenaPage() {
               const sourcesCount = sig.coingecko_sources?.length ?? 0;
               const isSending = sendingSignalId === sig.id;
               const isUnguardedViolation =
-                sig.status.toUpperCase() === "OPEN" && !sig.guardrail_passed;
+                sig.status.toUpperCase() === "OPEN" &&
+                sig.guardrail_passed === false;
               const isSpotCandle = isSolanaSpotCandleSignal(
                 sig.symbol,
                 sig.coingecko_sources
               );
               const hardReasons = reasons.filter((r) => r.hard !== false);
               const softOnlyReasons =
-                sig.guardrail_passed && hardReasons.length === 0 && reasons.length > 0;
+                sig.guardrail_passed !== false &&
+                hardReasons.length === 0 &&
+                reasons.length > 0;
               const signalCfR = sig.counterfactual?.net_r ?? null;
 
               return (
                 <article
                   key={sig.id}
-                  className={`pt-card p-4 transition-colors ${
+                  onClick={() =>
+                    void openDecisionInspector(sig.agent_slug, sig)
+                  }
+                  className={`pt-card cursor-pointer p-4 transition-colors hover:bg-[var(--bg-surface-2)]/40 ${
                     sig.status.toUpperCase() === "BLOCKED" ||
                     isUnguardedViolation
                       ? "border-[var(--loss-border)]"
@@ -903,7 +1149,10 @@ export default function ArenaPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => void openAgentDrawer(sig.agent_slug)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openAgentDrawer(sig.agent_slug);
+                        }}
                         className="font-sans text-xs font-medium text-[var(--text-secondary)] underline decoration-[var(--border-muted)] underline-offset-4 hover:text-[var(--accent)]"
                       >
                         {sig.agent_name ?? sig.agent_slug}
@@ -928,12 +1177,13 @@ export default function ArenaPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCitationState({
                             signal: sig,
                             metricLabel: "Entry Price",
-                          })
-                        }
+                          });
+                        }}
                         title="Click to inspect stored CoinGecko source JSON"
                         className="mt-0.5 font-semibold text-[var(--text-primary)] underline decoration-[var(--border-muted)] decoration-dotted underline-offset-4 hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
                       >
@@ -947,12 +1197,13 @@ export default function ArenaPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCitationState({
                             signal: sig,
                             metricLabel: "Stop Loss",
-                          })
-                        }
+                          });
+                        }}
                         title="Click to inspect stored CoinGecko source JSON"
                         className="mt-0.5 font-semibold text-[var(--loss-text)] underline decoration-[var(--loss-border)] decoration-dotted underline-offset-4 hover:text-[var(--accent)]"
                       >
@@ -966,12 +1217,13 @@ export default function ArenaPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCitationState({
                             signal: sig,
                             metricLabel: "Take-Profit Targets",
-                          })
-                        }
+                          });
+                        }}
                         title="Click to inspect stored CoinGecko source JSON"
                         className="mt-0.5 text-left font-semibold text-[var(--profit-text)] underline decoration-[var(--profit-border)] decoration-dotted underline-offset-4 hover:text-[var(--accent)]"
                       >
@@ -987,12 +1239,13 @@ export default function ArenaPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCitationState({
                             signal: sig,
                             metricLabel: "Leverage & Position Size",
-                          })
-                        }
+                          });
+                        }}
                         title="Click to inspect stored CoinGecko source JSON"
                         className="mt-0.5 text-[var(--text-body)] underline decoration-[var(--border-muted)] decoration-dotted underline-offset-4 hover:text-[var(--accent)]"
                       >
@@ -1013,7 +1266,8 @@ export default function ArenaPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCitationState({
                             signal: sig,
                             metricLabel:
@@ -1022,8 +1276,8 @@ export default function ArenaPage() {
                                   ? "Blocked Counterfactual R"
                                   : "Risk at Stake"
                                 : "Realized R / PnL",
-                          })
-                        }
+                          });
+                        }}
                         title="Click to inspect stored CoinGecko source JSON"
                         className={`mt-0.5 font-semibold underline decoration-dotted underline-offset-4 hover:text-[var(--accent)] ${
                           sig.status.toUpperCase() === "BLOCKED"
@@ -1125,13 +1379,29 @@ export default function ArenaPage() {
                     </div>
                   )}
 
-                  {/* Footer Action Bar: CoinGecko Citation Chip + Devnet Explorer + Verify + Send to Trade */}
+                  {/* Footer Action Bar: Step-through replay + CoinGecko Citation + Devnet Explorer + Verify + Send to Trade */}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
                     <div className="flex flex-wrap items-center gap-2">
+                      {/* Decision Step-Through Replay trigger */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openDecisionInspector(sig.agent_slug, sig);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        <Play className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+                        <span>Inspect replay</span>
+                      </button>
+
                       {/* CoinGecko Citation Chip */}
                       <button
                         type="button"
-                        onClick={() => setCitationState({ signal: sig })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCitationState({ signal: sig });
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2.5 py-1 font-mono text-[11px] text-[var(--accent)] transition-colors hover:brightness-110"
                       >
                         <Database className="h-3 w-3 shrink-0" />
@@ -1149,6 +1419,7 @@ export default function ArenaPage() {
                             href={buildSolanaDevnetTxUrl(sig.solana_tx_sig)}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                           >
                             <span>Solana Explorer (Devnet)</span>
@@ -1156,7 +1427,10 @@ export default function ArenaPage() {
                           </a>
                           <button
                             type="button"
-                            onClick={() => setProofSignal(sig)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setProofSignal(sig);
+                            }}
                             className="pt-btn-ghost px-2.5 py-1 font-mono text-[11px]"
                           >
                             Verify proof
@@ -1165,7 +1439,10 @@ export default function ArenaPage() {
                       ) : sig.proof_hash ? (
                         <button
                           type="button"
-                          onClick={() => setProofSignal(sig)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setProofSignal(sig);
+                          }}
                           className="pt-btn-ghost px-2.5 py-1 font-mono text-[11px]"
                         >
                           Verify hash ({sig.proof_hash.slice(0, 8)}…)
@@ -1178,7 +1455,10 @@ export default function ArenaPage() {
                       <button
                         type="button"
                         disabled={isSending}
-                        onClick={() => void handleSendToTrade(sig)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleSendToTrade(sig);
+                        }}
                         className="pt-btn-primary px-3.5 py-1.5 text-xs"
                       >
                         <span>
@@ -1213,19 +1493,6 @@ export default function ArenaPage() {
         <AttributionBar items={attributions} />
       </footer>
 
-      {/* CoinGecko Source Citation Modal */}
-      <ArenaCitationModal
-        signal={citationState?.signal ?? null}
-        focusedMetricLabel={citationState?.metricLabel}
-        onClose={() => setCitationState(null)}
-      />
-
-      {/* Solana Devnet Proof Modal (Explorer + existing ProofVerifyView) */}
-      <ArenaProofModal
-        signal={proofSignal}
-        onClose={() => setProofSignal(null)}
-      />
-
       {/* Agent Detail Drawer (30d Backtest vs Live Forward + Signal History) */}
       <ArenaAgentDrawer
         open={drawerOpen}
@@ -1238,7 +1505,35 @@ export default function ArenaPage() {
           setCitationState({ signal: sig, metricLabel: label })
         }
         onInspectProof={(sig) => setProofSignal(sig)}
+        onInspectReplay={(slug, sig) => void openDecisionInspector(slug, sig)}
         onSendToTrade={(sig) => void handleSendToTrade(sig)}
+      />
+
+      {/* Decision Step-Through Inspector (4-step chronological replay drawer) */}
+      <ArenaDecisionInspector
+        open={inspectorOpen}
+        mode={mode}
+        loading={inspectorLoading}
+        error={inspectorError}
+        signals={inspectorSignals}
+        currentIndex={inspectorIndex}
+        onIndexChange={setInspectorIndex}
+        onClose={() => setInspectorOpen(false)}
+        onInspectProof={(sig) => setProofSignal(sig)}
+        onSendToTrade={(sig) => void handleSendToTrade(sig)}
+      />
+
+      {/* CoinGecko Source Citation Modal (stacked above drawers) */}
+      <ArenaCitationModal
+        signal={citationState?.signal ?? null}
+        focusedMetricLabel={citationState?.metricLabel}
+        onClose={() => setCitationState(null)}
+      />
+
+      {/* Solana Devnet Proof Modal (stacked above drawers) */}
+      <ArenaProofModal
+        signal={proofSignal}
+        onClose={() => setProofSignal(null)}
       />
     </div>
   );

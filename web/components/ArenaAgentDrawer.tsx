@@ -10,6 +10,7 @@ import {
   ExternalLink,
   ArrowRight,
   RefreshCw,
+  Play,
 } from "lucide-react";
 import type {
   ArenaAgentDetailResponse,
@@ -18,9 +19,13 @@ import type {
   ArenaSignalItem,
 } from "@/lib/types";
 import {
+  WAITING_FOR_MARKOUT_TOOLTIP,
   buildSolanaDevnetTxUrl,
   canSendSignalToTrade,
+  formatAdverseSelectionSummary,
+  formatMarkoutR,
   formatSignedPctPoints,
+  getMarkoutTone,
   isSmallSample,
   isSolanaSpotCandleSignal,
 } from "@/lib/arena";
@@ -31,6 +36,7 @@ import {
   formatShortDate,
   formatUsd,
 } from "@/lib/format";
+import { TermTooltip } from "@/components/TermTooltip";
 
 interface ArenaAgentDrawerProps {
   open: boolean;
@@ -41,7 +47,16 @@ interface ArenaAgentDrawerProps {
   onClose: () => void;
   onInspectCitation: (signal: ArenaSignalItem, metricLabel?: string) => void;
   onInspectProof: (signal: ArenaSignalItem) => void;
+  onInspectReplay: (agentSlug: string, signal?: ArenaSignalItem | null) => void;
   onSendToTrade: (signal: ArenaSignalItem) => void;
+}
+
+function getMarkoutColorClass(value: number | null | undefined): string {
+  const tone = getMarkoutTone(value);
+  if (tone === "positive") return "text-[var(--profit-text)]";
+  if (tone === "negative") return "text-[var(--loss-text)]";
+  if (tone === "neutral") return "text-[var(--text-secondary)]";
+  return "text-[var(--text-muted)]";
 }
 
 function renderKpiValue(
@@ -65,6 +80,7 @@ export function ArenaAgentDrawer({
   onClose,
   onInspectCitation,
   onInspectProof,
+  onInspectReplay,
   onSendToTrade,
 }: ArenaAgentDrawerProps) {
   useEffect(() => {
@@ -89,6 +105,10 @@ export function ArenaAgentDrawer({
     label: string;
     backtestVal: string;
     forwardVal: string;
+    backtestClass?: string;
+    forwardClass?: string;
+    backtestTitle?: string;
+    forwardTitle?: string;
   }> = [
     {
       label: "Equity ($)",
@@ -139,6 +159,80 @@ export function ArenaAgentDrawer({
       ),
     },
     {
+      label: "15m Avg Markout (R)",
+      backtestVal: formatMarkoutR(backtest?.avg_markout_15m_r, 2),
+      forwardVal: formatMarkoutR(forward?.avg_markout_15m_r, 2),
+      backtestClass: getMarkoutColorClass(backtest?.avg_markout_15m_r),
+      forwardClass: getMarkoutColorClass(forward?.avg_markout_15m_r),
+      backtestTitle:
+        backtest?.avg_markout_15m_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+      forwardTitle:
+        forward?.avg_markout_15m_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+    },
+    {
+      label: "1h Avg Markout (R)",
+      backtestVal: formatMarkoutR(backtest?.avg_markout_1h_r, 2),
+      forwardVal: formatMarkoutR(forward?.avg_markout_1h_r, 2),
+      backtestClass: getMarkoutColorClass(backtest?.avg_markout_1h_r),
+      forwardClass: getMarkoutColorClass(forward?.avg_markout_1h_r),
+      backtestTitle:
+        backtest?.avg_markout_1h_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+      forwardTitle:
+        forward?.avg_markout_1h_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+    },
+    {
+      label: "4h Avg Markout (R)",
+      backtestVal: formatMarkoutR(backtest?.avg_markout_4h_r, 2),
+      forwardVal: formatMarkoutR(forward?.avg_markout_4h_r, 2),
+      backtestClass: getMarkoutColorClass(backtest?.avg_markout_4h_r),
+      forwardClass: getMarkoutColorClass(forward?.avg_markout_4h_r),
+      backtestTitle:
+        backtest?.avg_markout_4h_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+      forwardTitle:
+        forward?.avg_markout_4h_r == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+    },
+    {
+      label: "Adverse Selection (1h)",
+      backtestVal: formatAdverseSelectionSummary(
+        backtest?.adverse_selection_rate_1h
+      ).pctLabel,
+      forwardVal: formatAdverseSelectionSummary(
+        forward?.adverse_selection_rate_1h
+      ).pctLabel,
+      backtestClass:
+        backtest?.adverse_selection_rate_1h == null
+          ? "text-[var(--text-muted)]"
+          : backtest.adverse_selection_rate_1h > 0.5
+            ? "text-[var(--loss-text)]"
+            : "text-[var(--profit-text)]",
+      forwardClass:
+        forward?.adverse_selection_rate_1h == null
+          ? "text-[var(--text-muted)]"
+          : forward.adverse_selection_rate_1h > 0.5
+            ? "text-[var(--loss-text)]"
+            : "text-[var(--profit-text)]",
+      backtestTitle:
+        backtest?.adverse_selection_rate_1h == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+      forwardTitle:
+        forward?.adverse_selection_rate_1h == null
+          ? WAITING_FOR_MARKOUT_TOOLTIP
+          : undefined,
+    },
+    {
       label: "Trades / Blocked",
       backtestVal: renderKpiValue(
         backtest,
@@ -152,6 +246,9 @@ export function ArenaAgentDrawer({
   ];
 
   const activeKpi = activeMode === "backtest" ? backtest : forward;
+  const activeAdverse = formatAdverseSelectionSummary(
+    activeKpi?.adverse_selection_rate_1h
+  );
   const showSmallSample = activeKpi
     ? isSmallSample(activeKpi.trades_count, activeKpi.small_sample)
     : false;
@@ -279,10 +376,20 @@ export function ArenaAgentDrawer({
                       <td className="px-3.5 py-2 font-sans text-[var(--text-secondary)]">
                         {row.label}
                       </td>
-                      <td className="px-3.5 py-2 text-right text-[var(--text-primary)]">
+                      <td
+                        title={row.backtestTitle}
+                        className={`px-3.5 py-2 text-right ${
+                          row.backtestClass ?? "text-[var(--text-primary)]"
+                        }`}
+                      >
                         {row.backtestVal}
                       </td>
-                      <td className="px-3.5 py-2 text-right font-semibold text-[var(--text-primary)]">
+                      <td
+                        title={row.forwardTitle}
+                        className={`px-3.5 py-2 text-right font-semibold ${
+                          row.forwardClass ?? "text-[var(--text-primary)]"
+                        }`}
+                      >
                         {row.forwardVal}
                       </td>
                     </tr>
@@ -292,16 +399,97 @@ export function ArenaAgentDrawer({
             </div>
           </div>
 
+          {/* Entry Quality: 15m / 1h / 4h Markout + Adverse Selection (active mode) */}
+          <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
+              <span className="pt-stamp">
+                [ ENTRY QUALITY ·{" "}
+                {activeMode === "forward" ? "LIVE FORWARD" : "30D BACKTEST"} ]
+              </span>
+              <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                <TermTooltip term="markout" label="Markout" />
+                <TermTooltip term="adverse_selection" label="Adverse selection" />
+              </div>
+            </div>
+
+            <div className="space-y-3 p-3.5">
+              <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                {[
+                  { label: "15m avg", value: activeKpi?.avg_markout_15m_r },
+                  { label: "1h avg", value: activeKpi?.avg_markout_1h_r },
+                  { label: "4h avg", value: activeKpi?.avg_markout_4h_r },
+                ].map((m) => {
+                  const isMissing =
+                    m.value === null ||
+                    m.value === undefined ||
+                    !Number.isFinite(m.value);
+                  return (
+                    <div
+                      key={m.label}
+                      title={isMissing ? WAITING_FOR_MARKOUT_TOOLTIP : undefined}
+                      className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
+                    >
+                      <div className="text-[10px] uppercase text-[var(--text-muted)]">
+                        {m.label}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-sm font-semibold ${getMarkoutColorClass(
+                          m.value
+                        )}`}
+                      >
+                        {formatMarkoutR(m.value, 2)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Adverse selection (1h)
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-body)]">
+                    {activeAdverse.caption ?? WAITING_FOR_MARKOUT_TOOLTIP}
+                  </p>
+                </div>
+                <span
+                  title={
+                    activeAdverse.caption === null
+                      ? WAITING_FOR_MARKOUT_TOOLTIP
+                      : undefined
+                  }
+                  className={`font-mono text-lg font-semibold tabular-nums ${
+                    activeAdverse.caption === null
+                      ? "text-[var(--text-muted)]"
+                      : activeAdverse.elevated
+                        ? "text-[var(--loss-text)]"
+                        : "text-[var(--profit-text)]"
+                  }`}
+                >
+                  {activeAdverse.pctLabel}
+                </span>
+              </div>
+            </div>
+          </div>
+
           {/* Agent Signal History */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="pt-stamp">
                 [ SIGNAL HISTORY ({signals.length}) ·{" "}
                 {activeMode === "forward" ? "FORWARD" : "BACKTEST"} ]
               </span>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                Click any price/R to inspect CoinGecko JSON
-              </span>
+              {agent && signals.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onInspectReplay(agent.slug, signals[0])}
+                  className="pt-btn-outline px-2.5 py-1 text-[11px]"
+                >
+                  <Play className="h-3 w-3" />
+                  <span>Inspect replay</span>
+                </button>
+              )}
             </div>
 
             {signals.length === 0 ? (
@@ -392,6 +580,16 @@ export function ArenaAgentDrawer({
                         )}
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-2">
+                        {agent && (
+                          <button
+                            type="button"
+                            onClick={() => onInspectReplay(agent.slug, sig)}
+                            className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-bg)] px-2 py-1 font-mono text-[10px] font-semibold text-[var(--accent)] hover:brightness-110"
+                          >
+                            <Play className="h-3 w-3" />
+                            <span>Inspect replay</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onInspectCitation(sig)}

@@ -11,6 +11,7 @@ import type {
   ArenaAgentDetailResponse,
   ArenaEquityCurvesResponse,
   ArenaFeedResponse,
+  ArenaFixtureMetadata,
   ArenaMode,
   ArenaOverviewResponse,
   ArenaTradePayloadResponse,
@@ -522,7 +523,7 @@ export async function getCaseStudies(): Promise<CaseStudiesResponse> {
 // Agent Arena API client (arena-spec.md section 4.5)
 // ---------------------------------------------------------------------------
 
-interface ArenaFixtureRoot {
+interface ArenaFixtureRoot extends ArenaFixtureMetadata {
   forward: {
     overview: ArenaOverviewResponse;
     equity_curves: ArenaEquityCurvesResponse;
@@ -532,6 +533,23 @@ interface ArenaFixtureRoot {
     overview: ArenaOverviewResponse;
     equity_curves: ArenaEquityCurvesResponse;
     feed: ArenaFeedResponse;
+  };
+  agents?: Record<string, Partial<Record<ArenaMode, unknown>>>;
+}
+
+/** Reads optional recorded-snapshot metadata from web/fixtures/arena.json. */
+export function getArenaFixtureMetadata(): ArenaFixtureMetadata {
+  const root = arenaFixture as unknown as ArenaFixtureRoot;
+  return {
+    snapshot_mode:
+      typeof root.snapshot_mode === "string" ? root.snapshot_mode : null,
+    snapshot_generated_at_utc:
+      typeof root.snapshot_generated_at_utc === "string"
+        ? root.snapshot_generated_at_utc
+        : null,
+    provenance_note:
+      typeof root.provenance_note === "string" ? root.provenance_note : null,
+    note: typeof root.note === "string" ? root.note : null,
   };
 }
 
@@ -635,6 +653,12 @@ export async function getArenaAgentDetail(
 ): Promise<ArenaAgentDetailResponse> {
   const cleanSlug = slug.trim();
   if (isFixtureMode() || options?.useFixture) {
+    const root = arenaFixture as unknown as ArenaFixtureRoot;
+    const recordedAgent = root.agents?.[cleanSlug]?.[mode];
+    if (recordedAgent && typeof recordedAgent === "object") {
+      return normalizeArenaAgentDetail(recordedAgent, cleanSlug);
+    }
+
     const forwardBundle = getArenaFixtureBundle("forward");
     const backtestBundle = getArenaFixtureBundle("backtest");
     const forwardRow = forwardBundle.overview.leaderboard.find(

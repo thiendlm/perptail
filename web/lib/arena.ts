@@ -10,6 +10,7 @@ import type {
   ArenaEquityPoint,
   ArenaEquitySeries,
   ArenaFeedResponse,
+  ArenaFixtureMetadata,
   ArenaGuardrailReason,
   ArenaLeaderboardRow,
   ArenaMode,
@@ -21,6 +22,8 @@ import type {
 
 export const SMALL_SAMPLE_THRESHOLD = 30;
 export const SOLANA_DEVNET_EXPLORER_BASE = "https://explorer.solana.com/tx";
+export const SOLSCAN_DEVNET_TX_BASE = "https://solscan.io/tx";
+export const WAITING_FOR_MARKOUT_TOOLTIP = "Waiting for horizon candles";
 export const SOLANA_DEX_SPOT_CANDLE_SYMBOLS = new Set(["JUP", "WIF"]);
 export const SOLANA_SPOT_CANDLE_CAVEAT =
   "Solana tokens (JUP, WIF) use DEX spot candles from GeckoTerminal, not perp mark prices.";
@@ -290,6 +293,181 @@ export function buildSolanaDevnetTxUrl(signature: string): string {
   return `${SOLANA_DEVNET_EXPLORER_BASE}/${encodeURIComponent(signature.trim())}?cluster=devnet`;
 }
 
+/** Returns the Solscan Devnet transaction URL (never mainnet). */
+export function buildSolscanDevnetTxUrl(
+  signature: string,
+  explicitUrl?: string | null
+): string {
+  const trimmedExplicit = explicitUrl?.trim() ?? "";
+  if (
+    trimmedExplicit.startsWith("https://solscan.io/tx/") &&
+    trimmedExplicit.includes("cluster=devnet")
+  ) {
+    return trimmedExplicit;
+  }
+  return `${SOLSCAN_DEVNET_TX_BASE}/${encodeURIComponent(signature.trim())}?cluster=devnet`;
+}
+
+export type MarkoutTone = "positive" | "negative" | "neutral" | "missing";
+
+/** Classifies a markout R figure for consistent lime / red / muted styling. */
+export function getMarkoutTone(value: number | null | undefined): MarkoutTone {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "missing";
+  }
+  if (value > 0) return "positive";
+  if (value < 0) return "negative";
+  return "neutral";
+}
+
+/** Formats markout in R with explicit "+" for positive values and "—" when pending. */
+export function formatMarkoutR(
+  value: number | null | undefined,
+  digits = 2
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "—";
+  }
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(digits)}R`;
+}
+
+export interface AdverseSelectionDisplay {
+  pctLabel: string;
+  caption: string | null;
+  elevated: boolean;
+}
+
+/** Formats 1h adverse-selection rate (0..1) into percentage and plain-English caption. */
+export function formatAdverseSelectionSummary(
+  rate: number | null | undefined
+): AdverseSelectionDisplay {
+  if (rate === null || rate === undefined || !Number.isFinite(rate)) {
+    return {
+      pctLabel: "—",
+      caption: null,
+      elevated: false,
+    };
+  }
+  const pct = Math.round(rate * 100);
+  return {
+    pctLabel: `${pct}%`,
+    caption: `${pct}% of fills moved against the trade within the first hour`,
+    elevated: rate > 0.5,
+  };
+}
+
+/** Extracts "HH:MM UTC" from an ISO-8601 UTC timestamp, or null when missing/invalid. */
+export function formatUtcHourMinute(
+  isoString: string | null | undefined
+): string | null {
+  if (!isoString || !isoString.trim()) return null;
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${date.toISOString().slice(11, 16)} UTC`;
+}
+
+export type ArenaDataSourceKind = "live" | "recorded_snapshot" | "demo_fixture";
+
+export interface ArenaDataSourceBadge {
+  kind: ArenaDataSourceKind;
+  label: string;
+  tooltip: string | null;
+}
+
+/**
+ * Resolves the top-of-page Arena data-source badge from live API reachability
+ * and optional recorded-snapshot metadata in web/fixtures/arena.json.
+ */
+export function describeArenaDataSource(params: {
+  liveReachable: boolean;
+  lastRunAt: string | null | undefined;
+  fixtureMeta?: ArenaFixtureMetadata | null;
+}): ArenaDataSourceBadge {
+  if (params.liveReachable) {
+    const syncTime = formatUtcHourMinute(params.lastRunAt);
+    return {
+      kind: "live",
+      label: syncTime
+        ? `LIVE SHADOW-MODE · Last sync ${syncTime}`
+        : "LIVE SHADOW-MODE · Syncing",
+      tooltip: params.lastRunAt
+        ? `Live PerpTail Arena API reachable · Last cycle ${params.lastRunAt}`
+        : "Live PerpTail Arena API reachable",
+    };
+  }
+
+  const meta = params.fixtureMeta;
+  if (meta?.snapshot_mode === "recorded_snapshot") {
+    const capturedRaw = meta.snapshot_generated_at_utc?.trim() ?? "";
+    const parsed = capturedRaw ? new Date(capturedRaw) : null;
+    const captured =
+      parsed && !Number.isNaN(parsed.getTime())
+        ? `${parsed.toISOString().slice(0, 16).replace("T", " ")} UTC`
+        : capturedRaw || "unknown time";
+    return {
+      kind: "recorded_snapshot",
+      label: `RECORDED SNAPSHOT · Captured ${captured}`,
+      tooltip:
+        meta.provenance_note?.trim() ||
+        meta.note?.trim() ||
+        "Recorded Arena database snapshot served while live API is offline.",
+    };
+  }
+
+  return {
+    kind: "demo_fixture",
+    label: "[ DEMO FIXTURE ]",
+    tooltip:
+      meta?.note?.trim() ||
+      "Placeholder round numbers from web/fixtures/arena.json (not live market data).",
+  };
+}
+
+export interface AiGateSourceDisplay {
+  label: string;
+  tone: "ai" | "fallback" | "bypassed";
+}
+
+/** Labels whether an Arena signal's AI gate used a live model, deterministic fallback, or was bypassed. */
+export function describeAiGateSource(
+  signal: Pick<ArenaSignalItem, "ai_decision" | "ai_model" | "ai_fallback">
+): AiGateSourceDisplay {
+  const decision = (signal.ai_decision ?? "").trim().toUpperCase();
+  if (!decision || decision === "BYPASSED") {
+    return { label: "Bypassed (no AI gate)", tone: "bypassed" };
+  }
+  if (signal.ai_fallback === true) {
+    return { label: "Deterministic fallback", tone: "fallback" };
+  }
+  if (signal.ai_model && signal.ai_model.trim()) {
+    return { label: `AI model · ${signal.ai_model.trim()}`, tone: "ai" };
+  }
+  if (signal.ai_fallback === false) {
+    return { label: "AI model", tone: "ai" };
+  }
+  return { label: "Deterministic fallback", tone: "fallback" };
+}
+
+/** Sorts an agent's signals chronologically (oldest -> newest) for step-through replay. */
+export function sortAgentSignalsChronologically(
+  signals: ArenaSignalItem[]
+): ArenaSignalItem[] {
+  return [...signals].sort((a, b) => {
+    const ta = Date.parse(a.signal_time ?? a.opened_at);
+    const tb = Date.parse(b.signal_time ?? b.opened_at);
+    const aMs = Number.isNaN(ta) ? 0 : ta;
+    const bMs = Number.isNaN(tb) ? 0 : tb;
+    if (aMs !== bMs) return aMs - bMs;
+    const na = Number(a.id);
+    const nb = Number(b.id);
+    if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) {
+      return na - nb;
+    }
+    return String(a.id).localeCompare(String(b.id));
+  });
+}
+
 /** Normalizes guardrail failure reasons whether returned as objects, strings, or JSON text. */
 export function normalizeGuardrailReasons(raw: unknown): ArenaGuardrailReason[] {
   const parsed = parseJsonIfString(raw);
@@ -337,12 +515,14 @@ export function normalizeCoinGeckoSources(raw: unknown): ArenaCoinGeckoSource[] 
   for (const item of list) {
     if (item && typeof item === "object" && !Array.isArray(item)) {
       const rec = item as Record<string, unknown>;
+      const source =
+        typeof rec.source === "string" && rec.source.trim()
+          ? rec.source.trim()
+          : null;
       const endpoint =
         typeof rec.endpoint === "string" && rec.endpoint.trim()
           ? rec.endpoint.trim()
-          : typeof rec.source === "string" && rec.source.trim()
-            ? rec.source.trim()
-            : "coingecko-snapshot";
+          : source ?? "coingecko-snapshot";
       const fetchedAt =
         typeof rec.fetched_at_utc === "string"
           ? rec.fetched_at_utc
@@ -355,6 +535,7 @@ export function normalizeCoinGeckoSources(raw: unknown): ArenaCoinGeckoSource[] 
           : undefined;
       out.push({
         ...rec,
+        source,
         endpoint,
         fetched_at_utc: fetchedAt,
         metrics,
@@ -521,10 +702,19 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
     leverage: toFiniteNumber(rec.leverage),
     risk_pct: toFiniteNumber(rec.risk_pct),
     position_size_usd: toFiniteNumber(rec.position_size_usd),
-    guardrail_passed: toBoolean(rec.guardrail_passed, false),
+    guardrail_passed:
+      rec.guardrail_passed === null || rec.guardrail_passed === undefined
+        ? null
+        : toBoolean(rec.guardrail_passed, false),
     guardrail_reasons: normalizeGuardrailReasons(
       rec.guardrail_reasons ?? rec.guardrail_reasons_json
     ),
+    unfiltered:
+      rec.unfiltered === undefined ? undefined : toBoolean(rec.unfiltered),
+    blocked_by:
+      typeof rec.blocked_by === "string" && rec.blocked_by.trim()
+        ? rec.blocked_by.trim()
+        : null,
     estimated_risk_saved_pct: toFiniteNumber(rec.estimated_risk_saved_pct),
     counterfactual,
     coingecko_sources: normalizeCoinGeckoSources(
@@ -550,10 +740,25 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
       typeof rec.solana_tx_sig === "string" && rec.solana_tx_sig.trim()
         ? rec.solana_tx_sig.trim()
         : null,
+    solscan_url:
+      typeof rec.solscan_url === "string" && rec.solscan_url.trim()
+        ? rec.solscan_url.trim()
+        : null,
     realized_r: toFiniteNumber(rec.realized_r),
     realized_pnl_usd: toFiniteNumber(rec.realized_pnl_usd),
     fees_r: toFiniteNumber(rec.fees_r),
     funding_r: toFiniteNumber(rec.funding_r),
+    markout_15m_r: toFiniteNumber(rec.markout_15m_r),
+    markout_1h_r: toFiniteNumber(rec.markout_1h_r),
+    markout_4h_r: toFiniteNumber(rec.markout_4h_r),
+    close_reason:
+      typeof rec.close_reason === "string" && rec.close_reason.trim()
+        ? rec.close_reason.trim()
+        : null,
+    can_send_to_trade:
+      rec.can_send_to_trade === undefined
+        ? undefined
+        : toBoolean(rec.can_send_to_trade),
     opened_at: openedAt,
     closed_at:
       typeof rec.closed_at === "string" && rec.closed_at.trim()
@@ -595,14 +800,29 @@ export function normalizeLeaderboardRow(raw: unknown): ArenaLeaderboardRow {
     win_rate_net: toFiniteNumber(rec.win_rate_net),
     max_drawdown_r: toFiniteNumber(rec.max_drawdown_r),
     sharpe: toFiniteNumber(rec.sharpe),
+    avg_markout_15m_r: toFiniteNumber(rec.avg_markout_15m_r),
+    avg_markout_1h_r: toFiniteNumber(rec.avg_markout_1h_r),
+    avg_markout_4h_r: toFiniteNumber(rec.avg_markout_4h_r),
+    adverse_selection_rate_1h: toFiniteNumber(rec.adverse_selection_rate_1h),
+    fees_r_per_trade: toFiniteNumber(rec.fees_r_per_trade),
+    funding_r_per_trade: toFiniteNumber(rec.funding_r_per_trade),
     trades_count: tradesCount,
+    n_trades: toFiniteNumber(rec.n_trades) ?? tradesCount,
     closed_trades_count: toFiniteNumber(rec.closed_trades_count) ?? undefined,
     open_positions_count: toFiniteNumber(rec.open_positions_count) ?? undefined,
+    open_count: toFiniteNumber(rec.open_count) ?? undefined,
     blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
+    ai_rejected_count: toFiniteNumber(rec.ai_rejected_count) ?? undefined,
+    hold_count: toFiniteNumber(rec.hold_count) ?? undefined,
+    unfiltered_count: toFiniteNumber(rec.unfiltered_count) ?? undefined,
     small_sample: isSmallSample(
       tradesCount,
       rec.small_sample === undefined ? undefined : toBoolean(rec.small_sample)
     ),
+    sample_note:
+      typeof rec.sample_note === "string" && rec.sample_note.trim()
+        ? rec.sample_note.trim()
+        : null,
   };
 }
 
@@ -745,6 +965,12 @@ function normalizeAgentKpi(raw: unknown): ArenaAgentKpi | null {
     win_rate_net: toFiniteNumber(rec.win_rate_net),
     max_drawdown_r: toFiniteNumber(rec.max_drawdown_r),
     sharpe: toFiniteNumber(rec.sharpe),
+    avg_markout_15m_r: toFiniteNumber(rec.avg_markout_15m_r),
+    avg_markout_1h_r: toFiniteNumber(rec.avg_markout_1h_r),
+    avg_markout_4h_r: toFiniteNumber(rec.avg_markout_4h_r),
+    adverse_selection_rate_1h: toFiniteNumber(rec.adverse_selection_rate_1h),
+    fees_r_per_trade: toFiniteNumber(rec.fees_r_per_trade),
+    funding_r_per_trade: toFiniteNumber(rec.funding_r_per_trade),
     trades_count: count,
     blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
     small_sample: isSmallSample(

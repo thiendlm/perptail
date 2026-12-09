@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Sun, Moon, FlaskConical, ExternalLink } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import { isFixtureMode } from "@/lib/api";
+import { getArenaFixtureMetadata, isFixtureMode } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/arena", label: "Arena" },
@@ -21,6 +21,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const fixtureMode = isFixtureMode();
+  const isArenaRecordedSnapshot =
+    pathname?.startsWith("/arena") &&
+    getArenaFixtureMetadata().snapshot_mode === "recorded_snapshot";
 
   useEffect(() => {
     setMounted(true);
@@ -28,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-body)]">
-      {fixtureMode && (
+      {fixtureMode && !isArenaRecordedSnapshot && (
         <div
           role="status"
           className="border-b border-[var(--warn-border)] bg-[var(--warn-bg)] px-3 py-1.5 text-center text-xs font-medium text-[var(--warn-text)]"

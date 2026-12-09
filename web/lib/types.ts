@@ -177,6 +177,9 @@ export interface AuditedTrade {
   gross_r?: number | null;
   fees_r?: number | null;
   funding_r?: number | null;
+  markout_15m_r?: number | null;
+  markout_1h_r?: number | null;
+  markout_4h_r?: number | null;
   tp_hits?: number;
   tp1_hit?: boolean;
   flags?: string[];
@@ -207,6 +210,10 @@ export interface AuditSummary {
   max_drawdown_r: number;
   fees_r_per_trade: number;
   funding_r_per_trade: number;
+  avg_markout_15m_r?: number | null;
+  avg_markout_1h_r?: number | null;
+  avg_markout_4h_r?: number | null;
+  adverse_selection_rate_1h?: number | null;
   equity_r?: EquityPoint[];
 }
 
@@ -238,6 +245,9 @@ export interface ConfluenceSignalMarker {
   outcome?: string | null;
   real_r?: number | null;
   claimed_r?: number | null;
+  markout_15m_r?: number | null;
+  markout_1h_r?: number | null;
+  markout_4h_r?: number | null;
 }
 
 export interface AnalyzeResponse {
@@ -429,6 +439,7 @@ export type ArenaSignalStatus =
   | (string & {});
 
 export interface ArenaCoinGeckoSource {
+  source?: string | null;
   endpoint: string;
   fetched_at_utc?: string | null;
   metrics?: Record<string, unknown>;
@@ -456,11 +467,23 @@ export interface ArenaLeaderboardRow {
   win_rate_net: number | null;
   max_drawdown_r: number | null;
   sharpe?: number | null;
+  avg_markout_15m_r?: number | null;
+  avg_markout_1h_r?: number | null;
+  avg_markout_4h_r?: number | null;
+  adverse_selection_rate_1h?: number | null;
+  fees_r_per_trade?: number | null;
+  funding_r_per_trade?: number | null;
   trades_count: number;
+  n_trades?: number;
   closed_trades_count?: number;
   open_positions_count?: number;
+  open_count?: number;
   blocked_count: number;
+  ai_rejected_count?: number;
+  hold_count?: number;
+  unfiltered_count?: number;
   small_sample?: boolean;
+  sample_note?: string | null;
 }
 
 export interface ArenaOverviewResponse {
@@ -539,8 +562,10 @@ export interface ArenaSignalItem {
   leverage?: number | null;
   risk_pct?: number | null;
   position_size_usd?: number | null;
-  guardrail_passed: boolean;
+  guardrail_passed: boolean | null;
   guardrail_reasons?: Array<ArenaGuardrailReason | string> | null;
+  unfiltered?: boolean;
+  blocked_by?: string | null;
   estimated_risk_saved_pct?: number | null;
   counterfactual?: ArenaSignalCounterfactual | null;
   coingecko_sources?: ArenaCoinGeckoSource[] | null;
@@ -553,10 +578,16 @@ export interface ArenaSignalItem {
   canonical_payload_json?: string | null;
   proof_hash?: string | null;
   solana_tx_sig?: string | null;
+  solscan_url?: string | null;
   realized_r?: number | null;
   realized_pnl_usd?: number | null;
   fees_r?: number | null;
   funding_r?: number | null;
+  markout_15m_r?: number | null;
+  markout_1h_r?: number | null;
+  markout_4h_r?: number | null;
+  close_reason?: string | null;
+  can_send_to_trade?: boolean;
   opened_at: string;
   closed_at?: string | null;
 }
@@ -578,9 +609,23 @@ export interface ArenaAgentKpi {
   win_rate_net: number | null;
   max_drawdown_r: number | null;
   sharpe?: number | null;
+  avg_markout_15m_r?: number | null;
+  avg_markout_1h_r?: number | null;
+  avg_markout_4h_r?: number | null;
+  adverse_selection_rate_1h?: number | null;
+  fees_r_per_trade?: number | null;
+  funding_r_per_trade?: number | null;
   trades_count: number;
   blocked_count: number;
   small_sample?: boolean;
+}
+
+/** Optional provenance metadata stored at the top level of web/fixtures/arena.json. */
+export interface ArenaFixtureMetadata {
+  snapshot_mode?: string | null;
+  snapshot_generated_at_utc?: string | null;
+  provenance_note?: string | null;
+  note?: string | null;
 }
 
 export interface ArenaAgentInfo {

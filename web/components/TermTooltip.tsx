@@ -8,7 +8,9 @@ export type GlossaryKey =
   | "funding"
   | "basis"
   | "liquidation"
-  | "inflation";
+  | "inflation"
+  | "markout"
+  | "adverse_selection";
 
 const GLOSSARY: Record<GlossaryKey, { title: string; body: string }> = {
   r: {
@@ -30,6 +32,14 @@ const GLOSSARY: Record<GlossaryKey, { title: string; body: string }> = {
   inflation: {
     title: "What is Claimed vs Real Inflation?",
     body: "Signal channels often count the highest target touched on 100% of the position with zero fees or funding. Real R accounts for partial take-profits, fees, funding, and worst-case same-minute ordering.",
+  },
+  markout: {
+    title: "What is Markout?",
+    body: "Where price sits 15m, 1h, or 4h after the fill, measured in R and independent of your TP/SL. Positive markout means price moved in your favor after entry; negative means price immediately moved against you.",
+  },
+  adverse_selection: {
+    title: "What is Adverse Selection?",
+    body: "The share of fills where price moved against your trade within the first hour (1h markout < 0). Above 50% means entries are being picked off right after filling.",
   },
 };
 
