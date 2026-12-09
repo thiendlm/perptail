@@ -376,6 +376,9 @@ export function ArenaAgentDrawer({
                         {sig.ai_rationale && (
                           <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                             {sig.ai_rationale}
+                            <span className="ml-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                              {sig.ai_fallback ? "[ deterministic ]" : sig.ai_model ? `[ ${sig.ai_model} ]` : ""}
+                            </span>
                           </p>
                         )}
                         {isSolanaSpotCandleSignal(

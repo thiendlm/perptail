@@ -633,5 +633,53 @@ def test_gemini_autopick_evicts_unhealthy_model_and_sets_v3_thinking_config(
     assert r1["model"] is None  # 503 fell back cleanly
     assert r2["model"] == "gemini-3-flash-preview"  # stepped to next ranked Flash model
     assert list_calls == 1  # ListModels was NOT called a second time
-    assert seen_configs["gemini-3.8-flash"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
-    assert seen_configs["gemini-3-flash-preview"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
+    assert seen_configs["gemini-3.8-flash"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+    assert seen_configs["gemini-3-flash-preview"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+
+
+# ---- shared Gemini client: model, timeout, thinking, ai_fallback ---------------------------
+
+GOOD_ANSWER = json.dumps({
+    "decision": "APPROVE",
+    "rationale": "Funding is +0.06% over 8h and the price is 182.456 on 15m.",
+})
+
+
+def test_gemini_gate_flags_fallback_and_logs_reason(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza-secret")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3-flash-preview")
+    seen: dict[str, Any] = {}
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        seen["timeout"] = request.extensions.get("timeout")
+        return _gemini_ok(GOOD_ANSWER, include_thought=True)
+
+    real = evaluate("confluence-guarded", SAMPLE_CANDIDATE, SAMPLE_SNAPSHOT,
+                    client=_mock_client(ok))
+    assert real["fallback"] is False and real["model"] == "gemini-3-flash-preview"
+    assert seen["body"]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
+    assert seen["timeout"]["read"] == 30.0  # the old 15 s timeout cut real answers off
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with caplog.at_level(logging.WARNING):
+        fallback = evaluate("confluence-guarded", SAMPLE_CANDIDATE, SAMPLE_SNAPSHOT,
+                            client=_mock_client(slow))
+    assert fallback["fallback"] is True and fallback["model"] is None
+    assert "timeout" in caplog.text and "gemini-3-flash-preview" in caplog.text
+    assert "AIza-secret" not in caplog.text
+
+
+def test_arena_and_importer_resolve_the_same_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from perptail.gemini import configured_model, explicit_model
+    monkeypatch.setenv("ARENA_LLM_MODEL", "gemini-9-test")
+    assert explicit_model() == "gemini-9-test" == configured_model()
+    monkeypatch.setenv("GEMINI_MODEL", "models/gemini-8-test")
+    assert configured_model() == "gemini-8-test"
+    monkeypatch.delenv("GEMINI_MODEL")
+    monkeypatch.setenv("ARENA_LLM_MODEL", "claude-haiku-5-5")
+    assert explicit_model() is None and configured_model() == "gemini-3-flash-preview"

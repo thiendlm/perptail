@@ -23,6 +23,13 @@ STATUSES = ("OPEN", "BLOCKED", "CLOSED_TP", "CLOSED_SL", "EXPIRED", "HOLD")
 SOLSCAN = "https://solscan.io/tx/{sig}?cluster=devnet"
 
 
+def _ai_fallback(row: Any, meta: dict[str, Any]) -> bool:
+    """Deterministic rationale (not a model answer). Older rows: no model and not BYPASSED."""
+    if "ai_fallback" in meta:
+        return bool(meta["ai_fallback"])
+    return row["ai_decision"] not in (None, "BYPASSED") and not meta.get("ai_model")
+
+
 class UnknownAgent(KeyError):
     """No agent with that slug."""
 
@@ -115,6 +122,7 @@ def signal_item(row: dict[str, Any]) -> dict[str, Any]:
         "coingecko_sources": row["coingecko_sources"] or [],
         "ai_decision": row["ai_decision"], "ai_rationale": row["ai_rationale"],
         "ai_model": meta.get("ai_model"),
+        "ai_fallback": _ai_fallback(row, meta),
         "proof_hash": row["proof_hash"], "solana_tx_sig": sig,
         "solscan_url": SOLSCAN.format(sig=sig) if sig else None,
         "canonical_payload_json": row["canonical_payload_json"],

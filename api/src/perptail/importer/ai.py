@@ -13,14 +13,12 @@ import httpx
 from pydantic import BaseModel, ValidationError, field_validator
 
 from perptail.config import setting
+from perptail.gemini import TIMEOUT_SECONDS, configured_model, generate
 
 from .text import extract_numbers
 
 log = logging.getLogger(__name__)
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-# gemini-2.0-flash was retired (HTTP 404), which silently disabled the gate.
-DEFAULT_MODEL = "gemini-3-flash-preview"
 
 PROMPT = (
     "You read one chat message from a crypto trading channel. Decide whether it announces a "
@@ -75,51 +73,24 @@ class Gate(Protocol):
 
 
 class GeminiGate:
-    """Call the Gemini REST API with a response schema. Key goes in a header, not the URL."""
+    """Read one message with the shared Gemini client (strict JSON schema)."""
 
     def __init__(self, api_key: str, client: httpx.Client | None = None,
                  model: str | None = None) -> None:
         self._key = api_key
-        self._client = client or httpx.Client(timeout=30)
-        self._model = model or _configured_model()
+        self._client = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+        self._model = model or configured_model()
 
     def parse(self, text: str) -> AiSignal | None:
-        config: dict[str, Any] = {"temperature": 0, "responseMimeType": "application/json",
-                                  "responseSchema": SCHEMA}
-        if self._model.startswith("gemini-3"):
-            # Extraction needs no reasoning: default thinking took ~50 s, minimal 3-6 s.
-            config["thinkingConfig"] = {"thinkingLevel": "minimal"}
-        body = {"contents": [{"parts": [{"text": PROMPT + text[:1500]}]}],
-                "generationConfig": config}
+        answer = generate(self._client, self._key, self._model, contents=PROMPT + text[:1500],
+                          schema=SCHEMA, label="Import AI gate")
+        if answer.text is None:
+            return None
         try:
-            response = self._client.post(GEMINI_URL.format(model=self._model), json=body,
-                                         headers={"x-goog-api-key": self._key})
-            response.raise_for_status()
-            raw = _answer_text(response.json())
-            return AiSignal.model_validate(json.loads(raw))
-        except httpx.HTTPStatusError as error:
-            log.warning("AI gate: HTTP %s from model %s", error.response.status_code, self._model)
-        except httpx.HTTPError as error:
-            log.warning("AI gate: request failed (%s)", type(error).__name__)
-        except (KeyError, IndexError, TypeError, ValueError, ValidationError) as error:
-            log.warning("AI gate: unusable answer (%s)", type(error).__name__)
-        return None
-
-
-def _configured_model() -> str:
-    """GEMINI_MODEL, else ARENA_LLM_MODEL when it names a Gemini model, else the default."""
-    explicit = setting("GEMINI_MODEL")
-    if explicit:
-        return explicit
-    arena = setting("ARENA_LLM_MODEL")
-    return arena if arena.startswith("gemini") else DEFAULT_MODEL
-
-
-def _answer_text(payload: dict[str, Any]) -> str:
-    """Join the text parts of the first candidate (skips thought/signature-only parts)."""
-    parts = payload["candidates"][0]["content"]["parts"]
-    return "".join(p["text"] for p in parts if isinstance(p.get("text"), str)
-                   and not p.get("thought"))
+            return AiSignal.model_validate(json.loads(answer.text))
+        except (ValueError, ValidationError) as error:
+            log.warning("Import AI gate: unusable answer (%s)", type(error).__name__)
+            return None
 
 
 def ungrounded_numbers(result: AiSignal, text: str) -> list[float]:

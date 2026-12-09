@@ -538,6 +538,9 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
       typeof rec.ai_rationale === "string" && rec.ai_rationale.trim()
         ? rec.ai_rationale.trim()
         : null,
+    ai_model:
+      typeof rec.ai_model === "string" && rec.ai_model.trim() ? rec.ai_model.trim() : null,
+    ai_fallback: typeof rec.ai_fallback === "boolean" ? rec.ai_fallback : null,
     canonical_payload_json: canonicalPayloadJson,
     proof_hash:
       typeof rec.proof_hash === "string" && rec.proof_hash.trim()

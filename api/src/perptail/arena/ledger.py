@@ -58,6 +58,11 @@ def drawdown_now(trades: Sequence[tuple[str, float]]) -> float:
     return max_drawdown([pnl / unit for _, pnl in trades])
 
 
+def ai_is_fallback(ai: dict[str, Any]) -> bool:
+    """True when the rationale is the deterministic text, not a real model answer."""
+    return bool(ai.get("fallback", ai.get("model") is None))
+
+
 def proof_payload(*, mode: str, spec: AgentSpec, cand: Candidate, request: RiskRequest,
                   risk: dict[str, Any], token: dict[str, Any], status: str,
                   ai: dict[str, Any], sources: list[dict[str, Any]],
@@ -109,7 +114,8 @@ def signal_fields(*, agent_id: int, mode: str, spec: AgentSpec, cand: Candidate,
         "canonical_payload_json": canonical, "proof_hash": digest,
         "opened_at": to_iso(cand.signal_time_ms),
         "meta_json": {"kind": cand.kind, "note": cand.note, "ai_model": ai.get("model"),
-                      "ref_price": cand.ref_price, **(extra_meta or {})},
+                      "ai_fallback": ai_is_fallback(ai), "ref_price": cand.ref_price,
+                      **(extra_meta or {})},
     }
 
 

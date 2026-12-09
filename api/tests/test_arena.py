@@ -300,6 +300,7 @@ def test_ai_reject_blocks_guarded_agent_but_not_the_control(store, market, serie
     feed = ArenaService(store).feed("forward", "confluence-guarded", None, 20)
     feed_item = next(s for s in feed["signals"] if s["id"] == row["id"])
     assert feed_item["ai_model"] == "gemini-2.5-flash"
+    assert row["meta"]["ai_fallback"] is False and feed_item["ai_fallback"] is False
     assert feed_item["ai_decision"] == "REJECT"
     assert feed_item["ai_rationale"] == "Funding looks stretched"
     assert row["estimated_risk_saved_pct"] == 0.0  # only the hard guardrail claims saved risk
@@ -534,3 +535,24 @@ def test_repair_reopens_wrongly_expired_rows_dry_run_first(store, market, series
     runner.run_cycle()  # the daemon settles it properly afterwards
     assert store.get_signal(row["id"])["status"] != "EXPIRED" or store.get_signal(
         row["id"])["closed_at"]
+
+
+def test_deterministic_rationale_is_labelled_ai_fallback(store, market, series):
+    cand = fresh_candidate(series, "confluence-guarded")
+    fallback = {"decision": "APPROVE", "rationale": "Approved SOL from snapshot metrics",
+                "model": None, "fallback": True}
+    runner, _ = make_runner(store, market, series, cand, evaluate=lambda *a: fallback)
+    runner.run_cycle()
+    row = next(r for r in store.signals("forward", agent_slug="confluence-guarded")
+               if r["signal_time"] == to_iso(cand.signal_time_ms))
+    assert row["meta"]["ai_fallback"] is True and row["meta"]["ai_model"] is None
+    feed = ArenaService(store).feed("forward", "confluence-guarded", None, 20)
+    item = next(s for s in feed["signals"] if s["id"] == row["id"])
+    assert item["ai_fallback"] is True and item["ai_model"] is None
+
+
+def test_legacy_rows_without_the_flag_are_derived():
+    from perptail.arena.service import _ai_fallback
+    assert _ai_fallback({"ai_decision": "APPROVE"}, {"ai_model": None}) is True
+    assert _ai_fallback({"ai_decision": "APPROVE"}, {"ai_model": "gemini-x"}) is False
+    assert _ai_fallback({"ai_decision": "BYPASSED"}, {}) is False
