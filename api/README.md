@@ -27,6 +27,10 @@ Settings (environment or `.env`):
 | `COINGECKO_PLAN` | `pro` | `demo` uses api.coingecko.com + `x-cg-demo-api-key` |
 | `PERPTAIL_ENV_FILE` | repo `.env` | which `.env` file to load |
 | `PERPTAIL_DISK_CACHE` | `1` | `0` turns off the disk cache in `api/.cache/` |
+| `GEMINI_API_KEY` | – | optional Google Gemini free-tier key for the Arena AI gate (preferred over `ANTHROPIC_API_KEY`; server side only) |
+| `ANTHROPIC_API_KEY` | – | optional Anthropic key fallback for the Arena AI gate (used only if `GEMINI_API_KEY` is unset) |
+| `ARENA_LLM_MODEL` | auto | override AI gate model (when unset, Gemini auto-picks the newest Flash model via `ListModels`) |
+| `ARENA_LLM_MAX_CALLS_PER_CYCLE` | `10` | max AI gate calls per Arena cycle across all agents (each agent is also capped at 1/cycle) |
 
 ## Check
 

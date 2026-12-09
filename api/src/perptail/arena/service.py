@@ -114,6 +114,7 @@ def signal_item(row: dict[str, Any]) -> dict[str, Any]:
         "counterfactual": meta.get("counterfactual"),
         "coingecko_sources": row["coingecko_sources"] or [],
         "ai_decision": row["ai_decision"], "ai_rationale": row["ai_rationale"],
+        "ai_model": meta.get("ai_model"),
         "proof_hash": row["proof_hash"], "solana_tx_sig": sig,
         "solscan_url": SOLSCAN.format(sig=sig) if sig else None,
         "canonical_payload_json": row["canonical_payload_json"],
