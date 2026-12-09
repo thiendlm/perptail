@@ -318,3 +318,28 @@ Honest limits: the backtest has no AI gate (rows say `BYPASSED`) and uses today'
 report; a setup the guardrail blocks is still simulated, only to show what blocking changed
 (`counterfactual`), and never enters equity. `net_r` is unweighted R (a `REDUCE_SIZE` trade moves
 equity by 0.5R). Every KPI block carries `n_trades` and `small_sample` (true under 30 trades).
+
+### What the guardrail checks in backtest vs forward
+
+Both modes call the same `risk.assess` (venue `pacifica`, 5x, 1 % risk), but the inputs differ:
+
+| Check | Backtest | Forward (daemon) |
+|---|---|---|
+| `entry_near_market` | market price = close of the signal bar, so a market-entry setup always passes; a limit-zone setup fails only when its average entry is further than max(1 %, 0.5 x stop distance) from that close | live CoinGecko price (venue price or liquid-venue median): also catches a setup that is stale by the time it is read |
+| `stop_before_liquidation`, `leverage`, `risk_pct` | applied | applied |
+| `funding_drag` (hold 24h, 72h for limit agents) | last Binance settlement at signal time (per hour); unavailable funding blocks | live CoinGecko funding (Pacifica when liquid, else liquid-venue median) |
+| token hard checks (honeypot, freeze authority) | the report from the day the backtest ran, not point in time | live report |
+| AI gate | not applied (`BYPASSED`) | guardrail agents only |
+
+So the backtest guardrail mostly passes by construction: its price check cannot see staleness and
+its funding is a settled rate, not a forecast. Expect it to block far less than the live one, and
+do not read a low backtest block count as proof the guardrail is weak.
+
+### Reading "what the guardrail did"
+
+Overview fields: `blocked_count`, `blocked_counterfactual_r` + `blocked_counterfactual_n` (R the
+blocked setups would have made if taken, simulated with the same engines; `null` in forward mode,
+where blocked setups are not simulated), and `blocked_summary` (a plain sentence). The headline is
+the counterfactual: a positive number means the guardrail blocked winners. `risk_at_stake_pct`
+(sum of 1 % per blocked setup, alias `estimated_risk_saved_pct`, deprecated) is exposure avoided,
+not money saved.
