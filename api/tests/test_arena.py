@@ -27,7 +27,7 @@ from perptail.confluence.simulate import Plan
 from perptail.confluence.simulate import simulate as confluence_simulate
 from perptail.engine import Setup
 from perptail.engine import simulate as engine_simulate
-from perptail.models import resample, to_iso
+from perptail.models import resample, to_iso, to_ms
 from perptail.stats import summarise
 
 DAYS = 46
@@ -556,3 +556,38 @@ def test_legacy_rows_without_the_flag_are_derived():
     assert _ai_fallback({"ai_decision": "APPROVE"}, {"ai_model": None}) is True
     assert _ai_fallback({"ai_decision": "APPROVE"}, {"ai_model": "gemini-x"}) is False
     assert _ai_fallback({"ai_decision": "BYPASSED"}, {}) is False
+
+
+def test_exhausted_proofs_retry_hourly_and_stop_after_48h(store, market, series):
+    cand = fresh_candidate(series)
+    calls: list[int] = []
+
+    def flaky(payload):
+        calls.append(1)
+        return None  # RPC says the burner cannot pay the fee
+    runner, _ = make_runner(store, market, series, cand, send_proof=flaky)
+    runner.run_cycle()
+    rows = [r for r in store.signals("forward") if r["status"] != "HOLD"]
+    row, last = rows[0], market.now_ms
+    for r in rows[1:]:  # keep one signal under test: the others got proven
+        store.update_signal(r["id"], solana_tx_sig="5igOther")
+    store.update_signal(row["id"], meta_json={**row["meta"], "proof_attempts": 5,
+                                              "last_proof_attempt_at": to_iso(last)})
+
+    def retries_at(when_ms: int) -> int:
+        runner.clock = lambda: when_ms
+        runner._tried = set()
+        calls.clear()
+        runner.retry_proofs({"proofs": 0}, [])
+        return len(calls)
+
+    assert retries_at(last + 59 * MINUTE) == 0  # exhausted, but less than an hour ago
+    assert retries_at(last + 61 * MINUTE) == 1  # an hour later: one more try
+    meta = store.get_signal(row["id"])["meta"]
+    assert meta["proof_attempts"] == 6
+    assert meta["last_proof_attempt_at"] == to_iso(last + 61 * MINUTE)
+    assert retries_at(last + 62 * MINUTE) == 0  # the hour restarts from the last attempt
+    assert retries_at(to_ms(row["signal_time"]) + 49 * 60 * MINUTE) == 0  # past 48 h: given up
+    runner.send_proof = lambda _payload: "5igLate"  # funded again, inside the window
+    assert retries_at(last + 3 * 60 * MINUTE) == 0  # (calls only counts the flaky sender)
+    assert store.get_signal(row["id"])["solana_tx_sig"] == "5igLate"
