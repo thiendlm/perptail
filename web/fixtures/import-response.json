@@ -1,0 +1,447 @@
+{
+ "rows": [
+  {
+   "msg_id": 1,
+   "row_id": "1",
+   "posted_at": "2026-12-01T02:00:00Z",
+   "raw_excerpt": "SOL long: 72-73 sl: 70 tp: 74.5-76-78",
+   "parsed": {
+    "symbol": "SOL",
+    "side": "long",
+    "posted_at": "2026-12-01T02:00:00Z",
+    "entries": [
+     72.0,
+     73.0
+    ],
+    "entry_now": false,
+    "stop": 70.0,
+    "targets": [
+     74.5,
+     76.0,
+     78.0
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "SOL",
+    "side": "long",
+    "entries": [
+     72.0,
+     73.0
+    ],
+    "entry_now": false,
+    "stop": 70.0,
+    "targets": [
+     74.5,
+     76.0,
+     78.0
+    ],
+    "leverage": null
+   },
+   "updates": [
+    {
+     "msg_id": 4,
+     "at": "2026-12-01T13:15:00Z",
+     "action": "take_profit_partial",
+     "price": null,
+     "pct": 50.0,
+     "confidence": 0.9,
+     "raw_excerpt": "chốt 50% SOL nhé",
+     "note": null
+    },
+    {
+     "msg_id": 5,
+     "at": "2026-12-01T13:16:00Z",
+     "action": "move_sl_be",
+     "price": null,
+     "pct": null,
+     "confidence": 0.9,
+     "raw_excerpt": "dời sl về entry",
+     "note": null
+    }
+   ],
+   "confidence": 0.92,
+   "source": "rules",
+   "issues": []
+  },
+  {
+   "msg_id": 6,
+   "row_id": "6",
+   "posted_at": "2026-12-02T03:30:00Z",
+   "raw_excerpt": "BTC short: now sl: 61500 tp: 59000-57000-55000",
+   "parsed": {
+    "symbol": "BTC",
+    "side": "short",
+    "posted_at": "2026-12-02T03:30:00Z",
+    "entries": [],
+    "entry_now": true,
+    "stop": 61500.0,
+    "targets": [
+     59000.0,
+     57000.0,
+     55000.0
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "BTC",
+    "side": "short",
+    "entries": [],
+    "entry_now": true,
+    "stop": 61500.0,
+    "targets": [
+     59000.0,
+     57000.0,
+     55000.0
+    ],
+    "leverage": null
+   },
+   "updates": [
+    {
+     "msg_id": 15,
+     "at": "2026-12-04T14:00:00Z",
+     "action": "take_profit_partial",
+     "price": null,
+     "pct": 50.0,
+     "confidence": 0.9,
+     "raw_excerpt": "BTC xử lý bớt, kèo short ăn khá rồi",
+     "note": null
+    }
+   ],
+   "confidence": 0.8,
+   "source": "rules",
+   "issues": []
+  },
+  {
+   "msg_id": 7,
+   "row_id": "7",
+   "posted_at": "2026-12-02T07:00:00Z",
+   "raw_excerpt": "ETH long entry 1640-1650 sl 1600 tp 1700/1750 lev 5x",
+   "parsed": {
+    "symbol": "ETH",
+    "side": "long",
+    "posted_at": "2026-12-02T07:00:00Z",
+    "entries": [
+     1640.0,
+     1650.0
+    ],
+    "entry_now": false,
+    "stop": 1600.0,
+    "targets": [
+     1700.0,
+     1750.0
+    ],
+    "tp_split": null,
+    "leverage": 5.0
+   },
+   "draft": {
+    "symbol": "ETH",
+    "side": "long",
+    "entries": [
+     1640.0,
+     1650.0
+    ],
+    "entry_now": false,
+    "stop": 1600.0,
+    "targets": [
+     1700.0,
+     1750.0
+    ],
+    "leverage": 5.0
+   },
+   "updates": [
+    {
+     "msg_id": 8,
+     "at": "2026-12-02T09:30:00Z",
+     "action": "cancel",
+     "price": null,
+     "pct": null,
+     "confidence": 0.9,
+     "raw_excerpt": "huỷ kèo ETH",
+     "note": null
+    }
+   ],
+   "confidence": 0.92,
+   "source": "rules",
+   "issues": []
+  },
+  {
+   "msg_id": 9,
+   "row_id": "9",
+   "posted_at": "2026-12-03T01:45:00Z",
+   "raw_excerpt": "Limit sọc: 58k5-59k5 sl: 61k tp: 55k-52k",
+   "parsed": {
+    "symbol": "BTC",
+    "side": "short",
+    "posted_at": "2026-12-03T01:45:00Z",
+    "entries": [
+     58500.0,
+     59500.0
+    ],
+    "entry_now": false,
+    "stop": 61000.0,
+    "targets": [
+     55000.0,
+     52000.0
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "BTC",
+    "side": "short",
+    "entries": [
+     58500.0,
+     59500.0
+    ],
+    "entry_now": false,
+    "stop": 61000.0,
+    "targets": [
+     55000.0,
+     52000.0
+    ],
+    "leverage": null
+   },
+   "updates": [],
+   "confidence": 0.6,
+   "source": "rules",
+   "issues": [
+    "symbol not written: assumed BTC from the k-style prices"
+   ]
+  },
+  {
+   "msg_id": 10,
+   "row_id": "10",
+   "posted_at": "2026-12-03T04:20:00Z",
+   "raw_excerpt": "SOL short entry 69-70 sl 72 tp 66/62",
+   "parsed": {
+    "symbol": "SOL",
+    "side": "short",
+    "posted_at": "2026-12-03T04:20:00Z",
+    "entries": [
+     69.0,
+     70.0
+    ],
+    "entry_now": false,
+    "stop": 72.0,
+    "targets": [
+     66.0,
+     62.0
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "SOL",
+    "side": "short",
+    "entries": [
+     69.0,
+     70.0
+    ],
+    "entry_now": false,
+    "stop": 72.0,
+    "targets": [
+     66.0,
+     62.0
+    ],
+    "leverage": null
+   },
+   "updates": [
+    {
+     "msg_id": 18,
+     "at": "2026-12-05T11:00:00Z",
+     "action": "move_sl_be",
+     "price": null,
+     "pct": null,
+     "confidence": 0.9,
+     "raw_excerpt": "SOL be nhé",
+     "note": null
+    }
+   ],
+   "confidence": 0.92,
+   "source": "rules",
+   "issues": []
+  },
+  {
+   "msg_id": 12,
+   "row_id": "12",
+   "posted_at": "2026-12-03T08:10:00Z",
+   "raw_excerpt": "JUP long: now sl: 0.21 tp: 0.25-0.27",
+   "parsed": {
+    "symbol": "JUP",
+    "side": "long",
+    "posted_at": "2026-12-03T08:10:00Z",
+    "entries": [],
+    "entry_now": true,
+    "stop": 0.21,
+    "targets": [
+     0.25,
+     0.27
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "JUP",
+    "side": "long",
+    "entries": [],
+    "entry_now": true,
+    "stop": 0.21,
+    "targets": [
+     0.25,
+     0.27
+    ],
+    "leverage": null
+   },
+   "updates": [],
+   "confidence": 0.8,
+   "source": "rules",
+   "issues": []
+  },
+  {
+   "msg_id": 13,
+   "row_id": "13",
+   "posted_at": "2026-12-04T02:30:00Z",
+   "raw_excerpt": "AVAX short: 6.3-6.4 sl: 0.67 tp: 5.8-5.4",
+   "parsed": {
+    "symbol": "AVAX",
+    "side": "short",
+    "posted_at": "2026-12-04T02:30:00Z",
+    "entries": [
+     6.3,
+     6.4
+    ],
+    "entry_now": false,
+    "stop": 6.7,
+    "targets": [
+     5.8,
+     5.4
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "AVAX",
+    "side": "short",
+    "entries": [
+     6.3,
+     6.4
+    ],
+    "entry_now": false,
+    "stop": 6.7,
+    "targets": [
+     5.8,
+     5.4
+    ],
+    "leverage": null
+   },
+   "updates": [],
+   "confidence": 0.65,
+   "source": "rules",
+   "issues": [
+    "stop looked like a decimal typo and was corrected"
+   ]
+  },
+  {
+   "msg_id": 14,
+   "row_id": "14",
+   "posted_at": "2026-12-04T06:00:00Z",
+   "raw_excerpt": "Anh em để ý WIF nhé, vùng mua 0.12 đến 0.125, cắt lỗ 0.11, mục tiêu 0.135 rồi 0.145",
+   "parsed": null,
+   "draft": {
+    "symbol": null,
+    "side": null,
+    "entries": [],
+    "entry_now": false,
+    "stop": null,
+    "targets": [],
+    "leverage": null
+   },
+   "updates": [],
+   "confidence": 0.2,
+   "source": "rules",
+   "issues": [
+    "looks like a signal but could not be read: fill it in or exclude",
+    "missing: symbol, side, entry or now, stop, targets"
+   ]
+  },
+  {
+   "msg_id": 16,
+   "row_id": "16",
+   "posted_at": "2026-12-05T03:00:00Z",
+   "raw_excerpt": "LINK long: 7.4-7.6 sl: 7.0 tp: 8.0-8.4",
+   "parsed": {
+    "symbol": "LINK",
+    "side": "long",
+    "posted_at": "2026-12-05T03:00:00Z",
+    "entries": [
+     7.4,
+     7.6
+    ],
+    "entry_now": false,
+    "stop": 7.0,
+    "targets": [
+     8.0,
+     8.4
+    ],
+    "tp_split": null,
+    "leverage": null
+   },
+   "draft": {
+    "symbol": "LINK",
+    "side": "long",
+    "entries": [
+     7.4,
+     7.6
+    ],
+    "entry_now": false,
+    "stop": 7.0,
+    "targets": [
+     8.0,
+     8.4
+    ],
+    "leverage": null
+   },
+   "updates": [],
+   "confidence": 0.92,
+   "source": "rules",
+   "issues": []
+  }
+ ],
+ "stats": {
+  "messages": 17,
+  "signals_rules": 8,
+  "signals_ai": 0,
+  "unparsed": 1,
+  "updates_linked": 5,
+  "updates_orphan": 0,
+  "ai_calls": 0,
+  "ai_enabled": false,
+  "truncated": false,
+  "rows": 9,
+  "low_confidence": 3
+ },
+ "chats": [
+  {
+   "chat_id": "1",
+   "name": "SYNTHETIC DEMO: invented messages, not a real channel",
+   "messages": 18
+  }
+ ],
+ "senders": [
+  {
+   "sender_id": "user000001",
+   "name": "Demo Caller (synthetic)",
+   "messages": 15
+  },
+  {
+   "sender_id": "user000002",
+   "name": "Demo Member (synthetic)",
+   "messages": 2
+  }
+ ],
+ "chat_id": "1",
+ "needs_chat": false
+}

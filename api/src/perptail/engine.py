@@ -29,6 +29,26 @@ TAKER = 0.0005
 
 
 @dataclass(frozen=True)
+class Event:
+    """A trade-management update posted after the signal (prices in quote currency).
+
+    action: take_profit_partial (pct of what is open, default 50), move_sl_be (stop to the
+    average entry), move_sl (needs price), cancel (drop unfilled limits), exit (close all
+    at the next open).
+    """
+
+    time: int  # posted at, ms UTC
+    action: str
+    price: float | None = None
+    pct: float | None = None
+
+
+EVENT_ACTIONS = ("take_profit_partial", "move_sl_be", "move_sl", "cancel", "exit")
+EVENT_REASONS = {"cancel": "cancelled", "exit": "exit",
+                 "take_profit_partial": "take_profit_partial"}
+
+
+@dataclass(frozen=True)
 class Setup:
     """A trade plan with prices in quote currency (USD)."""
 
@@ -43,6 +63,7 @@ class Setup:
     tp_split: tuple[float, ...] | None = None
     leverage: float | None = None
     flags: tuple[str, ...] = ()
+    events: tuple[Event, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -198,6 +219,7 @@ class Simulation:
         self.last_funding: int | None = None
         self.expiry = setup.time + expiry_ms
         self.deadline = setup.time + MAX_HOLD_MS
+        self.updates = deque(sorted(setup.events, key=lambda event: event.time))
         self.entry_edges = [level for level, _ in self.weights]
         self.market_order = setup.entry_now and market_weight > 0
         self.market_size = market_weight
@@ -212,6 +234,35 @@ class Simulation:
             weighted.append((opened, self.market_size))
         total = sum(weight for _, weight in weighted)
         return sum(price * weight for price, weight in weighted) / total if total else None
+
+    def apply(self, event: Event, time: int, opened: float) -> None:
+        """Apply one update at this minute's open (the update was posted before it)."""
+        result, position = self.result, self.position
+        if event.action == "move_sl":
+            if event.price is None:
+                result.flags.add("missing_update_price")
+            else:
+                self.stop = event.price
+        elif event.action == "move_sl_be":
+            if position.size:
+                self.stop = position.average
+            else:
+                result.flags.add("be_before_fill")
+        elif event.action == "cancel":
+            self.orders.clear()
+            self.market_order = False
+            if not position.size:
+                result.reason = "cancelled"
+        elif event.action == "exit":
+            self.orders.clear()
+            self.market_order = False
+            position.reduce(time, "exit", opened, 1)
+            result.reason = "exit" if result.filled else "cancelled"
+        elif event.action == "take_profit_partial":
+            fraction = 0.5 if event.pct is None else min(100, max(0, event.pct)) / 100
+            position.reduce(time, "tp_partial", opened, fraction)
+            if result.filled and not position.size:
+                result.reason = "take_profit_partial"
 
     def settle_funding(self, time: int, opened: float) -> None:
         """Charge funding to the position carried into this minute."""
@@ -254,6 +305,13 @@ class Simulation:
             self.position.reduce(time, "forced", opened, 1)
             result.reason = "forced"
             return True
+
+        while self.updates and self.updates[0].time < time:
+            event = self.updates.popleft()
+            if event.time >= setup.time:
+                self.apply(event, time, opened)
+            if result.reason != "pending":
+                return True
 
         entered = False
         if self.market_order:

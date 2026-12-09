@@ -6,7 +6,10 @@ import { Upload, AlertTriangle } from "lucide-react";
 import { getCaseStudies, postAudit, API_BASE_URL } from "@/lib/api";
 import type {
   Attribution,
+  AuditFees,
+  AuditRequest,
   AuditResponse,
+  Signal,
   AuditedTrade,
   CaseStudiesResponse,
   CaseStudy,
@@ -36,6 +39,7 @@ import {
 } from "@/lib/attribution";
 import { AttributionBar } from "@/components/AttributionBar";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
+import { ImportAudit } from "@/components/ImportAudit";
 import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
 import { TermTooltip } from "@/components/TermTooltip";
 
@@ -117,33 +121,26 @@ export default function AuditPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadedName, setUploadedName] = useState<string | null>(null);
+  const [tab, setTab] = useState<"import" | "advanced">("import");
 
-  const runAudit = async (rawInput: string) => {
-    const trimmed = rawInput.trim();
-    if (!trimmed) {
-      setError("Paste signal lines or upload a signal file first.");
-      return;
-    }
+  const readFees = (): AuditFees => {
+    const parsedMaker = parseDecimal(makerPct);
+    const parsedTaker = parseDecimal(takerPct);
+    return {
+      maker:
+        (Number.isFinite(parsedMaker) && parsedMaker >= 0 ? parsedMaker : 0.02) /
+        100,
+      taker:
+        (Number.isFinite(parsedTaker) && parsedTaker >= 0 ? parsedTaker : 0.05) /
+        100,
+    };
+  };
 
+  const runRequest = async (body: AuditRequest) => {
     setLoading(true);
     setError(null);
     try {
-      const parsedMaker = parseDecimal(makerPct);
-      const parsedTaker = parseDecimal(takerPct);
-      const fees = {
-        maker:
-          (Number.isFinite(parsedMaker) && parsedMaker >= 0
-            ? parsedMaker
-            : 0.02) / 100,
-        taker:
-          (Number.isFinite(parsedTaker) && parsedTaker >= 0
-            ? parsedTaker
-            : 0.05) / 100,
-      };
-
-      // Always send raw text to the API parser (single source of truth; no browser parsing)
-      const res = await postAudit({ text: trimmed, fees });
-      setAuditResult(res);
+      setAuditResult(await postAudit(body));
     } catch (err) {
       setError(
         err instanceof Error
@@ -153,6 +150,21 @@ export default function AuditPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const runAudit = async (rawInput: string) => {
+    const trimmed = rawInput.trim();
+    if (!trimmed) {
+      setError("Paste signal lines or upload a signal file first.");
+      return;
+    }
+    // Always send raw text to the API parser (single source of truth; no browser parsing)
+    await runRequest({ text: trimmed, fees: readFees() });
+  };
+
+  /** Confirmed rows from the Import tab: structured signals, including update events. */
+  const runConfirmed = async (signals: Signal[]) => {
+    await runRequest({ signals, fees: readFees() });
   };
 
   useEffect(() => {
@@ -206,22 +218,56 @@ export default function AuditPage() {
     fallback: auditFallbackAttributions,
     preferFallbackOverLegacy: true,
   });
-  const parsedMakerFee = parseDecimal(makerPct);
-  const parsedTakerFee = parseDecimal(takerPct);
-  const currentFees = {
-    maker:
-      (Number.isFinite(parsedMakerFee) && parsedMakerFee >= 0
-        ? parsedMakerFee
-        : 0.02) / 100,
-    taker:
-      (Number.isFinite(parsedTakerFee) && parsedTakerFee >= 0
-        ? parsedTakerFee
-        : 0.05) / 100,
-  };
+  const currentFees = readFees();
   const hasInflationRatio =
     summary !== undefined &&
     summary.inflation_x !== null &&
     Number.isFinite(summary.inflation_x);
+
+  const feeFields = (
+    <div className="mt-3 grid grid-cols-2 gap-3">
+      <label className="block text-xs text-[var(--text-secondary)]">
+        <span className="uppercase tracking-[0.1em]">Maker fee (%)</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          value={makerPct}
+          onChange={(e) =>
+            setMakerPct(sanitizeDecimalInput(e.target.value))
+          }
+          placeholder="0.02"
+          className="pt-input mt-1 w-full font-mono tabular-nums"
+        />
+      </label>
+      <label className="block text-xs text-[var(--text-secondary)]">
+        <span className="uppercase tracking-[0.1em]">Taker fee (%)</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          value={takerPct}
+          onChange={(e) =>
+            setTakerPct(sanitizeDecimalInput(e.target.value))
+          }
+          placeholder="0.05"
+          className="pt-input mt-1 w-full font-mono tabular-nums"
+        />
+      </label>
+    </div>
+  );
+
+  const errorBox = error ? (
+    <div
+      role="alert"
+      className="mt-3 flex items-start gap-2 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs text-[var(--loss-text)]"
+    >
+      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>{error}</span>
+    </div>
+  ) : null;
 
   return (
     <div className="space-y-8">
@@ -387,11 +433,56 @@ export default function AuditPage() {
       {/* Main workspace: Signal Input left, Claimed vs Real Hero + Equity Curve right */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Signal input form */}
-        <section className="pt-card flex flex-col p-5 xl:col-span-5">
+        <section
+          data-testid="signal-input"
+          className={`pt-card flex flex-col p-5 ${
+            tab === "import" ? "xl:col-span-12" : "xl:col-span-5"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
               Signal Ledger Input
             </h2>
+          </div>
+          <div
+            role="tablist"
+            aria-label="Signal input mode"
+            className="mt-3 flex gap-1 border-b border-[var(--border-subtle)]"
+          >
+            {(
+              [
+                ["import", "Import messages"],
+                ["advanced", "Advanced"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`-mb-px border-b-2 px-3 py-2 text-xs font-medium uppercase tracking-[0.1em] ${
+                  tab === id
+                    ? "border-[var(--accent)] text-[var(--accent)]"
+                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "import" && (
+            <div className="mt-4">
+              <ImportAudit onRun={(signals) => void runConfirmed(signals)} running={loading} />
+              {feeFields}
+              {errorBox}
+            </div>
+          )}
+
+          {tab === "advanced" && (
+          <>
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -462,48 +553,9 @@ export default function AuditPage() {
             className="pt-input mt-3 w-full flex-1 font-mono text-xs leading-relaxed"
           />
 
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <label className="block text-xs text-[var(--text-secondary)]">
-              <span className="uppercase tracking-[0.1em]">Maker fee (%)</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                spellCheck={false}
-                value={makerPct}
-                onChange={(e) =>
-                  setMakerPct(sanitizeDecimalInput(e.target.value))
-                }
-                placeholder="0.02"
-                className="pt-input mt-1 w-full font-mono tabular-nums"
-              />
-            </label>
-            <label className="block text-xs text-[var(--text-secondary)]">
-              <span className="uppercase tracking-[0.1em]">Taker fee (%)</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                spellCheck={false}
-                value={takerPct}
-                onChange={(e) =>
-                  setTakerPct(sanitizeDecimalInput(e.target.value))
-                }
-                placeholder="0.05"
-                className="pt-input mt-1 w-full font-mono tabular-nums"
-              />
-            </label>
-          </div>
+          {feeFields}
 
-          {error && (
-            <div
-              role="alert"
-              className="mt-3 flex items-start gap-2 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs text-[var(--loss-text)]"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          {errorBox}
 
           <button
             type="button"
@@ -513,10 +565,16 @@ export default function AuditPage() {
           >
             {loading ? "Running Audit..." : "Run Signal Audit"}
           </button>
+          </>
+          )}
         </section>
 
         {/* Hero metrics + Equity curve */}
-        <section className="space-y-6 xl:col-span-7">
+        <section
+          className={`space-y-6 ${
+            tab === "import" ? "xl:col-span-12" : "xl:col-span-7"
+          }`}
+        >
           {/* Claimed vs Real Hero */}
           <div className="pt-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">

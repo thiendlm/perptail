@@ -31,10 +31,28 @@ from pydantic import BaseModel, Field, field_validator
 
 from perptail.binance import Binance
 from perptail.candles import CandleService
-from perptail.engine import MAX_HOLD_MS, Setup, Simulation, normalise_split
+from perptail.engine import (
+    EVENT_ACTIONS,
+    EVENT_REASONS,
+    MAX_HOLD_MS,
+    Event,
+    Setup,
+    Simulation,
+    normalise_split,
+)
 from perptail.http import UpstreamError
 from perptail.models import DAY_MS, MINUTE_MS, Candle, now_ms, to_iso, to_ms
 from perptail.stats import TradeStat, summarise
+
+
+class SignalUpdate(BaseModel):
+    """A later message that manages the trade: partial close, stop to entry, cancel, exit."""
+
+    action: Literal["take_profit_partial", "move_sl_be", "move_sl", "cancel", "exit"]
+    at: str
+    price: float | None = None
+    pct: float | None = None
+    msg_id: int | None = None
 
 
 class Signal(BaseModel):
@@ -49,6 +67,7 @@ class Signal(BaseModel):
     targets: list[float]
     tp_split: list[float] | None = None
     leverage: float | None = None
+    updates: list[SignalUpdate] = Field(default_factory=list)
 
     @field_validator("symbol")
     @classmethod
@@ -152,6 +171,11 @@ def check_levels(signal: Signal) -> str | None:
             return "stop is on the wrong side of the entry"
         if any(sign * (t - entry) <= 0 for t in signal.targets):
             return "a target is on the wrong side of the entry"
+    for update in signal.updates:
+        if update.action == "move_sl" and not (update.price and update.price > 0):
+            return "move_sl update needs a positive price"
+        if update.pct is not None and not 0 <= update.pct <= 100:
+            return "update pct must be between 0 and 100"
     if signal.tp_split is not None:
         if len(set(signal.targets)) != len(signal.targets):
             return "targets must be distinct when tp_split is given"
@@ -166,7 +190,9 @@ def to_setup(signal: Signal, index: int) -> Setup:
     split = normalise_split(signal.tp_split, len(signal.targets)) if signal.tp_split else None
     return Setup(index, signal.symbol, signal.side.upper(), to_ms(signal.posted_at),
                  list(signal.entries), signal.stop, list(signal.targets), signal.entry_now,
-                 split, signal.leverage)
+                 split, signal.leverage,
+                 events=tuple(Event(to_ms(u.at), u.action, u.price, u.pct)
+                              for u in signal.updates if u.action in EVENT_ACTIONS))
 
 
 class ClaimTracker:
@@ -300,7 +326,8 @@ class Auditor:
                 if simulation.result.filled:
                     claim.step(candle)
             finished = simulation.result.reason != "pending"
-            if finished and (claim.done or not simulation.result.filled):
+            if finished and (claim.done or not simulation.result.filled
+                             or simulation.result.reason in EVENT_REASONS.values()):
                 break
             chunk_start = chunk_end
         if not checked:

@@ -1,0 +1,290 @@
+{
+ "name": "SYNTHETIC DEMO: invented messages, not a real channel",
+ "type": "private_group",
+ "id": 1,
+ "messages": [
+  {
+   "id": 1,
+   "type": "message",
+   "date": "2026-12-01T09:00:00",
+   "date_unixtime": "1796090400",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "SOL long: 72-73 sl: 70 tp: 74.5-76-78",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "SOL long: 72-73 sl: 70 tp: 74.5-76-78"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "message",
+   "date": "2026-12-01T09:05:00",
+   "date_unixtime": "1796090700",
+   "from": "Demo Member (synthetic)",
+   "from_id": "user000002",
+   "text": "Chào ae, nay thị trường khá chán 😴",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Chào ae, nay thị trường khá chán 😴"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "message",
+   "date": "2026-12-01T09:07:00",
+   "date_unixtime": "1796090820",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": ""
+    }
+   ],
+   "photo": "(File not included. Change data exporting settings to download.)"
+  },
+  {
+   "id": 4,
+   "type": "message",
+   "date": "2026-12-01T20:15:00",
+   "date_unixtime": "1796130900",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "chốt 50% SOL nhé",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "chốt 50% SOL nhé"
+    }
+   ],
+   "reply_to_message_id": 1
+  },
+  {
+   "id": 5,
+   "type": "message",
+   "date": "2026-12-01T20:16:00",
+   "date_unixtime": "1796130960",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "dời sl về entry",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "dời sl về entry"
+    }
+   ],
+   "reply_to_message_id": 1
+  },
+  {
+   "id": 6,
+   "type": "message",
+   "date": "2026-12-02T10:30:00",
+   "date_unixtime": "1796182200",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "BTC short: now sl: 61500 tp: 59000-57000-55000",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "BTC short: now sl: 61500 tp: 59000-57000-55000"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "message",
+   "date": "2026-12-02T14:00:00",
+   "date_unixtime": "1796194800",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": [
+    "ETH ",
+    {
+     "type": "bold",
+     "text": "long"
+    },
+    " entry 1640-1650 sl 1600 tp 1700/1750 lev 5x"
+   ],
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "ETH long entry 1640-1650 sl 1600 tp 1700/1750 lev 5x"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "message",
+   "date": "2026-12-02T16:30:00",
+   "date_unixtime": "1796203800",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "huỷ kèo ETH",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "huỷ kèo ETH"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "message",
+   "date": "2026-12-03T08:45:00",
+   "date_unixtime": "1796262300",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "Limit sọc: 58k5-59k5 sl: 61k tp: 55k-52k",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Limit sọc: 58k5-59k5 sl: 61k tp: 55k-52k"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "message",
+   "date": "2026-12-03T11:20:00",
+   "date_unixtime": "1796271600",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "SOL short entry 69-70 sl 72 tp 66/62",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "SOL short entry 69-70 sl 72 tp 66/62"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "type": "message",
+   "date": "2026-12-03T11:40:00",
+   "date_unixtime": "1796272800",
+   "from": "Demo Member (synthetic)",
+   "from_id": "user000002",
+   "text": "đu theo được không anh?",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "đu theo được không anh?"
+    }
+   ],
+   "reply_to_message_id": 10
+  },
+  {
+   "id": 12,
+   "type": "message",
+   "date": "2026-12-03T15:10:00",
+   "date_unixtime": "1796285400",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "JUP long: now sl: 0.21 tp: 0.25-0.27",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "JUP long: now sl: 0.21 tp: 0.25-0.27"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "type": "message",
+   "date": "2026-12-04T09:30:00",
+   "date_unixtime": "1796351400",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "AVAX short: 6.3-6.4 sl: 0.67 tp: 5.8-5.4",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "AVAX short: 6.3-6.4 sl: 0.67 tp: 5.8-5.4"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "type": "message",
+   "date": "2026-12-04T13:00:00",
+   "date_unixtime": "1796364000",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "Anh em để ý WIF nhé, vùng mua 0.12 đến 0.125, cắt lỗ 0.11, mục tiêu 0.135 rồi 0.145",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "Anh em để ý WIF nhé, vùng mua 0.12 đến 0.125, cắt lỗ 0.11, mục tiêu 0.135 rồi 0.145"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "type": "message",
+   "date": "2026-12-04T21:00:00",
+   "date_unixtime": "1796392800",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "BTC xử lý bớt, kèo short ăn khá rồi",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "BTC xử lý bớt, kèo short ăn khá rồi"
+    }
+   ],
+   "reply_to_message_id": 6
+  },
+  {
+   "id": 16,
+   "type": "message",
+   "date": "2026-12-05T10:00:00",
+   "date_unixtime": "1796439600",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "LINK long: 7.4-7.6 sl: 7.0 tp: 8.0-8.4",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "LINK long: 7.4-7.6 sl: 7.0 tp: 8.0-8.4"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "type": "message",
+   "date": "2026-12-05T10:30:00",
+   "date_unixtime": "1796441400",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "chúc ae cuối tuần vui vẻ",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "chúc ae cuối tuần vui vẻ"
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "type": "message",
+   "date": "2026-12-05T18:00:00",
+   "date_unixtime": "1796468400",
+   "from": "Demo Caller (synthetic)",
+   "from_id": "user000001",
+   "text": "SOL be nhé",
+   "text_entities": [
+    {
+     "type": "plain",
+     "text": "SOL be nhé"
+    }
+   ],
+   "reply_to_message_id": 10
+  }
+ ]
+}
