@@ -19,7 +19,6 @@ import type {
 } from "@/lib/types";
 import {
   formatInputNumber,
-  formatLosingBookGap,
   formatPct,
   formatPrice,
   formatR,
@@ -239,7 +238,7 @@ function AnalyzerContent() {
             <h1 className="pt-display text-[32px] leading-[1.05] sm:text-[44px]">
               {t("an.h1a")} <em className="pt-accent-word">{t("an.h1b")}</em> {t("an.h1c")}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">{t("an.sub")}</p>
+            <p className="mt-2 max-w-[62ch] text-sm text-[var(--text-secondary)]">{t("an.sub")}</p>
           </div>
 
           {data && (
@@ -247,7 +246,7 @@ function AnalyzerContent() {
               <div title={data.source_detail ?? data.source} className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <span>{t("an.candleSource")}</span>
                 <span
-                  className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                  className={`rounded-[2px] px-2 py-0.5 font-mono text-xs font-semibold ${
                     !isBinanceChart
                       ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
                       : "bg-[var(--warn-bg)] text-[var(--warn-text)]"
@@ -364,7 +363,7 @@ function AnalyzerContent() {
             </div>
           </div>
 
-          <div className="mb-2 flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+          <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0.5 w-3 bg-[var(--text-primary)]" /> {t("an.entry")}
             </span>
@@ -385,7 +384,7 @@ function AnalyzerContent() {
           )}
 
           {data && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
                 <span className="break-all">
                   {t("an.chartLabel", { src: `${candleSourceLabel}${data.source_detail ? ` (${data.source_detail})` : ""}` })}
@@ -425,7 +424,7 @@ function AnalyzerContent() {
 
             {latestSignal ? (
               <>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
                   {t("an.triggered", { time: formatUtcTime(latestSignal.posted_at) })}
                 </p>
                 {levelsRows(
@@ -439,7 +438,7 @@ function AnalyzerContent() {
               </>
             ) : fallbackSignal ? (
               <>
-                <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
                   {t("an.noOpen", { time: formatUtcTime(fallbackSignal.t), outcome: fallbackSignal.outcome ?? "closed" })}
                 </p>
                 {levelsRows(
@@ -516,7 +515,13 @@ function AnalyzerContent() {
                       })}
                     </div>
                   ) : (
-                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">{formatLosingBookGap(history)}</div>
+                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
+                      {t("an.losingGap", {
+                        c: formatR(history.claimed_r_total),
+                        r: formatR(history.real_r_total),
+                        g: getRGapTotal(history).toFixed(2),
+                      })}
+                    </div>
                   )}
                 </div>
 

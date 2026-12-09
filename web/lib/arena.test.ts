@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 import {
+  DEFAULT_LEADERBOARD_SORT,
   SMALL_SAMPLE_THRESHOLD,
   buildArenaTradeHref,
   buildSolanaDevnetTxUrl,
   buildSolscanDevnetTxUrl,
   canSendSignalToTrade,
+  defaultSortDirectionFor,
   describeAiGateSource,
   describeArenaDataSource,
   describeBlockedCounterfactual,
@@ -25,13 +27,17 @@ import {
   getMarkoutTone,
   isSmallSample,
   isSolanaSpotCandleSignal,
+  nextLeaderboardSort,
   normalizeArenaAgentDetail,
   normalizeArenaOverview,
   normalizeArenaSignal,
   normalizeCoinGeckoSources,
   normalizeGuardrailReasons,
+  normalizeLeaderboardRow,
   normalizePnlPct,
+  orderSeriesByLeaderboard,
   sortAgentSignalsChronologically,
+  sortLeaderboard,
 } from "./arena.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -581,4 +587,160 @@ test("real recorded snapshot in web/fixtures/arena.json resolves RECORDED SNAPSH
       assert.equal(ordered.length, detail.signals.length);
     }
   }
+});
+
+test("sortLeaderboard defaults to Net R desc with equity and trades tie-breakers", () => {
+  const rows = [
+    normalizeLeaderboardRow({
+      slug: "funding-longtail",
+      name: "Funding & Long-Tail Native",
+      guardrail_enabled: true,
+      net_r: -23.68,
+      equity_usd: 7632,
+      trades_count: 61,
+      win_rate_net: 0.35,
+      max_drawdown_r: 25.4,
+      avg_markout_1h_r: null,
+      avg_markout_4h_r: null,
+      blocked_count: 4,
+    }),
+    normalizeLeaderboardRow({
+      slug: "limit-pullback-regime",
+      name: "Limit-Zone + Regime",
+      guardrail_enabled: true,
+      net_r: 13.91,
+      equity_usd: 11391,
+      trades_count: 145,
+      win_rate_net: 0.56,
+      max_drawdown_r: 6.2,
+      avg_markout_1h_r: 0.14,
+      avg_markout_4h_r: 0.28,
+      blocked_count: 12,
+    }),
+    normalizeLeaderboardRow({
+      slug: "tie-low-trades",
+      name: "Tie Low Trades",
+      guardrail_enabled: true,
+      net_r: 0,
+      equity_usd: 10000,
+      trades_count: 2,
+      win_rate_net: 0.5,
+      max_drawdown_r: 1.5,
+      avg_markout_1h_r: -0.2,
+      avg_markout_4h_r: null,
+      blocked_count: 1,
+    }),
+    normalizeLeaderboardRow({
+      slug: "tie-high-trades",
+      name: "Tie High Trades",
+      guardrail_enabled: false,
+      net_r: 0,
+      equity_usd: 10000,
+      trades_count: 18,
+      win_rate_net: 0.4,
+      max_drawdown_r: 4.1,
+      avg_markout_1h_r: 0.02,
+      avg_markout_4h_r: -0.05,
+      blocked_count: 0,
+    }),
+    normalizeLeaderboardRow({
+      slug: "tie-higher-equity",
+      name: "Tie Higher Equity",
+      guardrail_enabled: false,
+      net_r: 0,
+      equity_usd: 10120,
+      trades_count: 1,
+      win_rate_net: 1.0,
+      max_drawdown_r: 0,
+      avg_markout_1h_r: null,
+      avg_markout_4h_r: 0.1,
+      blocked_count: 0,
+    }),
+  ];
+
+  // Default: Net R desc -> equity desc -> trades desc (n<30 rows still ranked)
+  const byDefault = sortLeaderboard(rows);
+  assert.deepEqual(
+    byDefault.map((r) => r.slug),
+    [
+      "limit-pullback-regime",
+      "tie-higher-equity",
+      "tie-high-trades",
+      "tie-low-trades",
+      "funding-longtail",
+    ]
+  );
+
+  // Max DD defaults to ascending (lower drawdown is better)
+  assert.equal(defaultSortDirectionFor("max_drawdown_r"), "asc");
+  assert.equal(defaultSortDirectionFor("net_r"), "desc");
+  const ddSort = nextLeaderboardSort(DEFAULT_LEADERBOARD_SORT, "max_drawdown_r");
+  assert.deepEqual(ddSort, { key: "max_drawdown_r", direction: "asc" });
+  const byDdAsc = sortLeaderboard(rows, ddSort);
+  assert.deepEqual(
+    byDdAsc.map((r) => r.slug),
+    [
+      "tie-higher-equity",
+      "tie-low-trades",
+      "tie-high-trades",
+      "limit-pullback-regime",
+      "funding-longtail",
+    ]
+  );
+  const ddToggle = nextLeaderboardSort(ddSort, "max_drawdown_r");
+  assert.deepEqual(ddToggle, { key: "max_drawdown_r", direction: "desc" });
+
+  // Null markouts ALWAYS sort last in both desc and asc
+  const mk1Desc = sortLeaderboard(rows, { key: "avg_markout_1h_r", direction: "desc" });
+  assert.deepEqual(
+    mk1Desc.map((r) => r.slug),
+    [
+      "limit-pullback-regime",
+      "tie-high-trades",
+      "tie-low-trades",
+      "tie-higher-equity",
+      "funding-longtail",
+    ]
+  );
+  const mk1Asc = sortLeaderboard(rows, { key: "avg_markout_1h_r", direction: "asc" });
+  assert.deepEqual(
+    mk1Asc.map((r) => r.slug),
+    [
+      "tie-low-trades",
+      "tie-high-trades",
+      "limit-pullback-regime",
+      "tie-higher-equity",
+      "funding-longtail",
+    ]
+  );
+
+  // 4h markout: null rows last in both directions
+  const mk4Asc = sortLeaderboard(rows, { key: "avg_markout_4h_r", direction: "asc" });
+  assert.deepEqual(
+    mk4Asc.map((r) => r.slug),
+    [
+      "tie-high-trades",
+      "tie-higher-equity",
+      "limit-pullback-regime",
+      "tie-low-trades",
+      "funding-longtail",
+    ]
+  );
+
+  // Blocked count desc
+  const byBlocked = sortLeaderboard(rows, { key: "blocked_count", direction: "desc" });
+  assert.equal(byBlocked[0]?.slug, "limit-pullback-regime");
+  assert.equal(byBlocked[1]?.slug, "funding-longtail");
+
+  // Equity legend ordering matches ranked leaderboard order
+  const series = [
+    { slug: "funding-longtail", name: "Funding", guardrail_enabled: true, points: [] },
+    { slug: "extra-unknown", name: "Extra", guardrail_enabled: false, points: [] },
+    { slug: "limit-pullback-regime", name: "Regime", guardrail_enabled: true, points: [] },
+  ];
+  const orderedSeries = orderSeriesByLeaderboard(series, byDefault);
+  assert.deepEqual(
+    orderedSeries.map((s) => s.slug),
+    ["limit-pullback-regime", "funding-longtail", "extra-unknown"]
+  );
 });

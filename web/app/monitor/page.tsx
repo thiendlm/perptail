@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   RefreshCw,
+  ArrowRight,
   ArrowUpDown,
   Search,
   AlertTriangle,
@@ -97,6 +98,8 @@ export default function MonitorPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [countdown, setCountdown] = useState(AUTO_REFRESH_SECONDS);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const matrixWrapRef = useRef<HTMLDivElement | null>(null);
+  const [matrixOverflows, setMatrixOverflows] = useState(false);
 
   const loadMonitor = useCallback(async () => {
     setLoading(true);
@@ -216,73 +219,76 @@ export default function MonitorPage() {
     fallback: [COINGECKO_API_ATTRIBUTION],
   });
 
+  useEffect(() => {
+    const el = matrixWrapRef.current;
+    if (!el) return;
+    const check = () => setMatrixOverflows(el.scrollWidth > el.clientWidth + 4);
+    check();
+    const obs = new ResizeObserver(check);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [venueColumns.length, sortedRows.length]);
+
   return (
     <div className="space-y-8">
       {/* Page header */}
-      <header className="space-y-4">
-        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <span className="pt-stamp">{t("m.stamp")}</span>
-          <span className="pt-stamp">B 01</span>
+      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="pt-display text-[32px] leading-[1.05] sm:text-[44px]">
+            {t("m.h1a")} <em className="pt-accent-word">{t("m.h1b")}</em>
+          </h1>
+          <p className="mt-2 max-w-[65ch] text-sm text-[var(--text-secondary)]">
+            {t("m.subA")}{" "}
+            <TermTooltip term="funding" label={t("m.fundingApr")} />{" "}
+            {t("m.subB")}{" "}
+            <TermTooltip term="basis" label={t("m.perpBasis")} />{" "}
+            {t("m.subC")}
+          </p>
         </div>
 
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
-              {t("m.h1a")} <em className="pt-accent-word">{t("m.h1b")}</em>
-            </h1>
-            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              {t("m.subA")}{" "}
-              <TermTooltip term="funding" label={t("m.fundingApr")} />{" "}
-              {t("m.subB")}{" "}
-              <TermTooltip term="basis" label={t("m.perpBasis")} />{" "}
-              {t("m.subC")}
-            </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+            <span>{t("m.updated")} </span>
+            <span className="font-mono tabular-nums text-[var(--text-primary)]">
+              {data ? formatUtcTime(data.as_of) : "—"}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-              <span>{t("m.updated")} </span>
-              <span className="font-mono tabular-nums text-[var(--text-primary)]">
-                {data ? formatUtcTime(data.as_of) : "—"}
-              </span>
-            </div>
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            className="pt-btn-ghost px-3 py-2 text-xs"
+          >
+            {autoRefresh ? (
+              <Pause className="h-3.5 w-3.5 text-[var(--accent)]" />
+            ) : (
+              <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            )}
+            <span className="font-mono tabular-nums">
+              {autoRefresh ? t("m.auto", { s: countdown }) : t("m.paused")}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((v) => !v)}
-              className="pt-btn-ghost px-3 py-2 text-xs"
-            >
-              {autoRefresh ? (
-                <Pause className="h-3.5 w-3.5 text-[var(--accent)]" />
-              ) : (
-                <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              )}
-              <span className="font-mono tabular-nums">
-                {autoRefresh ? t("m.auto", { s: countdown }) : t("m.paused")}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void loadMonitor()}
-              disabled={loading}
-              className="pt-btn-outline px-3.5 py-2 text-xs disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-              />
-              <span>{t("c.refresh")}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void loadMonitor()}
+            disabled={loading}
+            className="pt-btn-outline px-3.5 py-2 text-xs disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            />
+            <span>{t("c.refresh")}</span>
+          </button>
         </div>
       </header>
 
       {/* Summary strip — hairline grid */}
       <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-3">
-        <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">{t("m.widest")}</div>
-          <div className="mt-3 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--accent)]">
+        <div className="bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="text-xs text-[var(--text-secondary)]">{t("m.widest")}</div>
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--accent)]">
               {topSpread ? formatPct(topSpread.max_funding_spread_apr, 1) : "—"}
             </span>
             <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
@@ -297,10 +303,10 @@ export default function MonitorPage() {
           </p>
         </div>
 
-        <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">{t("m.solVenues")}</div>
-          <div className="mt-3 flex items-baseline gap-2.5">
-            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
+        <div className="bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="text-xs text-[var(--text-secondary)]">{t("m.solVenues")}</div>
+          <div className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
               {solanaVenues.length}
             </span>
             <span className="font-mono text-xs text-[var(--accent)]">
@@ -314,10 +320,10 @@ export default function MonitorPage() {
           </p>
         </div>
 
-        <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">{t("m.markets")}</div>
-          <div className="mt-3 flex items-baseline gap-2.5">
-            <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
+        <div className="bg-[var(--bg-surface)] p-4 sm:p-5">
+          <div className="text-xs text-[var(--text-secondary)]">{t("m.markets")}</div>
+          <div className="mt-2 flex items-baseline gap-2.5">
+            <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
               {sortedRows.length}
             </span>
             <span className="font-mono text-xs text-[var(--text-muted)]">
@@ -347,8 +353,9 @@ export default function MonitorPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={solanaOnly}
             onClick={() => setSolanaOnly((v) => !v)}
-            className={`rounded-[4px] border px-3 py-2 font-sans text-xs font-medium uppercase tracking-[0.12em] transition-colors duration-150 ${
+            className={`rounded-[4px] border px-3 py-2 font-sans text-xs font-medium transition-colors duration-150 ${
               solanaOnly
                 ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
                 : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
@@ -413,10 +420,18 @@ export default function MonitorPage() {
       {/* Funding APR Heatmap Table */}
       <section className="pt-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-            {t("m.matrix")}
-          </h2>
-          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+              {t("m.matrix")}
+            </h2>
+            {matrixOverflows && (
+              <span className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                <span>{t("m.scrollHint")}</span>
+                <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-[var(--profit-border)] bg-[var(--profit-bg)]" />
               {t("m.legNeg")}
@@ -430,7 +445,7 @@ export default function MonitorPage() {
               {t("m.legHigh")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 border border-dashed border-[var(--border-muted)] bg-[var(--bg-surface-2)] opacity-65" />
+              <span className="h-2.5 w-2.5 border border-dashed border-[var(--border-muted)] bg-[var(--bg-surface-2)]" />
               {t("m.legLow")}
             </span>
           </div>
@@ -442,36 +457,40 @@ export default function MonitorPage() {
             <span>{t("m.fetching")}</span>
           </div>
         ) : (
-          <div className="pt-scroll overflow-x-auto">
-            <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+          <div ref={matrixWrapRef} className="pt-scroll overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                  <th className="px-5 py-3 font-medium">{t("m.coin")}</th>
-                  <th className="px-3 py-3 text-right font-medium">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
+                  <th className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-3 font-medium">
+                    {t("m.coin")}
+                  </th>
+                  <th className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                     {t("m.maxSpread")}
                   </th>
                   {venueColumns.map((col) => (
                     <th
                       key={col.exchange_id}
-                      className={`px-3 py-3 text-right font-medium ${
+                      className={`px-2 py-3 text-right font-medium ${
                         col.is_solana
                           ? "border-x border-[var(--solana-border)] bg-[var(--solana-bg)]"
                           : ""
                       }`}
                     >
                       <div className="inline-flex flex-col items-end gap-1">
-                        <span className="whitespace-nowrap font-sans text-xs normal-case tracking-normal text-[var(--text-primary)]">
+                        <span className="whitespace-nowrap font-sans text-xs text-[var(--text-primary)]">
                           {col.venue}
                         </span>
                         {col.is_solana && (
-                          <span className="font-mono text-[10px] font-medium tracking-[0.16em] text-[var(--accent)]">
-                            [ SOLANA ]
+                          <span className="rounded-[2px] bg-[var(--accent-bg)] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-[var(--accent)]">
+                            Solana
                           </span>
                         )}
                       </div>
                     </th>
                   ))}
-                  <th className="px-5 py-3 text-right font-medium">{t("m.chart")}</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium sm:sticky sm:right-0 sm:z-10 sm:border-l sm:border-[var(--border-subtle)] sm:bg-[var(--bg-surface-2)]">
+                    {t("m.chart")}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -480,26 +499,34 @@ export default function MonitorPage() {
                     row.venues.map((v) => [v.exchange_id, v])
                   );
                   const isSelected = activeRow?.symbol === row.symbol;
+                  const stickyRowBg = isSelected
+                    ? "bg-[var(--bg-surface-2)]"
+                    : "bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-2)]";
                   return (
                     <tr
                       key={row.symbol}
                       onClick={() => setSelectedSymbol(row.symbol)}
-                      className={`cursor-pointer transition-colors duration-150 ${
+                      className={`group cursor-pointer transition-colors duration-150 focus-within:bg-[var(--bg-surface-2)] ${
                         isSelected
                           ? "bg-[var(--bg-surface-2)]"
-                          : "hover:bg-[var(--bg-surface-3)]/50"
+                          : "hover:bg-[var(--bg-surface-2)]"
                       }`}
                     >
-                      <td className="px-5 py-3.5">
-                        <div className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                      <td className={`sticky left-0 z-10 border-r border-[var(--border-subtle)] px-4 py-3 ${stickyRowBg}`}>
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedSymbol(row.symbol)}
+                          className="text-left font-mono text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] focus-visible:text-[var(--accent)]"
+                        >
                           {row.symbol}
-                        </div>
-                        <div className="max-w-[195px] truncate text-xs text-[var(--text-muted)]">
+                        </button>
+                        <div className="max-w-[140px] truncate text-xs text-[var(--text-muted)]">
                           {row.note}
                         </div>
                       </td>
 
-                      <td className="px-3 py-3.5 text-right font-mono text-sm font-semibold tabular-nums text-[var(--accent)]">
+                      <td className="whitespace-nowrap px-2.5 py-3 text-right font-mono text-sm font-semibold tabular-nums text-[var(--accent)]">
                         {formatPct(row.max_funding_spread_apr, 1)}
                       </td>
 
@@ -509,8 +536,8 @@ export default function MonitorPage() {
                           return (
                             <td
                               key={col.exchange_id}
-                              className={`px-3 py-3.5 text-right font-mono text-xs text-[var(--text-muted)] ${
-                                col.is_solana ? "bg-[var(--solana-bg)]" : ""
+                              className={`px-2 py-3 text-right font-mono text-xs text-[var(--text-muted)] ${
+                                col.is_solana ? "border-x border-[var(--border-subtle)]" : ""
                               }`}
                             >
                               —
@@ -528,8 +555,8 @@ export default function MonitorPage() {
                         return (
                           <td
                             key={col.exchange_id}
-                            className={`px-2 py-2.5 text-right ${
-                              col.is_solana ? "bg-[var(--solana-bg)]" : ""
+                            className={`px-1.5 py-2 text-right ${
+                              col.is_solana ? "border-x border-[var(--border-subtle)]" : ""
                             }`}
                           >
                             <div
@@ -546,14 +573,14 @@ export default function MonitorPage() {
                                   ? "var(--border-muted)"
                                   : style.border,
                               }}
-                              className={`inline-block min-w-[108px] border px-2.5 py-1.5 text-right ${
-                                isIlliquid ? "border-dashed opacity-65" : ""
+                              className={`inline-block min-w-[98px] border px-2 py-1.5 text-right ${
+                                isIlliquid ? "border-dashed" : ""
                               }`}
                             >
                               <div className="whitespace-nowrap font-mono text-xs font-semibold tabular-nums">
                                 {formatPct(v.funding_apr, 1, true)}
                               </div>
-                              <div className="whitespace-nowrap font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+                              <div className="whitespace-nowrap font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                                 {isIlliquid
                                   ? t("m.lowLiq")
                                   : `${formatPct(v.funding_rate, 4, true)} / ${v.funding_interval_h}h`}
@@ -563,11 +590,11 @@ export default function MonitorPage() {
                         );
                       })}
 
-                      <td className="px-5 py-3.5 text-right">
+                      <td className={`whitespace-nowrap px-4 py-3 text-right sm:sticky sm:right-0 sm:z-10 sm:border-l sm:border-[var(--border-subtle)] ${stickyRowBg}`}>
                         <Link
                           href={`/analyzer?symbol=${encodeURIComponent(row.symbol)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="pt-btn-ghost px-3 py-1.5 text-xs uppercase tracking-[0.1em]"
+                          className="pt-btn-ghost px-2.5 py-1.5 text-xs uppercase tracking-[0.06em]"
                         >
                           {t("m.analyze")}
                         </Link>
@@ -592,7 +619,7 @@ export default function MonitorPage() {
             </table>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-xs text-[var(--text-muted)]">
           <span>
             {t("m.footMatrix")}
           </span>
@@ -623,7 +650,7 @@ export default function MonitorPage() {
           <div className="pt-scroll overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
                   <th className="px-5 py-3 font-medium">{t("m.venue")}</th>
                   <th className="px-3 py-3 text-right font-medium">
                     {t("m.perpPrice")}
@@ -656,24 +683,28 @@ export default function MonitorPage() {
                     <tr
                       key={v.exchange_id}
                       title={illiquidTip}
-                      className={`${
-                        v.is_solana ? "bg-[var(--solana-bg)]" : ""
-                      } ${isIlliquid ? "opacity-65" : ""}`}
+                      className={
+                        isIlliquid
+                          ? "bg-[var(--bg-surface-2)]/60"
+                          : v.is_solana
+                            ? "bg-[var(--solana-bg)]"
+                            : ""
+                      }
                     >
                       <td className="px-5 py-3 font-sans">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium text-[var(--text-primary)]">
+                          <span className={isIlliquid ? "font-medium text-[var(--text-secondary)]" : "font-medium text-[var(--text-primary)]"}>
                             {v.venue}
                           </span>
                           {v.is_solana && (
-                            <span className="whitespace-nowrap font-mono text-[10px] tracking-[0.14em] text-[var(--accent)]">
-                              [ SOLANA ]
+                            <span className="whitespace-nowrap rounded-[2px] bg-[var(--accent-bg)] px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none text-[var(--accent)]">
+                              Solana
                             </span>
                           )}
                           {isIlliquid && (
                             <span
                               title={illiquidTip}
-                              className="whitespace-nowrap rounded-[2px] border border-dashed border-[var(--border-muted)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]"
+                              className="whitespace-nowrap rounded-[2px] border border-dashed border-[var(--border-muted)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]"
                             >
                               {t("m.illiquid")}
                             </span>
@@ -729,7 +760,7 @@ export default function MonitorPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-xs text-[var(--text-muted)]">
             <span>
               {t("m.footBreakdown", { sym: activeRow.symbol })}
             </span>

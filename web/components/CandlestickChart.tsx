@@ -19,6 +19,7 @@ import {
   toUnixSeconds,
 } from "@/lib/format";
 import { useTheme } from "@/components/ThemeProvider";
+import { useI18n } from "@/lib/i18n";
 
 interface CandlestickChartProps {
   candles: Candle[];
@@ -43,6 +44,7 @@ export function CandlestickChart({
 }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { theme } = useTheme();
+  const { t } = useI18n();
   const [hovered, setHovered] = useState<HoveredInfo | null>(null);
 
   const signalByTime = useMemo(() => {
@@ -228,7 +230,7 @@ export function CandlestickChart({
   return (
     <div className="space-y-2">
       {/* Crosshair / Signal inspection HUD (keeps chart candles completely legible) */}
-      <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3 py-1.5 font-mono text-[11px] tabular-nums">
+      <div className="flex min-h-[36px] flex-wrap items-center justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3 py-1.5 font-mono text-xs tabular-nums">
         {hovered?.signal ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span
@@ -244,10 +246,10 @@ export function CandlestickChart({
               {formatShortDate(hovered.signal.t)} UTC
             </span>
             <span className="text-[var(--text-body)]">
-              Entry {formatPrice(hovered.signal.entry)}
+              {t("dw.entry")} {formatPrice(hovered.signal.entry)}
             </span>
             <span className="text-[var(--loss-text)]">
-              SL {formatPrice(hovered.signal.stop)}
+              {t("dw.sl")} {formatPrice(hovered.signal.stop)}
             </span>
             {hovered.signal.outcome && (
               <span className="text-[var(--text-secondary)]">
@@ -273,7 +275,7 @@ export function CandlestickChart({
           </div>
         ) : activeSignal ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[var(--text-muted)]">Latest marker:</span>
+            <span className="text-[var(--text-muted)]">{t("an.latestMarker")}</span>
             <span
               className={`font-semibold uppercase ${
                 activeSignal.side === "long"
@@ -287,19 +289,19 @@ export function CandlestickChart({
               {formatShortDate(activeSignal.t)} UTC
             </span>
             <span className="text-[var(--text-body)]">
-              Entry {formatPrice(activeSignal.entry)}
+              {t("dw.entry")} {formatPrice(activeSignal.entry)}
             </span>
             <span className="text-[var(--loss-text)]">
-              SL {formatPrice(activeSignal.stop)}
+              {t("dw.sl")} {formatPrice(activeSignal.stop)}
             </span>
           </div>
         ) : (
           <span className="text-[var(--text-muted)]">
-            Hover chart candles to inspect OHLC and signal markers.
+            {t("an.hoverCandles")}
           </span>
         )}
         <span className="text-[var(--text-muted)]">
-          {signals.length} signal markers · hover arrow for details
+          {t("an.markersCount", { n: signals.length })}
         </span>
       </div>
 

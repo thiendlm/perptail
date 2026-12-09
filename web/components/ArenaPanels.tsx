@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   Database,
@@ -16,6 +18,7 @@ import type {
   ArenaSignalItem,
 } from "@/lib/types";
 import {
+  DEFAULT_LEADERBOARD_SORT,
   SMALL_SAMPLE_THRESHOLD,
   buildSolanaDevnetTxUrl,
   canSendSignalToTrade,
@@ -24,8 +27,12 @@ import {
   getMarkoutTone,
   isSmallSample,
   isSolanaSpotCandleSignal,
+  nextLeaderboardSort,
   normalizeGuardrailReasons,
+  sortLeaderboard,
   type BlockedCounterfactualDisplay,
+  type LeaderboardSortKey,
+  type LeaderboardSortState,
 } from "@/lib/arena";
 import {
   formatPct,
@@ -34,10 +41,28 @@ import {
   formatUsd,
   formatUtcTime,
 } from "@/lib/format";
-import { useI18n, type TFunction } from "@/lib/i18n";
+import { useI18n, type TFunction, type TranslationKey } from "@/lib/i18n";
 import { TermTooltip } from "@/components/TermTooltip";
 import { PanelTabs } from "@/components/PanelTabs";
 import { AgentAvatar } from "@/components/AgentAvatar";
+
+const AGENT_STYLE_KEYS: Record<string, TranslationKey> = {
+  "confluence-raw": "agent.style.confluence-raw",
+  "confluence-guarded": "agent.style.confluence-guarded",
+  "limit-pullback-raw": "agent.style.limit-pullback-raw",
+  "limit-pullback-regime": "agent.style.limit-pullback-regime",
+  "funding-longtail": "agent.style.funding-longtail",
+};
+
+/** Translates known agent strategy subtitle lines into the active UI language. */
+export function translateAgentStyle(
+  slug: string,
+  fallback: string,
+  t: TFunction
+): string {
+  const key = AGENT_STYLE_KEYS[slug];
+  return key ? t(key) : fallback;
+}
 
 /* ───────────────────────── Shared bits ───────────────────────── */
 
@@ -58,7 +83,7 @@ function GuardrailTag({ on }: { on: boolean }) {
   const { t } = useI18n();
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono text-xs font-medium ${
         on
           ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
           : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
@@ -75,113 +100,201 @@ interface LeaderboardTableProps {
   rows: ArenaLeaderboardRow[];
   loading: boolean;
   onOpenAgent: (slug: string) => void;
+  sort?: LeaderboardSortState;
+  onSortChange?: (next: LeaderboardSortState) => void;
 }
 
-/** Compact leaderboard: equity and net R are the heavy numbers, the rest stay quiet. */
-export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTableProps) {
+/** Compact ranked leaderboard: sortable headers, #1 highlight, equity and net R stand out. */
+export function LeaderboardTable({
+  rows,
+  loading,
+  onOpenAgent,
+  sort,
+  onSortChange,
+}: LeaderboardTableProps) {
   const { t } = useI18n();
-  const th = "px-2 py-2 text-right align-bottom text-[11px] leading-tight font-medium text-[var(--text-muted)]";
+  const [localSort, setLocalSort] = useState<LeaderboardSortState>(DEFAULT_LEADERBOARD_SORT);
+  const activeSort = sort ?? localSort;
+
+  const handleSort = (key: LeaderboardSortKey) => {
+    const next = nextLeaderboardSort(activeSort, key);
+    if (onSortChange) onSortChange(next);
+    else setLocalSort(next);
+  };
+
+  const rankedRows = useMemo(
+    () => sortLeaderboard(rows, activeSort),
+    [rows, activeSort]
+  );
+
+  const th =
+    "px-1.5 py-2.5 text-right align-bottom text-xs leading-tight font-medium text-[var(--text-secondary)]";
+
+  const renderSortHeader = (
+    colKey: LeaderboardSortKey,
+    label: string,
+    extra?: React.ReactNode,
+    className = th
+  ) => {
+    const isActive = activeSort.key === colKey;
+    const ariaSort = isActive
+      ? activeSort.direction === "asc"
+        ? "ascending"
+        : "descending"
+      : "none";
+    const dirLabel =
+      activeSort.direction === "asc" ? t("th.sortedAsc") : t("th.sortedDesc");
+
+    return (
+      <th scope="col" aria-sort={ariaSort} className={className}>
+        <div className="inline-flex items-center justify-end gap-0.5">
+          <button
+            type="button"
+            onClick={() => handleSort(colKey)}
+            aria-label={
+              isActive
+                ? `${t("th.sortBy", { col: label })} (${dirLabel})`
+                : t("th.sortBy", { col: label })
+            }
+            className={`inline-flex items-center justify-end gap-0.5 rounded-[2px] py-0.5 text-right transition-colors hover:text-[var(--accent)] ${
+              isActive
+                ? "font-semibold text-[var(--accent)]"
+                : "text-[var(--text-secondary)] hover:underline hover:underline-offset-4"
+            }`}
+          >
+            <span>{label}</span>
+            {isActive &&
+              (activeSort.direction === "asc" ? (
+                <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ))}
+          </button>
+          {extra}
+        </div>
+      </th>
+    );
+  };
+
   return (
     <div>
       <div className="pt-scroll overflow-x-auto">
-        <table className="w-full min-w-[620px] border-collapse text-left text-[13px]">
+        <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
           <thead>
             <tr className="border-b border-[var(--border-subtle)]">
-              <th className="px-4 py-2 align-bottom text-[11px] font-medium text-[var(--text-muted)]">{t("th.agent")}</th>
-              <th className={th}>{t("th.equity")}</th>
-              <th className={th}>{t("th.netR")}</th>
-              <th className={th}>{t("th.win")}</th>
-              <th className={th}>{t("th.maxDD")}</th>
-              <th className={th}>
-                <span className="inline-flex items-center justify-end gap-1">
-                  {t("th.mk1")}
-                  <TermTooltip term="markout" />
-                </span>
+              <th scope="col" className="w-8 py-2.5 pl-3 pr-1 align-bottom text-xs font-medium text-[var(--text-secondary)]">
+                #
               </th>
-              <th className={th}>{t("th.mk4")}</th>
-              <th className={`${th} pr-4`}>{t("th.blocked")}</th>
+              <th scope="col" className="px-1.5 py-2.5 align-bottom text-xs font-medium text-[var(--text-secondary)]">
+                {t("th.agent")}
+              </th>
+              {renderSortHeader("equity_usd", t("th.equity"))}
+              {renderSortHeader("net_r", t("th.netR"))}
+              {renderSortHeader("win_rate_net", t("th.win"))}
+              {renderSortHeader("max_drawdown_r", t("th.maxDD"))}
+              {renderSortHeader("avg_markout_1h_r", t("th.mk1"), <TermTooltip term="markout" />)}
+              {renderSortHeader("avg_markout_4h_r", t("th.mk4"))}
+              {renderSortHeader("blocked_count", t("th.blocked"), undefined, `${th} pr-3`)}
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                <td colSpan={9} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
                   {t("c.loading")}
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
+            ) : rankedRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+                <td colSpan={9} className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
                   {t("p.noAgents")}
                 </td>
               </tr>
             ) : (
-              rows.map((row) => {
+              rankedRows.map((row, idx) => {
+                const rank = idx + 1;
+                const isTop = rank === 1;
                 const small = isSmallSample(row.trades_count, row.small_sample);
+                const subtitle = translateAgentStyle(row.slug, row.style, t);
                 return (
                   <tr
                     key={row.slug}
                     onClick={() => onOpenAgent(row.slug)}
-                    className="group cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-2)] focus-within:bg-[var(--bg-surface-2)]"
+                    className={`group cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-2)] focus-within:bg-[var(--bg-surface-2)] ${
+                      isTop ? "bg-[var(--accent-bg)]" : ""
+                    }`}
                   >
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
+                    <td className="py-2.5 pl-3 pr-1 align-middle font-mono text-xs tabular-nums">
+                      <span
+                        className={
+                          isTop
+                            ? "font-semibold text-[var(--accent)]"
+                            : "text-[var(--text-muted)]"
+                        }
+                      >
+                        #{rank}
+                      </span>
+                    </td>
+                    <td className="px-1.5 py-2.5">
+                      <div className="flex items-center gap-2">
                         <AgentAvatar slug={row.slug} name={row.name} />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
                             {/* Real button: Tab reaches it, Enter/Space open the dossier (click bubbles to the row) */}
                             <button
                               type="button"
-                              aria-label={`${row.name}: ${t("p.rowHint")}`}
-                              className="truncate text-left text-[14px] font-medium text-[var(--text-primary)] outline-offset-4 group-hover:text-[var(--accent)] focus-visible:text-[var(--accent)]"
+                              aria-label={`#${rank} ${row.name}: ${t("p.rowHint")}`}
+                              className="max-w-[165px] truncate text-left text-[13px] font-medium text-[var(--text-primary)] outline-offset-4 group-hover:text-[var(--accent)] focus-visible:text-[var(--accent)]"
                             >
                               {row.name}
                             </button>
                             <GuardrailTag on={row.guardrail_enabled} />
                           </div>
-                          <div className="hidden max-w-[200px] truncate text-[11px] text-[var(--text-muted)] sm:block">{row.style}</div>
+                          <div className={`hidden max-w-[190px] truncate text-xs sm:block ${isTop ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
+                            {subtitle}
+                          </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-2 py-2.5 text-right font-mono text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">
+                    <td className="px-1.5 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">
                       {formatUsd(row.equity_usd)}
-                      <div className={`text-[11px] font-normal ${toneClass(row.pnl_pct)}`}>
+                      <div className={`text-xs font-normal ${toneClass(row.pnl_pct)}`}>
                         {formatSignedPctPoints(row.pnl_pct, 1)}
                       </div>
                     </td>
-                    <td className={`px-2 py-2.5 text-right font-mono text-[14px] font-semibold tabular-nums ${toneClass(row.net_r)}`}>
+                    <td className={`px-1.5 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums ${toneClass(row.net_r)}`}>
                       {formatR(row.net_r, 2)}
-                      <div className="flex items-center justify-end gap-1 text-[11px] font-normal text-[var(--text-muted)]">
-                        n={row.trades_count}
+                      <div className={`flex items-center justify-end gap-1 text-xs font-normal ${isTop ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
+                        <span>n={row.trades_count}</span>
                         {small && (
                           <span
                             title={t("th.sampleTitle", { n: row.trades_count, t: SMALL_SAMPLE_THRESHOLD })}
-                            className="rounded-[2px] bg-[var(--warn-bg)] px-1 text-[10px] font-medium text-[var(--warn-text)]"
+                            className="rounded-[2px] bg-[var(--warn-bg)] px-1 py-0.5 text-[11px] font-medium leading-none text-[var(--warn-text)]"
                           >
                             {t("th.sampleChip")}
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+                    <td className="whitespace-nowrap px-1.5 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
                       {formatPct(row.tp1_hit_rate, 0)} / {formatPct(row.win_rate_net, 0)}
                     </td>
-                    <td className="px-2 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
+                    <td className="px-1.5 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
                       {row.max_drawdown_r !== null ? `${row.max_drawdown_r.toFixed(1)}R` : "—"}
                     </td>
                     <td
                       title={row.avg_markout_1h_r == null ? t("g.waiting") : undefined}
-                      className={`px-2 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_1h_r)}`}
+                      className={`px-1.5 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_1h_r)}`}
                     >
                       {formatMarkoutR(row.avg_markout_1h_r, 2)}
                     </td>
                     <td
                       title={row.avg_markout_4h_r == null ? t("g.waiting") : undefined}
-                      className={`px-2 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_4h_r)}`}
+                      className={`px-1.5 py-2.5 text-right font-mono tabular-nums ${markoutClass(row.avg_markout_4h_r)}`}
                     >
                       {formatMarkoutR(row.avg_markout_4h_r, 2)}
                     </td>
-                    <td className="px-2 py-2.5 pr-4 text-right font-mono tabular-nums text-[var(--warn-text)]">
+                    <td className="px-1.5 py-2.5 pr-3 text-right font-mono tabular-nums text-[var(--warn-text)]">
                       {row.blocked_count}
                     </td>
                   </tr>
@@ -191,9 +304,9 @@ export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTabl
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3.5 w-3.5" />
           {t("p.rowHint")}
         </span>
         <span className="inline-flex flex-wrap items-center gap-3">
@@ -201,8 +314,8 @@ export function LeaderboardTable({ rows, loading, onOpenAgent }: LeaderboardTabl
           <TermTooltip term="adverse_selection" label={t("g.helpAdverse")} />
         </span>
       </div>
-      <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
-        <Info className="mt-0.5 h-3 w-3 shrink-0" />
+      <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>{t("a.spotCaveat")}</span>
       </div>
     </div>
@@ -245,7 +358,16 @@ export function ImpactPanel({
         )}
       </div>
       <p className="max-w-prose text-[13px] leading-relaxed text-[var(--text-body)]">
-        {loading ? t("im.evaluating") : display.summary}
+        {loading
+          ? t("im.evaluating")
+          : display.blockedCount === 0
+            ? t("im.noneBlocked")
+            : display.counterfactualLabel
+              ? t("im.blockedSettled", {
+                  n: display.blockedCount,
+                  r: `${display.counterfactualLabel}${display.counterfactualN ? ` (n=${display.counterfactualN})` : ""}`,
+                })
+              : t("im.blockedUnknown", { n: display.blockedCount })}
       </p>
       {!loading && display.riskAtStakePct !== null && (
         <p title={display.riskAtStakeBasis ?? undefined} className="text-xs text-[var(--text-muted)]">
@@ -255,11 +377,12 @@ export function ImpactPanel({
       {rows.length > 0 && (
         <div className="pt-scroll overflow-x-auto pt-2">
           <table className="w-full min-w-[420px] text-left text-[13px]">
-            <caption className="pb-1 text-left text-[11px] font-medium text-[var(--text-muted)]">
+            <caption className="pb-1.5 text-left text-xs font-medium text-[var(--text-muted)]">
               {t("im.byAgent")}
             </caption>
             <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+              <tr className="border-b border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+                <th className="w-9 py-1.5 pr-1 font-medium">#</th>
                 <th className="py-1.5 pr-2 font-medium">{t("th.agent")}</th>
                 <th className="px-2 py-1.5 text-right font-medium">{t("th.blocked")}</th>
                 <th className="px-2 py-1.5 text-right font-medium">{t("im.aiRejected")}</th>
@@ -267,8 +390,11 @@ export function ImpactPanel({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.slug} className="border-b border-[var(--border-subtle)] last:border-b-0">
+              {rows.map((row, idx) => (
+                <tr key={row.slug} className={`border-b border-[var(--border-subtle)] last:border-b-0 ${idx === 0 ? "bg-[var(--accent-bg)]" : ""}`}>
+                  <td className={`py-2 pr-1 font-mono text-xs tabular-nums ${idx === 0 ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
+                    #{idx + 1}
+                  </td>
                   <td className="py-2 pr-2">
                     <span className="inline-flex items-center gap-2">
                       <AgentAvatar slug={row.slug} name={row.name} size={20} />
@@ -411,6 +537,7 @@ export function DecisionList({
         tabs={tabs}
         active={statusKey}
         onChange={setStatusKey}
+        wrap
       />
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2">
         <select
@@ -420,13 +547,13 @@ export function DecisionList({
           className="pt-input w-full max-w-[220px] py-1 text-xs"
         >
           <option value="">{t("f.allAgents")}</option>
-          {agents.map((row) => (
+          {agents.map((row, idx) => (
             <option key={row.slug} value={row.slug}>
-              {row.name}
+              #{idx + 1} · {row.name}
             </option>
           ))}
         </select>
-        <span className="font-mono text-[11px] text-[var(--text-muted)]">{filtered.length}/{signals.length}</span>
+        <span className="font-mono text-xs text-[var(--text-muted)]">{filtered.length}/{signals.length}</span>
       </div>
       <div className={`relative ${fill ? "lg:min-h-0 lg:flex-1" : ""}`}>
       <div
@@ -523,7 +650,7 @@ function DecisionRow({
     rightValue = formatR(sig.realized_r, 2);
     rightClass = toneClass(sig.realized_r);
   } else {
-    rightValue = status === "OPEN" ? "open" : "—";
+    rightValue = status === "OPEN" ? t("f.openStatus") : "—";
     rightClass = "text-[var(--text-muted)]";
   }
 
@@ -554,15 +681,15 @@ function DecisionRow({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-mono text-[14px] font-semibold text-[var(--text-primary)]">{sig.symbol}</span>
             <span
-              className={`font-mono text-[11px] font-semibold uppercase ${
+              className={`font-mono text-xs font-semibold uppercase ${
                 sig.side === "long" ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"
               }`}
             >
               {sig.side}
             </span>
-            <span className={`rounded-[2px] px-1.5 py-0.5 text-[11px] font-medium ${badge.className}`}>{badge.label}</span>
+            <span className={`rounded-[2px] px-1.5 py-0.5 text-xs font-medium ${badge.className}`}>{badge.label}</span>
           </span>
-          <span className="mt-0.5 block truncate text-[11px] text-[var(--text-muted)]">
+          <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">
             {sig.agent_name ?? sig.agent_slug} · <span className="font-mono">{formatUtcTime(sig.opened_at)}</span>
           </span>
         </span>

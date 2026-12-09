@@ -40,11 +40,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <span className="inline-flex flex-wrap items-center justify-center gap-2">
             <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em]">
-              [ DEMO FIXTURE ]
+            <span className="font-mono text-xs font-semibold uppercase tracking-[0.08em]">
+              {t("nav.demoFixture")}
             </span>
             <span className="text-[var(--text-body)]">
-              Placeholder round numbers active (NEXT_PUBLIC_USE_FIXTURES=1) — not live market data.
+              {t("nav.demoFixtureNote")}
             </span>
           </span>
         </div>
@@ -58,10 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href="/"
               className="group flex items-center gap-2.5 text-[var(--text-primary)]"
             >
-              <span
-                className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--accent-strong)] font-serif text-lg leading-none text-black transition-transform duration-150 group-hover:scale-[1.03]"
-                style={{ boxShadow: "var(--glow-lime)" }}
-              >
+              <span className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-strong)] font-serif text-lg leading-none text-black transition-transform duration-150 group-hover:scale-[1.03]">
                 P
               </span>
               <span className="font-serif text-[21px] font-normal tracking-[-0.02em] text-[var(--text-primary)]">
@@ -133,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Ghost top-bar navigation (5 tabs + Home logo = 6 items) */}
           <nav
             aria-label={t("nav.primary")}
-            className="grid w-full grid-cols-5 border-t border-[var(--border-subtle)] pt-2.5 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:border-t-0 sm:pt-0 lg:gap-7"
+            className="grid w-full grid-cols-5 border-t border-[var(--border-subtle)] pt-2 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:border-t-0 sm:pt-0 lg:gap-7"
           >
             {NAV_ITEMS.map(({ href, labelKey }) => {
               const active =
@@ -143,7 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative py-1.5 text-center font-sans text-[11px] font-medium uppercase tracking-[0.11em] transition-colors duration-150 sm:text-[13px] sm:tracking-[0.18em] ${
+                  className={`relative flex min-h-[36px] items-center justify-center py-1.5 text-center font-sans text-xs font-medium uppercase tracking-[0.08em] transition-colors duration-150 sm:text-[13px] sm:tracking-[0.14em] ${
                     active
                       ? "text-[var(--accent)]"
                       : "text-[var(--text-primary)] hover:text-[var(--accent)]"

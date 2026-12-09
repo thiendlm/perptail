@@ -587,18 +587,17 @@ export function DriftExecutionPanel({
       <section className="pt-card p-5">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-            Execute on Drift Devnet
+            {t("dr.title")}
           </h2>
           <span className="pt-pill border border-[var(--warn-border)] text-[var(--warn-text)]">
-            [ Paused · devnet oracles stale ]
+            {t("dr.stalePill")}
           </span>
         </div>
         <div className="mt-3 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3.5 py-3 text-xs leading-relaxed text-[var(--warn-text)]">
-          <strong>Devnet oracle notice:</strong> Drift devnet oracles for {displayMarket} are
-          stale, so orders cannot fill on devnet. On mainnet this same flow places the order.
-          Use the <strong>Pacifica testnet</strong> tab to execute a real test order now.
+          <strong>{t("dr.staleTitle")}</strong>{" "}
+          {t("dr.staleBody", { market: displayMarket })}
           {marketInfo?.oracleReason ? (
-            <span className="mt-1 block font-mono text-[11px] text-[var(--text-secondary)]">
+            <span className="mt-1 block font-mono text-xs text-[var(--text-secondary)]">
               {marketInfo.oracleReason}
             </span>
           ) : null}
@@ -609,7 +608,7 @@ export function DriftExecutionPanel({
           className="pt-btn-ghost mt-3 px-2.5 py-1.5 text-xs"
         >
           <ChevronDown className="h-3.5 w-3.5" />
-          <span>Show Drift devnet steps anyway</span>
+          <span>{t("dr.staleShow")}</span>
         </button>
       </section>
     );
@@ -627,7 +626,7 @@ export function DriftExecutionPanel({
               {t("dr.pill")}
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 max-w-[65ch] text-xs text-[var(--text-secondary)]">
             {t("dr.introA")}{" "}
             <code className="font-mono text-[var(--text-body)]">
               @drift-labs/sdk

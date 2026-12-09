@@ -42,9 +42,9 @@
   --solana-bg: rgba(197, 255, 74, 0.06);
   --solana-border: rgba(197, 255, 74, 0.34);
 
-  /* Single semantic danger hue: Muted Red */
+  /* Single semantic danger hue: Muted Red (WCAG AA >= 4.5:1 even on tinted wells) */
   --loss: #ff5d5d;
-  --loss-text: #ff7575;
+  --loss-text: #ff8585;
   --loss-bg: rgba(255, 93, 93, 0.10);
   --loss-border: rgba(255, 93, 93, 0.38);
 
@@ -84,8 +84,8 @@
   --text-2xl: 1.75rem;   /* 28px */
   --text-3xl: 2.25rem;   /* 36px */
 
-  /* Single allowed glow (primary lime CTA + brand tile only) */
-  --glow-lime: 0 0 8px 0 rgba(197, 255, 74, 0.45);
+  /* Crisp editorial elevation (no blurred colored halo) */
+  --glow-lime: none;
   --shadow-none: none;
 }
 

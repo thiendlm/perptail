@@ -330,7 +330,24 @@ export function PacificaExecutionPanel({
       t("pa.levMax", { lev: leverage, sym: cleanSymbol, max: market.max_leverage })
     );
   }
-  disableReasons.push(...sized.problems.filter((p) => !disableReasons.includes(p)));
+  const localizeSizeProblem = (raw: string): string => {
+    if (raw === "Market not listed on Pacifica testnet.") {
+      return t("pa.notListed", { sym: cleanSymbol });
+    }
+    if (raw === "No mark price yet.") return t("pa.noMark");
+    if (raw === "No risk size yet: run the risk check first.") return t("pa.noRiskSize");
+    const lotMatch = /^Size rounds to 0 with lot size (.+)\.$/.exec(raw);
+    if (lotMatch?.[1]) return t("pa.roundsZero", { lot: lotMatch[1] });
+    const minMatch = /^Order value \$([\d.]+) is below Pacifica's \$([\d.]+) minimum\.$/.exec(raw);
+    if (minMatch?.[1] && minMatch[2]) {
+      return t("pa.belowMin", { val: minMatch[1], min: minMatch[2] });
+    }
+    return raw;
+  };
+  for (const p of sized.problems) {
+    const localized = localizeSizeProblem(p);
+    if (!disableReasons.includes(localized)) disableReasons.push(localized);
+  }
   if (!connected) disableReasons.push(t("pa.connectWallet"));
   else if (!signMessage) disableReasons.push(t("pa.noSign"));
   else if (registered !== true) disableReasons.push(t("pa.finishSetup"));
@@ -530,7 +547,7 @@ export function PacificaExecutionPanel({
               {t("pa.pill")}
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 max-w-[65ch] text-xs text-[var(--text-secondary)]">
             {t("pa.intro")}
           </p>
         </div>
@@ -548,8 +565,8 @@ export function PacificaExecutionPanel({
       </div>
 
       {/* Readiness */}
-      <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
-        <div className="flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
+        <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
           <Wallet className="h-3.5 w-3.5 text-[var(--accent)]" />
           <span>{t("pa.readiness")}</span>
         </div>
@@ -662,12 +679,16 @@ export function PacificaExecutionPanel({
       )}
 
       {/* Order summary */}
-      <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+          <span className="font-medium text-[var(--text-primary)]">
             {t("pa.orderSummary")}
           </span>
-          <div role="radiogroup" aria-label={t("pa.orderType")} className="flex gap-1">
+          <div
+            role="radiogroup"
+            aria-label={t("pa.orderType")}
+            className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
+          >
             {(["limit", "market"] as const).map((mode) => (
               <button
                 key={mode}
@@ -675,8 +696,10 @@ export function PacificaExecutionPanel({
                 role="radio"
                 aria-checked={orderMode === mode}
                 onClick={() => setOrderMode(mode)}
-                className={`px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
-                  orderMode === mode ? "pt-btn-primary" : "pt-btn-ghost"
+                className={`px-3 py-1 font-mono text-xs transition-colors ${
+                  orderMode === mode
+                    ? "bg-[var(--accent-strong)] font-semibold text-black"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {mode === "limit" ? t("pa.limit") : t("pa.market")}
@@ -693,7 +716,7 @@ export function PacificaExecutionPanel({
             value={orderMode === "limit" ? (limitPrice ?? "—") : `${MARKET_SLIPPAGE_PCT}%`}
           />
         </div>
-        <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
+        <p className="mt-2.5 max-w-[65ch] leading-relaxed text-[var(--text-secondary)]">
           {t("pa.sizeNote")}{sized.cappedByMargin ? ` ${t("pa.capped")}` : ""}.{" "}
           {orderMode === "limit" ? t("pa.limitNote") : t("pa.marketNote")}
         </p>
@@ -702,7 +725,14 @@ export function PacificaExecutionPanel({
           type="button"
           onClick={() => void execute()}
           disabled={!canExecute}
-          className="pt-btn-primary mt-3 w-full justify-center px-4 py-2.5 text-sm disabled:cursor-not-allowed"
+          aria-disabled={!canExecute}
+          className={
+            blocked
+              ? "mt-3 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-[4px] border border-[var(--loss-border)] bg-[var(--loss-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--loss-text)]"
+              : !canExecute && busy === null
+                ? "mt-3 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)]"
+                : "pt-btn-primary mt-3 w-full justify-center px-4 py-2.5 text-sm"
+          }
         >
           {blocked ? (
             <>
@@ -794,7 +824,7 @@ export function PacificaExecutionPanel({
         </details>
       )}
 
-      <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
+      <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
         {t("pa.source")}
       </p>
     </section>
@@ -818,8 +848,8 @@ function ReadyRow({ ok, pending = false, label }: { ok: boolean; pending?: boole
 
 function Cell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-[var(--bg-surface)] p-2.5">
-      <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">{label}</div>
+    <div className="bg-[var(--bg-surface-2)] p-2.5">
+      <div className="font-sans text-xs text-[var(--text-secondary)]">{label}</div>
       <div className="mt-0.5 font-semibold text-[var(--text-primary)]">{value}</div>
     </div>
   );

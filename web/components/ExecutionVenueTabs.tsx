@@ -39,7 +39,11 @@ export function ExecutionVenueTabs({
 
   return (
     <div>
-      <div role="tablist" aria-label={t("tr.venueAria")} className="mb-2 flex gap-1">
+      <div
+        role="tablist"
+        aria-label={t("tr.venueAria")}
+        className="mb-3 inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
+      >
         {VENUES.map((v) => (
           <button
             key={v.id}
@@ -47,8 +51,10 @@ export function ExecutionVenueTabs({
             role="tab"
             aria-selected={venue === v.id}
             onClick={() => onVenueChange(v.id)}
-            className={`px-3 py-1.5 text-xs font-medium ${
-              venue === v.id ? "pt-btn-primary" : "pt-btn-ghost"
+            className={`px-3.5 py-1.5 font-sans text-xs transition-colors ${
+              venue === v.id
+                ? "bg-[var(--accent-strong)] font-semibold text-black"
+                : "font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             {v.label}
