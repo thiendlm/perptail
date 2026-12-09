@@ -6,19 +6,21 @@ import { usePathname } from "next/navigation";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Sun, Moon, FlaskConical, ExternalLink } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
+import { LANGUAGES, useI18n, type TranslationKey } from "@/lib/i18n";
 import { getArenaFixtureMetadata, isFixtureMode } from "@/lib/api";
 
-const NAV_ITEMS = [
-  { href: "/arena", label: "Arena" },
-  { href: "/monitor", label: "Monitor" },
-  { href: "/audit", label: "Audit" },
-  { href: "/analyzer", label: "Analyzer" },
-  { href: "/trade", label: "Trade" },
-] as const;
+const NAV_ITEMS: ReadonlyArray<{ href: string; labelKey: TranslationKey }> = [
+  { href: "/arena", labelKey: "nav.arena" },
+  { href: "/monitor", labelKey: "nav.monitor" },
+  { href: "/audit", labelKey: "nav.audit" },
+  { href: "/analyzer", labelKey: "nav.analyzer" },
+  { href: "/trade", labelKey: "nav.trade" },
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const { lang, setLang, t } = useI18n();
   const [mounted, setMounted] = useState(false);
   const fixtureMode = isFixtureMode();
   const isArenaRecordedSnapshot =
@@ -67,24 +69,46 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </Link>
             <span
-              title="Solana Devnet only — no real funds"
+              title={t("nav.devnetTitle")}
               className="pt-pill hidden border border-[var(--accent-border)] text-[var(--accent)] sm:inline-flex"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-              Devnet
+              {t("nav.devnet")}
             </span>
           </div>
 
           {/* Right controls (theme toggle + wallet) */}
           <div className="flex items-center gap-2 sm:order-3">
+            <div
+              role="group"
+              aria-label={t("nav.language")}
+              className="inline-flex h-9 items-center rounded-[4px] border border-[var(--border-strong)] p-0.5"
+            >
+              {LANGUAGES.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  onClick={() => setLang(l.code)}
+                  aria-pressed={lang === l.code}
+                  lang={l.html}
+                  className={`h-full rounded-[3px] px-2 font-sans text-[12px] font-medium transition-colors duration-150 ${
+                    lang === l.code
+                      ? "bg-[var(--accent-strong)] text-black"
+                      : "text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={
-                theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+                theme === "dark" ? t("nav.toLight") : t("nav.toDark")
               }
               title={
-                theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+                theme === "dark" ? t("nav.toLight") : t("nav.toDark")
               }
               className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
@@ -100,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <WalletMultiButton />
               ) : (
                 <div className="flex h-9 items-center justify-center rounded-[4px] border border-[var(--accent-border)] px-3 text-[12px] font-medium uppercase tracking-[0.1em] text-[var(--accent)]">
-                  Select Wallet
+                  {t("nav.selectWallet")}
                 </div>
               )}
             </div>
@@ -108,10 +132,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Ghost top-bar navigation (5 tabs + Home logo = 6 items) */}
           <nav
-            aria-label="Primary navigation"
+            aria-label={t("nav.primary")}
             className="grid w-full grid-cols-5 border-t border-[var(--border-subtle)] pt-2.5 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:border-t-0 sm:pt-0 lg:gap-7"
           >
-            {NAV_ITEMS.map(({ href, label }) => {
+            {NAV_ITEMS.map(({ href, labelKey }) => {
               const active =
                 pathname === href || pathname?.startsWith(`${href}/`);
               return (
@@ -125,7 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       : "text-[var(--text-primary)] hover:text-[var(--accent)]"
                   }`}
                 >
-                  <span>{label}</span>
+                  <span>{t(labelKey)}</span>
                   {active && (
                     <span
                       aria-hidden="true"
@@ -165,11 +189,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <ExternalLink className="h-3 w-3" />
             </a>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-              [ Devnet Only · No Real Funds ]
+              {t("nav.devnetOnly")}
             </span>
           </div>
           <p className="text-[var(--text-muted)]">
-            PerpTail audits perp signals honestly. Never mainnet, never real funds.
+            {t("nav.footerNote")}
           </p>
         </div>
       </footer>

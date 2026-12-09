@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { NormalizedTokenSecurity } from "@/lib/types";
+import { useI18n, type TFunction } from "@/lib/i18n";
 import { AttributionBar } from "@/components/AttributionBar";
 import {
   COINGECKO_API_ATTRIBUTION,
@@ -23,17 +24,17 @@ interface TokenSecurityPanelProps {
   error?: string | null;
 }
 
-function formatAuthority(value: boolean | null): {
+function formatAuthority(value: boolean | null, t: TFunction): {
   label: string;
   tone: string;
 } {
   if (value === null) {
-    return { label: "Unknown", tone: "text-[var(--text-muted)]" };
+    return { label: t("sec.unknown"), tone: "text-[var(--text-muted)]" };
   }
   if (value) {
-    return { label: "Active", tone: "text-[var(--warn-text)]" };
+    return { label: t("dr.active"), tone: "text-[var(--warn-text)]" };
   }
-  return { label: "Revoked", tone: "text-[var(--profit-text)]" };
+  return { label: t("sec.revoked"), tone: "text-[var(--profit-text)]" };
 }
 
 function truncateAddress(addr: string): string {
@@ -52,14 +53,15 @@ export function TokenSecurityPanel({
   loading = false,
   error = null,
 }: TokenSecurityPanelProps) {
+  const { t } = useI18n();
   const cleanSymbol = symbol.trim().toUpperCase() || "SOL";
   const attributions = security?.attributions ?? [
     COINGECKO_API_ATTRIBUTION,
     GECKOTERMINAL_ATTRIBUTION,
   ];
 
-  const mintAuth = formatAuthority(security?.mintAuthority ?? null);
-  const freezeAuth = formatAuthority(security?.freezeAuthority ?? null);
+  const mintAuth = formatAuthority(security?.mintAuthority ?? null, t);
+  const freezeAuth = formatAuthority(security?.freezeAuthority ?? null, t);
 
   return (
     <section
@@ -75,15 +77,15 @@ export function TokenSecurityPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="pt-stamp">[ ON-CHAIN SOLANA CHECKS ]</span>
+            <span className="pt-stamp">{t("sec.stamp")}</span>
             {security?.gtVerified && (
               <span className="rounded-[2px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--profit-text)]">
-                GT Verified
+                {t("sec.gtVerified")}
               </span>
             )}
           </div>
           <h2 className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]">
-            Token security (Solana)
+            {t("sec.title")}
             {security?.tokenName ? (
               <span className="ml-2 font-sans text-sm text-[var(--text-secondary)]">
                 · {security.tokenName}
@@ -96,32 +98,32 @@ export function TokenSecurityPanel({
           {loading ? (
             <span className="pt-pill border border-[var(--border-strong)] text-[var(--text-secondary)]">
               <RefreshCw className="h-3 w-3 animate-spin" />
-              <span>Scanning {cleanSymbol}</span>
+              <span>{t("sec.scanning", { sym: cleanSymbol })}</span>
             </span>
           ) : security?.verdict === "danger" ? (
             <span className="pt-pill border border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]">
               <ShieldAlert className="h-3.5 w-3.5" />
-              <span>High risk</span>
+              <span>{t("sec.high")}</span>
             </span>
           ) : security?.verdict === "warn" ? (
             <span className="pt-pill border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]">
               <AlertTriangle className="h-3.5 w-3.5" />
-              <span>Caution</span>
+              <span>{t("sec.caution")}</span>
             </span>
           ) : security?.verdict === "pass" ? (
             <span className="pt-pill border border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Checks passed</span>
+              <span>{t("sec.passed")}</span>
             </span>
           ) : security?.verdict === "not_solana" ? (
             <span className="pt-pill border border-[var(--border-strong)] text-[var(--text-secondary)]">
               <Info className="h-3.5 w-3.5" />
-              <span>Not Solana SPL</span>
+              <span>{t("sec.notSpl")}</span>
             </span>
           ) : (
             <span className="pt-pill border border-[var(--border-strong)] text-[var(--text-muted)]">
               <Info className="h-3.5 w-3.5" />
-              <span>Unavailable</span>
+              <span>{t("tr.unavailable")}</span>
             </span>
           )}
         </div>
@@ -133,29 +135,28 @@ export function TokenSecurityPanel({
           className="mt-4 flex items-start gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] p-3 text-xs text-[var(--warn-text)]"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>Token security lookup failed: {error}</span>
+          <span>{t("sec.failed", { err: error })}</span>
         </div>
       )}
 
       {!loading && !error && !security && (
         <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-          On-chain Solana token security data for{" "}
+          {t("sec.noDataA")}{" "}
           <span className="font-mono font-semibold text-[var(--text-primary)]">
             {cleanSymbol}
           </span>{" "}
-          is not returned by the connected API instance yet. When{" "}
+          {t("sec.noDataB")}{" "}
           <code className="font-mono text-[11px] text-[var(--text-primary)]">
             GET /api/token-security
           </code>{" "}
-          is active, honeypot, mint/freeze authority, GT score, and top-10
-          holder concentration checks appear here automatically.
+          {t("sec.noDataC")}
         </div>
       )}
 
       {security && !security.isSolana && (
         <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs leading-relaxed text-[var(--text-secondary)]">
           {security.note ??
-            `${security.symbol} is not a Solana SPL token. SPL authority, honeypot, GT score, and holder concentration checks apply when trading Solana-native tokens (e.g. SOL, JUP, WIF).`}
+            t("sec.notSolana", { sym: security.symbol })}
         </div>
       )}
 
@@ -165,7 +166,7 @@ export function TokenSecurityPanel({
           <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
             <div className="bg-[var(--bg-surface-2)] p-3">
               <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Honeypot
+                {t("sec.honeypot")}
               </div>
               <div
                 className={`mt-1 font-mono text-lg font-semibold ${
@@ -177,19 +178,19 @@ export function TokenSecurityPanel({
                 }`}
               >
                 {security.isHoneypot === null
-                  ? "Unknown"
+                  ? t("sec.unknown")
                   : security.isHoneypot
-                    ? "Detected"
-                    : "No"}
+                    ? t("sec.detected")
+                    : t("sec.no")}
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                Hard block if flagged
+                {t("sec.hardBlock")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
               <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                GT Score
+                {t("sec.gtScore")}
               </div>
               <div
                 className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
@@ -207,13 +208,13 @@ export function TokenSecurityPanel({
                   : "—"}
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                GeckoTerminal score
+                {t("sec.gtDesc")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
               <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Mint / Freeze
+                {t("sec.mintFreeze")}
               </div>
               <div className="mt-1 font-mono text-sm font-semibold">
                 <span className={mintAuth.tone}>{mintAuth.label}</span>
@@ -221,13 +222,13 @@ export function TokenSecurityPanel({
                 <span className={freezeAuth.tone}>{freezeAuth.label}</span>
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                SPL authorities
+                {t("sec.spl")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
               <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                Top-10 Holders
+                {t("sec.top10")}
               </div>
               <div
                 className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
@@ -244,10 +245,10 @@ export function TokenSecurityPanel({
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                 {security.developerHoldingPct !== null
-                  ? `Dev ${security.developerHoldingPct.toFixed(1)}%`
+                  ? t("sec.dev", { v: security.developerHoldingPct.toFixed(1) })
                   : security.holdersCount !== null
-                    ? `${security.holdersCount.toLocaleString("en-US")} holders`
-                    : "Supply share"}
+                    ? t("sec.holders", { n: security.holdersCount.toLocaleString("en-US") })
+                    : t("sec.supply")}
               </div>
             </div>
           </div>
@@ -308,7 +309,7 @@ export function TokenSecurityPanel({
                             : "border-[var(--warn-border)] text-[var(--warn-text)]"
                       }`}
                     >
-                      {isInfo ? "Info" : isHard ? "Hard" : "Soft"}
+                      {isInfo ? t("tr.info") : isHard ? t("tr.hard") : t("tr.soft")}
                     </span>
                   </li>
                 );
@@ -331,11 +332,11 @@ export function TokenSecurityPanel({
             title={security.mint}
             className="font-mono text-[11px] text-[var(--text-muted)]"
           >
-            Mint: {truncateAddress(security.mint)}
+            {t("sec.mint")} {truncateAddress(security.mint)}
           </span>
         ) : (
           <span className="font-mono text-[11px] text-[var(--text-muted)]">
-            Network: Solana
+            {t("sec.network")}
           </span>
         )}
         <AttributionBar items={attributions} compact />

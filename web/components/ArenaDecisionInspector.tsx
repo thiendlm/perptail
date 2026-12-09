@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import type { ArenaMode, ArenaSignalItem } from "@/lib/types";
 import {
-  SOLANA_SPOT_CANDLE_CAVEAT,
   WAITING_FOR_MARKOUT_TOOLTIP,
   buildSolanaDevnetTxUrl,
   buildSolscanDevnetTxUrl,
@@ -48,6 +47,7 @@ import { sha256Hex } from "@/lib/proofOfCheck";
 import { AttributionBar } from "@/components/AttributionBar";
 import { ProofVerifyView } from "@/components/ProofVerifyView";
 import { TermTooltip } from "@/components/TermTooltip";
+import { useI18n } from "@/lib/i18n";
 
 interface ArenaDecisionInspectorProps {
   open: boolean;
@@ -141,6 +141,7 @@ export function ArenaDecisionInspector({
   onInspectProof,
   onSendToTrade,
 }: ArenaDecisionInspectorProps) {
+  const { t: tr } = useI18n();
   const safeIndex =
     signals.length > 0
       ? Math.min(Math.max(currentIndex, 0), signals.length - 1)
@@ -266,9 +267,9 @@ export function ArenaDecisionInspector({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="pt-stamp">[ DECISION STEP-THROUGH ]</span>
+                <span className="pt-stamp">{tr("di.stamp")}</span>
                 <span className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-secondary)]">
-                  {mode === "forward" ? "Live Forward" : "30d Backtest"}
+                  {mode === "forward" ? tr("h.forward") : tr("bt.title")}
                 </span>
                 {signal && (
                   <span
@@ -281,12 +282,12 @@ export function ArenaDecisionInspector({
                     {signal.guardrail_enabled === false ? (
                       <>
                         <ShieldOff className="h-3 w-3" />
-                        <span>Guardrail OFF</span>
+                        <span>{tr("dw.gOff")}</span>
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="h-3 w-3" />
-                        <span>Guardrail ON</span>
+                        <span>{tr("dw.gOn")}</span>
                       </>
                     )}
                   </span>
@@ -303,7 +304,7 @@ export function ArenaDecisionInspector({
                     {signal.agent_name ?? signal.agent_slug}
                   </>
                 ) : (
-                  "Decision replay"
+                  tr("di.replay")
                 )}
               </h2>
             </div>
@@ -311,7 +312,7 @@ export function ArenaDecisionInspector({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close decision step-through inspector"
+              aria-label={tr("di.closeAria")}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
               <X className="h-4 w-4" />
@@ -327,14 +328,14 @@ export function ArenaDecisionInspector({
               className="pt-btn-ghost px-3 py-1.5 font-mono text-xs disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Prev</span>
+              <span>{tr("di.prev")}</span>
             </button>
 
             <div className="min-w-0 text-center font-mono text-[11px] tabular-nums">
               {signals.length > 0 ? (
                 <>
                   <div className="font-semibold text-[var(--text-primary)]">
-                    Decision {safeIndex + 1} / {signals.length}
+                    {tr("di.decision", { i: safeIndex + 1, n: signals.length })}
                     {loading && (
                       <RefreshCw className="ml-1.5 inline h-3 w-3 animate-spin text-[var(--accent)]" />
                     )}
@@ -342,13 +343,13 @@ export function ArenaDecisionInspector({
                   <div className="truncate text-[10px] text-[var(--text-muted)]">
                     {signalTimestamp
                       ? `${formatShortDate(signalTimestamp)} UTC`
-                      : "Chronological"}
-                    <span className="hidden sm:inline"> · ← / → keys</span>
+                      : tr("di.chrono")}
+                    <span className="hidden sm:inline"> · {tr("di.keys")}</span>
                   </div>
                 </>
               ) : (
                 <span className="text-[var(--text-muted)]">
-                  {loading ? "Loading agent history…" : "No decisions"}
+                  {loading ? tr("di.loadingHistory") : tr("di.noDecisions")}
                 </span>
               )}
             </div>
@@ -359,7 +360,7 @@ export function ArenaDecisionInspector({
               disabled={!hasNext}
               className="pt-btn-ghost px-3 py-1.5 font-mono text-xs disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <span>Next</span>
+              <span>{tr("di.next")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -380,23 +381,23 @@ export function ArenaDecisionInspector({
           {!signal ? (
             <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-6 text-center text-[var(--text-muted)]">
               {loading
-                ? "Loading agent decision history…"
-                : "No decisions recorded for this agent in the selected mode."}
+                ? tr("di.loadingDecisions")
+                : tr("di.noneRecorded")}
             </div>
           ) : (
             <>
               {/* STEP 1: Market Snapshot */}
               <section
-                aria-label="Step 1: Market snapshot"
+                aria-label={tr("di.s1aria")}
                 className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
                     <Database className="h-3 w-3 shrink-0" />
-                    <span>[ STEP 01 · MARKET SNAPSHOT ]</span>
+                    <span>{tr("di.s1")}</span>
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
-                    Signal time:{" "}
+                    {tr("di.signalTime")}{" "}
                     {signalTimestamp ? formatUtcTime(signalTimestamp) : "—"}
                   </span>
                 </div>
@@ -406,7 +407,7 @@ export function ArenaDecisionInspector({
                   <div className="grid grid-cols-2 gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] tabular-nums sm:grid-cols-4">
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Entry
+                        {tr("f.entry")}
                       </div>
                       <div className="mt-0.5 truncate font-semibold text-[var(--text-primary)]">
                         {formatPrice(signal.entry_price)}
@@ -414,7 +415,7 @@ export function ArenaDecisionInspector({
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Stop Loss
+                        {tr("f.stop")}
                       </div>
                       <div className="mt-0.5 truncate font-semibold text-[var(--loss-text)]">
                         {formatPrice(signal.stop_loss)}
@@ -422,7 +423,7 @@ export function ArenaDecisionInspector({
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Targets
+                        {tr("f.targets")}
                       </div>
                       <div className="mt-0.5 break-words font-semibold text-[var(--profit-text)]">
                         {signal.targets.length > 0
@@ -432,7 +433,7 @@ export function ArenaDecisionInspector({
                     </div>
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Lev / Size
+                        {tr("f.levSize")}
                       </div>
                       <div className="mt-0.5 truncate text-[var(--text-body)]">
                         {signal.leverage ? `${signal.leverage}x` : "—"} ·{" "}
@@ -446,14 +447,14 @@ export function ArenaDecisionInspector({
                   {isSpotCandle && (
                     <div className="flex items-start gap-2 border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
                       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                      <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
+                      <span>{tr("a.spotCaveat")}</span>
                     </div>
                   )}
 
                   {/* coingecko_sources table (desktop table, mobile stacked — zero horizontal scroll) */}
                   {sources.length === 0 ? (
                     <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-[11px] text-[var(--text-muted)]">
-                      No CoinGecko source rows attached to this decision.
+                      {tr("di.noSources")}
                     </div>
                   ) : (
                     <>
@@ -463,13 +464,13 @@ export function ArenaDecisionInspector({
                           <thead>
                             <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                               <th className="w-[34%] px-3 py-2 font-medium">
-                                Endpoint
+                                {tr("di.endpoint")}
                               </th>
                               <th className="w-[24%] px-3 py-2 font-medium">
-                                Fetched (UTC)
+                                {tr("di.fetched")}
                               </th>
                               <th className="w-[42%] px-3 py-2 font-medium">
-                                Metrics
+                                {tr("di.metrics")}
                               </th>
                             </tr>
                           </thead>
@@ -585,7 +586,7 @@ export function ArenaDecisionInspector({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
                     <Cpu className="h-3 w-3 shrink-0" />
-                    <span>[ STEP 02 · AI GATE ]</span>
+                    <span>{tr("di.s2")}</span>
                   </span>
                   {aiSource && (
                     <span
@@ -605,14 +606,14 @@ export function ArenaDecisionInspector({
                 <div className="space-y-2.5 p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      Decision:
+                      {tr("di.decisionLabel")}
                     </span>
                     <span
                       className={`pt-pill border font-mono ${getAiDecisionBadgeClass(
                         signal.ai_decision
                       )}`}
                     >
-                      {signal.ai_decision ?? "BYPASSED"}
+                      {signal.ai_decision ?? tr("di.bypassed")}
                     </span>
                     <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                       {signal.ai_fallback
@@ -629,23 +630,23 @@ export function ArenaDecisionInspector({
                   <p className="break-words text-xs leading-relaxed text-[var(--text-body)]">
                     {signal.ai_rationale
                       ? signal.ai_rationale
-                      : "No AI rationale recorded — this agent or signal bypassed the AI gate."}
+                      : tr("di.noRationale")}
                   </p>
                 </div>
               </section>
 
               {/* STEP 3: Guardrail */}
               <section
-                aria-label="Step 3: Guardrail checks"
+                aria-label={tr("di.s3aria")}
                 className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
                     <ShieldAlert className="h-3 w-3 shrink-0" />
-                    <span>[ STEP 03 · RISK GUARDRAIL ]</span>
+                    <span>{tr("di.s3")}</span>
                   </span>
                   <span className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                    {reasons.length} {reasons.length === 1 ? "note" : "notes"}
+                    {tr("di.notes", { n: reasons.length })}
                   </span>
                 </div>
 
@@ -655,12 +656,10 @@ export function ArenaDecisionInspector({
                       <ShieldOff className="mt-0.5 h-4 w-4 shrink-0" />
                       <div className="min-w-0">
                         <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em]">
-                          Unfiltered agent: would have been blocked
+                          {tr("di.wouldBlock")}
                         </div>
                         <p className="mt-0.5 text-[11px] text-[var(--text-body)]">
-                          This control runs with Risk Guardrails OFF, so the
-                          order was allowed through while the failed hard checks
-                          below were recorded for A/B comparison.
+                          {tr("di.wouldBlockBody")}
                         </p>
                       </div>
                     </div>
@@ -668,8 +667,7 @@ export function ArenaDecisionInspector({
 
                   {isRawAgent && !rawWouldHaveBlocked && (
                     <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                      Unfiltered control agent (Guardrail OFF) — checks logged
-                      passively.
+                      {tr("di.controlNote")}
                     </div>
                   )}
 
@@ -679,17 +677,16 @@ export function ArenaDecisionInspector({
                       <div className="flex items-center gap-2 border border-[var(--loss-border)] bg-[var(--loss-bg)] px-3 py-2.5 text-[var(--loss-text)]">
                         <XCircle className="h-4 w-4 shrink-0" />
                         <span className="font-medium">
-                          Guardrail blocked this setup (no individual check
-                          reasons attached).
+                          {tr("di.blockedNoReasons")}
                         </span>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 border border-[var(--profit-border)] bg-[var(--profit-bg)] px-3 py-2.5 text-[var(--profit-text)]">
                         <CheckCircle2 className="h-4 w-4 shrink-0" />
                         <span className="font-medium">
-                          All hard checks passed
+                          {tr("di.allPassed")}
                           {signal.blocked_by === "ai"
-                            ? " (setup rejected upstream by AI gate)."
+                            ? ` ${tr("di.rejectedByAi")}`
                             : "."}
                         </span>
                       </div>
@@ -701,16 +698,14 @@ export function ArenaDecisionInspector({
                           <div className="flex items-center gap-2 border border-[var(--profit-border)] bg-[var(--profit-bg)] px-3 py-2 text-[var(--profit-text)]">
                             <CheckCircle2 className="h-4 w-4 shrink-0" />
                             <span className="font-medium">
-                              All hard checks passed (non-blocking soft warnings
-                              below).
+                              {tr("di.allPassedSoft")}
                             </span>
                           </div>
                         )}
                       {hardReasons.length === 0 &&
                         signal.guardrail_passed === null && (
                           <div className="border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                            Setup held before risk guardrail execution (strategy
-                            filter notes below).
+                            {tr("di.held")}
                           </div>
                         )}
                       <ul className="space-y-2">
@@ -732,7 +727,7 @@ export function ArenaDecisionInspector({
                                     : "border-[var(--loss-border)] text-[var(--loss-text)]"
                                 }`}
                               >
-                                {isSoft ? "WARN" : "BLOCK"}
+                                {isSoft ? tr("di.warn") : tr("di.block")}
                               </span>
                               <div className="min-w-0 flex-1 break-words text-[11px] text-[var(--text-body)]">
                                 {r.check_id && (
@@ -759,13 +754,13 @@ export function ArenaDecisionInspector({
 
               {/* STEP 4: Outcome, Markouts & Proof */}
               <section
-                aria-label="Step 4: Outcome and on-chain proof"
+                aria-label={tr("di.s4aria")}
                 className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
                   <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
                     <ShieldCheck className="h-3 w-3 shrink-0" />
-                    <span>[ STEP 04 · OUTCOME &amp; PROOF ]</span>
+                    <span>{tr("di.s4")}</span>
                   </span>
                   <span
                     className={`pt-pill border font-mono ${getOutcomeStatusClass(
@@ -781,7 +776,7 @@ export function ArenaDecisionInspector({
                   <div className="grid grid-cols-2 gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 font-mono tabular-nums sm:grid-cols-4">
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Status
+                        {tr("di.status")}
                       </div>
                       <div className="mt-0.5 truncate font-semibold text-[var(--text-primary)]">
                         {signal.status}
@@ -798,8 +793,8 @@ export function ArenaDecisionInspector({
                         {signal.status.toUpperCase() === "BLOCKED" &&
                         signal.counterfactual?.net_r !== null &&
                         signal.counterfactual?.net_r !== undefined
-                          ? "Counterfactual R"
-                          : "Realized R"}
+                          ? tr("f.cf")
+                          : tr("f.realized")}
                       </div>
                       <div
                         className={`mt-0.5 font-semibold ${
@@ -827,7 +822,7 @@ export function ArenaDecisionInspector({
 
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Fees R
+                        {tr("di.feesR")}
                       </div>
                       <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                         {signal.fees_r !== null && signal.fees_r !== undefined
@@ -838,7 +833,7 @@ export function ArenaDecisionInspector({
 
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                        Funding R
+                        {tr("di.fundingR")}
                       </div>
                       <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                         {signal.funding_r !== null &&
@@ -853,9 +848,9 @@ export function ArenaDecisionInspector({
                   <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                        Post-Trade Markouts (R)
+                        {tr("di.postMarkouts")}
                       </span>
-                      <TermTooltip term="markout" label="What is Markout?" />
+                      <TermTooltip term="markout" label={tr("di.whatMarkout")} />
                     </div>
                     <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
                       {[
@@ -876,7 +871,7 @@ export function ArenaDecisionInspector({
                             className="border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-2"
                           >
                             <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                              {item.label} markout
+                              {tr("di.markoutOf", { h: item.label })}
                             </div>
                             <div
                               className={`mt-0.5 text-sm font-semibold ${getMarkoutTextClass(
@@ -895,7 +890,7 @@ export function ArenaDecisionInspector({
                   <div className="space-y-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                        Proof SHA-256 &amp; Solana Devnet Anchor
+                        {tr("di.proofAnchor")}
                       </span>
                       <div className="flex flex-wrap items-center gap-2">
                         {solscanUrl && (
@@ -905,7 +900,7 @@ export function ArenaDecisionInspector({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[var(--accent)] hover:underline"
                           >
-                            <span>Solscan (Devnet)</span>
+                            <span>{tr("di.solscan")}</span>
                             <ExternalLink className="h-3 w-3 shrink-0" />
                           </a>
                         )}
@@ -916,7 +911,7 @@ export function ArenaDecisionInspector({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:underline"
                           >
-                            <span>Explorer</span>
+                            <span>{tr("di.explorer")}</span>
                             <ExternalLink className="h-3 w-3 shrink-0" />
                           </a>
                         )}
@@ -932,8 +927,7 @@ export function ArenaDecisionInspector({
                       </div>
                     ) : (
                       <div className="font-mono text-[11px] text-[var(--text-muted)]">
-                        No proof hash anchored (backtest replay or pending memo
-                        retry).
+                        {tr("di.noProof")}
                       </div>
                     )}
 
@@ -949,15 +943,14 @@ export function ArenaDecisionInspector({
                           <>
                             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                             <span>
-                              Local SHA-256 of canonical JSON matches proof
-                              hash.
+                              {tr("di.hashMatch")}
                             </span>
                           </>
                         ) : (
                           <>
                             <XCircle className="h-3.5 w-3.5 shrink-0" />
                             <span>
-                              Local SHA-256 mismatch ({localHash.slice(0, 12)}…).
+                              {tr("di.hashMismatch", { h: localHash.slice(0, 12) })}
                             </span>
                           </>
                         )}
@@ -974,12 +967,12 @@ export function ArenaDecisionInspector({
                           {copiedPayload ? (
                             <>
                               <Check className="h-3 w-3 text-[var(--accent)]" />
-                              <span>Copied JSON</span>
+                              <span>{tr("pc.copied")}</span>
                             </>
                           ) : (
                             <>
                               <Copy className="h-3 w-3" />
-                              <span>Copy canonical JSON</span>
+                              <span>{tr("ap.copy")}</span>
                             </>
                           )}
                         </button>
@@ -992,8 +985,8 @@ export function ArenaDecisionInspector({
                           className="pt-btn-outline px-2.5 py-1 font-mono text-[10px]"
                         >
                           {showVerifier
-                            ? "Hide on-chain verifier"
-                            : "Verify on-chain (Devnet)"}
+                            ? tr("di.hideVerifier")
+                            : tr("di.verifyDevnet")}
                         </button>
                       )}
 
@@ -1004,7 +997,7 @@ export function ArenaDecisionInspector({
                             onClick={() => onInspectProof(signal)}
                             className="pt-btn-ghost px-2.5 py-1 font-mono text-[10px]"
                           >
-                            Open proof modal
+                            {tr("di.openProof")}
                           </button>
                         )}
                     </div>
@@ -1040,7 +1033,7 @@ export function ArenaDecisionInspector({
                 onClick={() => onSendToTrade(signal)}
                 className="pt-btn-primary px-3 py-1.5 text-xs"
               >
-                <span>Send to Trade</span>
+                <span>{tr("f.send")}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
@@ -1049,7 +1042,7 @@ export function ArenaDecisionInspector({
               onClick={onClose}
               className="pt-btn-ghost px-3 py-1.5 text-xs"
             >
-              Close
+              {tr("cm.close")}
             </button>
           </div>
         </div>

@@ -1,14 +1,17 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Search,
   AlertTriangle,
+  Info,
   ShieldAlert,
   CheckCircle2,
 } from "lucide-react";
-import { getAnalyze, getTokenSecurity, API_BASE_URL } from "@/lib/api";
+import { ApiError, getAnalyze, getMonitor, getTokenSecurity, API_BASE_URL } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { buildTokenOptions, normalizeSymbol, suggestBinanceAlias } from "@/lib/analyzerSymbols";
+import { TokenPicker } from "@/components/TokenPicker";
 import type {
   AnalyzeResponse,
   Attribution,
@@ -38,21 +41,22 @@ import { CandlestickChart } from "@/components/CandlestickChart";
 import { TermTooltip } from "@/components/TermTooltip";
 import { TokenSecurityBadge } from "@/components/TokenSecurityBadge";
 
-const POPULAR_COINS = ["SOL", "BTC", "ETH", "JUP", "WIF"] as const;
+const POPULAR_COINS = ["BTC", "ETH", "SOL", "DOGE", "XRP", "AVAX", "1000PEPE", "WIF"] as const;
 const TIMEFRAMES = ["5m", "15m", "30m", "1h", "4h"] as const;
 
 function AnalyzerContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const initialSymbol = (searchParams.get("symbol") ?? "SOL").toUpperCase();
+  const { t } = useI18n();
+  const initialSymbol = normalizeSymbol(searchParams.get("symbol") ?? "SOL") || "SOL";
 
-  const [symbolInput, setSymbolInput] = useState(initialSymbol);
   const [activeSymbol, setActiveSymbol] = useState(initialSymbol);
+  const [monitorSymbols, setMonitorSymbols] = useState<string[]>([]);
   const [tf, setTf] = useState<string>("15m");
   const [lookbackDays, setLookbackDays] = useState<number>(30);
   const [data, setData] = useState<AnalyzeResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ notFound: boolean; message: string } | null>(null);
   const [rawSecurity, setRawSecurity] = useState<TokenSecurityResponse | null>(
     null
   );
@@ -66,17 +70,34 @@ function AnalyzerContent() {
         const res = await getAnalyze(sym, timeframe, days);
         setData(res);
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : `Failed to reach PerpTail API at ${API_BASE_URL}`
-        );
+        const notFound = err instanceof ApiError && [400, 404, 422].includes(err.status);
+        setError({
+          notFound,
+          message: !notFound && err instanceof Error ? err.message : "",
+        });
       } finally {
         setLoading(false);
       }
     },
     []
   );
+
+  // Symbols the API already knows (funding monitor rows) feed the token picker.
+  useEffect(() => {
+    let active = true;
+    getMonitor()
+      .then((res) => {
+        if (active) setMonitorSymbols(res.rows.map((r) => r.symbol));
+      })
+      .catch(() => {
+        // picker still works from the built-in list plus free text
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const tokenOptions = useMemo(() => buildTokenOptions(monitorSymbols), [monitorSymbols]);
 
   useEffect(() => {
     void loadAnalysis(activeSymbol, tf, lookbackDays);
@@ -102,13 +123,7 @@ function AnalyzerContent() {
     };
   }, [activeSymbol]);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const cleaned = symbolInput.trim().toUpperCase();
-    if (cleaned) {
-      setActiveSymbol(cleaned);
-    }
-  };
+  const alias = suggestBinanceAlias(activeSymbol);
 
   const latestSignal = data?.latest ?? null;
   const fallbackSignal =
@@ -194,39 +209,48 @@ function AnalyzerContent() {
 
   const tokenSecurity = normalizeTokenSecurity(activeSymbol, rawSecurity);
 
+  const card = "border border-[var(--border-subtle)] bg-[var(--bg-surface)]";
+  const kv = "flex items-center justify-between px-3.5 py-2.5";
+  const kvLabel = "text-xs text-[var(--text-secondary)]";
+
+  const levelsRows = (entry: string, stop: string, targets: string) => (
+    <dl className="mt-4 divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-sm">
+      <div className={kv}>
+        <dt className={kvLabel}>{t("an.entry")}</dt>
+        <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">{entry}</dd>
+      </div>
+      <div className={kv}>
+        <dt className={kvLabel}>{t("an.stopLoss")}</dt>
+        <dd className="font-mono font-semibold tabular-nums text-[var(--loss-text)]">{stop}</dd>
+      </div>
+      <div className={`${kv} gap-2`}>
+        <dt className={kvLabel}>{t("an.targetsLabel")}</dt>
+        <dd className="text-right font-mono font-semibold tabular-nums text-[var(--profit-text)]">{targets}</dd>
+      </div>
+    </dl>
+  );
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
       <header className="space-y-4">
-        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <span className="pt-stamp">[ CHART ANALYZER ]</span>
-          <span className="pt-stamp">B 03</span>
-        </div>
-
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
-              PerpTail <em className="pt-accent-word">Confluence</em> Engine
+            <h1 className="pt-display text-[32px] leading-[1.05] sm:text-[44px]">
+              {t("an.h1a")} <em className="pt-accent-word">{t("an.h1b")}</em> {t("an.h1c")}
             </h1>
-            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              Real candles with PerpTail Confluence signals, entry/stop/target
-              levels, and this engine&apos;s own honest historical track record
-              on the selected coin.
-            </p>
+            <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">{t("an.sub")}</p>
           </div>
 
           {data && (
             <div className="flex flex-wrap items-center gap-2 self-start">
-              <div
-                title={data.source_detail ?? data.source}
-                className="inline-flex items-center gap-2 border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
-              >
-                <span>Candle source</span>
+              <div title={data.source_detail ?? data.source} className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span>{t("an.candleSource")}</span>
                 <span
-                  className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                  className={`rounded-[2px] px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                     !isBinanceChart
-                      ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                      : "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
+                      ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                      : "bg-[var(--warn-bg)] text-[var(--warn-text)]"
                   }`}
                 >
                   {candleSourceLabel}
@@ -237,49 +261,27 @@ function AnalyzerContent() {
           )}
         </div>
 
-        {/* Compact Solana token security badge (shown for Solana tokens only) */}
         {(tokenSecurity?.isSolana || secLoading) && (
-          <TokenSecurityBadge
-            security={tokenSecurity}
-            loading={secLoading}
-            symbol={activeSymbol}
-          />
+          <TokenSecurityBadge security={tokenSecurity} loading={secLoading} symbol={activeSymbol} />
         )}
       </header>
 
-      {/* Controls */}
-      <div className="pt-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleSubmit} className="flex items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                type="text"
-                value={symbolInput}
-                onChange={(e) => setSymbolInput(e.target.value)}
-                placeholder="Coin (SOL)"
-                aria-label="Search coin symbol"
-                className="pt-input w-36 pl-9 font-mono uppercase"
-              />
-            </div>
-            <button type="submit" className="pt-btn-outline px-3.5 py-2 text-xs">
-              Load
-            </button>
-          </form>
-
-          <div className="flex flex-wrap items-center gap-1">
+      {/* Token picker: any Binance USDT-M perp works, not only Solana */}
+      <section className={`${card} p-4`}>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <TokenPicker active={activeSymbol} options={tokenOptions} onSelect={(sym) => setActiveSymbol(normalizeSymbol(sym))} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-[var(--text-muted)]">{t("an.popular")}</span>
             {POPULAR_COINS.map((coin) => (
               <button
                 key={coin}
                 type="button"
-                onClick={() => {
-                  setSymbolInput(coin);
-                  setActiveSymbol(coin);
-                }}
+                aria-pressed={activeSymbol === coin}
+                onClick={() => setActiveSymbol(coin)}
                 className={`rounded-[4px] border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 ${
                   activeSymbol === coin
                     ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {coin}
@@ -287,107 +289,112 @@ function AnalyzerContent() {
             ))}
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-0.5">
-            {TIMEFRAMES.map((frame) => (
-              <button
-                key={frame}
-                type="button"
-                onClick={() => setTf(frame)}
-                className={`px-2.5 py-1 font-mono text-xs font-medium transition-colors duration-150 ${
-                  tf === frame
-                    ? "bg-[var(--bg-void)] text-[var(--accent)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {frame}
-              </button>
-            ))}
-          </div>
-
-          <select
-            aria-label="Lookback window"
-            value={lookbackDays}
-            onChange={(e) => setLookbackDays(Number(e.target.value))}
-            className="pt-input py-1.5 font-mono text-xs"
-          >
-            <option value={7}>7d lookback</option>
-            <option value={30}>30d lookback</option>
-            <option value={90}>90d lookback</option>
-          </select>
-        </div>
-      </div>
+        <p className="mt-3 flex items-start gap-2 text-xs text-[var(--text-muted)]">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{t("an.anyHint")}</span>
+        </p>
+      </section>
 
       {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]"
-        >
+        <div role="alert" className="flex items-start gap-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-4 text-sm text-[var(--loss-text)]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <div className="font-semibold">Unable to load analysis</div>
-            <p className="mt-0.5 text-xs text-[var(--text-body)]">{error}</p>
+            <div className="font-semibold">{t("an.errTitle")}</div>
+            <p className="mt-0.5 text-xs text-[var(--text-body)]">
+              {error.notFound
+                ? t("an.errNotFound", { sym: activeSymbol })
+                : error.message || t("an.errGeneric", { url: API_BASE_URL })}
+            </p>
+            {error.notFound && alias && (
+              <p className="mt-2 text-xs text-[var(--text-body)]">
+                {t("an.errPrefix")}{" "}
+                <button
+                  type="button"
+                  onClick={() => setActiveSymbol(alias)}
+                  className="font-mono font-semibold text-[var(--accent)] underline underline-offset-4"
+                >
+                  {alias}
+                </button>
+              </p>
+            )}
           </div>
         </div>
       )}
 
-      {/* Chart + Right Rail */}
+      {/* Chart + right rail */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Candlestick chart */}
-        <section className="pt-card p-5 xl:col-span-8">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-3">
+        <section className={`${card} p-5 xl:col-span-8`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               <h2 className="font-mono text-base font-semibold text-[var(--text-primary)]">
                 {data?.symbol ?? activeSymbol}-PERP · {tf}
               </h2>
-              <span className="pt-stamp">[ PERPTAIL CONFLUENCE ]</span>
-              {loading && data && (
-                <span className="font-mono text-[11px] text-[var(--accent)]">
-                  Updating…
-                </span>
-              )}
+              {loading && data && <span className="font-mono text-[11px] text-[var(--accent)]">{t("an.updating")}</span>}
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3 bg-[var(--text-primary)]" /> Entry
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3 border-t border-dashed border-[var(--loss)]" />{" "}
-                Stop
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3 border-t border-dotted border-[var(--accent)]" />{" "}
-                Targets
-              </span>
+
+            {/* Timeframe selector right next to the chart */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label={t("an.tf")} className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5">
+                {TIMEFRAMES.map((frame) => (
+                  <button
+                    key={frame}
+                    type="button"
+                    aria-pressed={tf === frame}
+                    onClick={() => setTf(frame)}
+                    className={`px-3 py-1.5 font-mono text-xs font-medium transition-colors duration-150 ${
+                      tf === frame
+                        ? "bg-[var(--accent-strong)] font-semibold text-black"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {frame}
+                  </button>
+                ))}
+              </div>
+              <select
+                aria-label={t("an.lookback")}
+                value={lookbackDays}
+                onChange={(e) => setLookbackDays(Number(e.target.value))}
+                className="pt-input py-1.5 font-mono text-xs"
+              >
+                <option value={7}>{t("an.d7")}</option>
+                <option value={30}>{t("an.d30")}</option>
+                <option value={90}>{t("an.d90")}</option>
+              </select>
             </div>
           </div>
 
+          <div className="mb-2 flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-3 bg-[var(--text-primary)]" /> {t("an.entry")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-3 border-t border-dashed border-[var(--loss)]" /> {t("an.stopLabel")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-3 border-t border-dotted border-[var(--accent)]" /> {t("an.targetsLabel")}
+            </span>
+          </div>
+
           {loading && !data ? (
-            <div className="flex h-[448px] items-center justify-center border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
-              Loading candles and PerpTail Confluence signals…
+            <div className="flex h-[448px] items-center justify-center bg-[var(--bg-surface-2)] text-xs text-[var(--text-muted)]">
+              {t("an.loadingChart")}
             </div>
           ) : (
-            <CandlestickChart
-              candles={data?.candles ?? []}
-              signals={data?.signals ?? []}
-              latest={data?.latest ?? null}
-            />
+            <CandlestickChart candles={data?.candles ?? []} signals={data?.signals ?? []} latest={data?.latest ?? null} />
           )}
 
           {data && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono">
                 <span className="break-all">
-                  Chart: {candleSourceLabel}
-                  {data.source_detail ? ` (${data.source_detail})` : ""}
+                  {t("an.chartLabel", { src: `${candleSourceLabel}${data.source_detail ? ` (${data.source_detail})` : ""}` })}
                 </span>
                 {data.history_candles && (
                   <span className="break-all">
-                    Replay:{" "}
-                    {isBinanceHistory
-                      ? `Binance (${data.history_candles})`
-                      : data.history_candles}
+                    {t("an.replayLabel", {
+                      src: isBinanceHistory ? `Binance (${data.history_candles})` : data.history_candles,
+                    })}
                   </span>
                 )}
               </div>
@@ -396,20 +403,19 @@ function AnalyzerContent() {
           )}
         </section>
 
-        {/* Right column: Latest setup + Honest Track Record */}
+        {/* Right column: latest setup + honest track record */}
         <div className="space-y-6 xl:col-span-4">
-          {/* Latest signal setup */}
-          <section className="pt-card p-5">
+          <section className={`${card} p-5`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-                {latestSignal ? "Active Setup" : "Latest Signal"}
+                {latestSignal ? t("an.activeSetup") : t("an.latestSignal")}
               </h2>
               {(latestSignal ?? fallbackSignal) && (
                 <span
-                  className={`rounded-[2px] border px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
+                  className={`rounded-[2px] px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
                     (latestSignal?.side ?? fallbackSignal?.side) === "long"
-                      ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                      : "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                      ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                      : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
                   }`}
                 >
                   {latestSignal?.side ?? fallbackSignal?.side}
@@ -420,113 +426,44 @@ function AnalyzerContent() {
             {latestSignal ? (
               <>
                 <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                  Triggered {formatUtcTime(latestSignal.posted_at)} · Open
+                  {t("an.triggered", { time: formatUtcTime(latestSignal.posted_at) })}
                 </p>
-
-                <dl className="mt-4 divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs">
-                  <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Entry
-                    </dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-                      {formatPrice(latestSignal.entries[0])}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Stop-Loss
-                    </dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--loss-text)]">
-                      {formatPrice(latestSignal.stop)}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Targets
-                    </dt>
-                    <dd className="text-right font-mono font-semibold tabular-nums text-[var(--profit-text)]">
-                      {latestSignal.targets
-                        .map((tp) => formatPrice(tp))
-                        .join(" · ")}
-                    </dd>
-                  </div>
-                </dl>
-
-                <button
-                  type="button"
-                  onClick={handleCheckRisk}
-                  className="pt-btn-primary mt-4 w-full px-4 py-3 text-sm"
-                >
-                  Check risk in Trade
+                {levelsRows(
+                  formatPrice(latestSignal.entries[0]),
+                  formatPrice(latestSignal.stop),
+                  latestSignal.targets.map((tp) => formatPrice(tp)).join(" · ")
+                )}
+                <button type="button" onClick={handleCheckRisk} className="pt-btn-primary mt-4 w-full px-4 py-3 text-sm">
+                  {t("an.checkRisk")}
                 </button>
               </>
             ) : fallbackSignal ? (
               <>
                 <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                  No open trade. Last signal {formatUtcTime(fallbackSignal.t)} (
-                  {fallbackSignal.outcome ?? "closed"})
+                  {t("an.noOpen", { time: formatUtcTime(fallbackSignal.t), outcome: fallbackSignal.outcome ?? "closed" })}
                 </p>
-
-                <dl className="mt-4 divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs">
-                  <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Entry
-                    </dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-                      {formatPrice(fallbackSignal.entry)}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Stop-Loss
-                    </dt>
-                    <dd className="font-mono font-semibold tabular-nums text-[var(--loss-text)]">
-                      {formatPrice(fallbackSignal.stop)}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
-                    <dt className="uppercase tracking-[0.1em] text-[var(--text-secondary)]">
-                      Targets
-                    </dt>
-                    <dd className="text-right font-mono font-semibold tabular-nums text-[var(--profit-text)]">
-                      {fallbackSignal.targets
-                        .map((tp) => formatPrice(tp))
-                        .join(" · ")}
-                    </dd>
-                  </div>
-                </dl>
-
-                <button
-                  type="button"
-                  onClick={handleCheckRisk}
-                  className="pt-btn-outline mt-4 w-full px-4 py-2.5 text-xs"
-                >
-                  Load levels into Risk Check
+                {levelsRows(
+                  formatPrice(fallbackSignal.entry),
+                  formatPrice(fallbackSignal.stop),
+                  fallbackSignal.targets.map((tp) => formatPrice(tp)).join(" · ")
+                )}
+                <button type="button" onClick={handleCheckRisk} className="pt-btn-outline mt-4 w-full px-4 py-2.5 text-xs">
+                  {t("an.loadLevels")}
                 </button>
               </>
             ) : (
-              <p className="mt-3 text-xs text-[var(--text-muted)]">
-                No Confluence setups fired on this window.
-              </p>
+              <p className="mt-3 text-xs text-[var(--text-muted)]">{t("an.noSetups")}</p>
             )}
           </section>
 
-          {/* Honest Track Record Card */}
-          <section
-            className={`pt-card p-5 ${
-              isNegativeTrackRecord
-                ? "border-[var(--loss-border)]"
-                : "border-[var(--profit-border)]"
-            }`}
-          >
+          <section className={`${card} p-5 ${isNegativeTrackRecord ? "border-[var(--loss-border)]" : ""}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-                  Engine Track Record ({data?.symbol ?? activeSymbol})
+                  {t("an.track", { sym: data?.symbol ?? activeSymbol })}
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  Self-audited over {lookbackDays}d ({tf}) incl. fees &amp;
-                  funding
+                  {t("an.selfAudit", { d: lookbackDays, tf })}
                 </p>
               </div>
               {isNegativeTrackRecord ? (
@@ -538,83 +475,55 @@ function AnalyzerContent() {
 
             {history ? (
               <>
-                <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)]">
+                <div className="mt-4 grid grid-cols-2 gap-px bg-[var(--border-subtle)]">
                   <div className="bg-[var(--bg-surface-2)] p-3">
-                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      <TermTooltip term="r" label="Real Total R" />
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      <TermTooltip term="r" label={t("an.realTotal")} />
                     </div>
-                    <div
-                      className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                        history.real_r_total >= 0
-                          ? "text-[var(--profit-text)]"
-                          : "text-[var(--loss-text)]"
-                      }`}
-                    >
+                    <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${history.real_r_total >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"}`}>
                       {formatR(history.real_r_total)}
                     </div>
                   </div>
-
                   <div className="bg-[var(--bg-surface-2)] p-3">
-                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      Avg R / trade
-                    </div>
-                    <div
-                      className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                        history.real_r_per_trade >= 0
-                          ? "text-[var(--profit-text)]"
-                          : "text-[var(--loss-text)]"
-                      }`}
-                    >
+                    <div className="text-xs text-[var(--text-secondary)]">{t("an.avgR")}</div>
+                    <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${history.real_r_per_trade >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"}`}>
                       {formatR(history.real_r_per_trade)}
                     </div>
                   </div>
-
                   <div className="bg-[var(--bg-surface-2)] p-3">
-                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      TP1 vs Net WR
-                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">{t("an.tp1Net")}</div>
                     <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                      {formatPct(history.tp1_hit_rate, 0)} /{" "}
-                      {formatPct(history.win_rate_net, 0)}
+                      {formatPct(history.tp1_hit_rate, 0)} / {formatPct(history.win_rate_net, 0)}
                     </div>
                   </div>
-
                   <div className="bg-[var(--bg-surface-2)] p-3">
-                    <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
-                      Closed · Max DD
-                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">{t("an.closedDD")}</div>
                     <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                      {history.closed ?? history.filled} ·{" "}
-                      {history.max_drawdown_r.toFixed(1)}R
+                      {history.closed ?? history.filled} · {history.max_drawdown_r.toFixed(1)}R
                     </div>
                   </div>
                 </div>
 
-                {/* Claimed vs Real comparison (inflation or losing-book gap) */}
-                <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3.5 py-2.5 text-xs">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    Claimed vs Real Audit
-                  </div>
+                <div className="mt-3 bg-[var(--bg-void)] px-3.5 py-2.5 text-xs">
+                  <div className="text-[var(--text-secondary)]">{t("an.claimedVsReal")}</div>
                   {hasInflationRatio ? (
                     <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--warn-text)]">
-                      {history.inflation_x!.toFixed(1)}× inflated · Claimed{" "}
-                      {formatR(history.claimed_r_total)} vs Real{" "}
-                      {formatR(history.real_r_total)} (gap{" "}
-                      {getRGapTotal(history).toFixed(2)} R)
+                      {t("an.inflated", {
+                        x: history.inflation_x!.toFixed(1),
+                        c: formatR(history.claimed_r_total),
+                        r: formatR(history.real_r_total),
+                        g: getRGapTotal(history).toFixed(2),
+                      })}
                     </div>
                   ) : (
-                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">
-                      {formatLosingBookGap(history)}
-                    </div>
+                    <div className="mt-1 font-mono font-semibold tabular-nums text-[var(--loss-text)]">{formatLosingBookGap(history)}</div>
                   )}
                 </div>
 
                 {isNegativeTrackRecord && (
-                  <div className="mt-3 border border-[var(--loss-border)] bg-[var(--loss-bg)] p-3 text-xs leading-relaxed text-[var(--loss-text)]">
-                    <strong>Honesty warning:</strong> PerpTail Confluence is net
-                    negative ({formatR(history.real_r_total)}) on {data?.symbol}{" "}
-                    {tf} over this window. Check risk carefully before trading.
-                  </div>
+                  <p className="mt-3 border-l-2 border-[var(--loss)] pl-3 text-xs leading-relaxed text-[var(--loss-text)]">
+                    {t("an.honesty", { r: formatR(history.real_r_total), sym: data?.symbol ?? activeSymbol, tf })}
+                  </p>
                 )}
 
                 <div className="mt-3 border-t border-[var(--border-subtle)] pt-2.5">
@@ -622,9 +531,7 @@ function AnalyzerContent() {
                 </div>
               </>
             ) : (
-              <p className="mt-3 text-xs text-[var(--text-muted)]">
-                Waiting for engine history…
-              </p>
+              <p className="mt-3 text-xs text-[var(--text-muted)]">{t("an.waiting")}</p>
             )}
           </section>
         </div>

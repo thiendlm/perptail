@@ -42,6 +42,7 @@ import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { ImportAudit } from "@/components/ImportAudit";
 import { ProofOfCheckPanel } from "@/components/ProofOfCheckPanel";
 import { TermTooltip } from "@/components/TermTooltip";
+import { useI18n, type TFunction } from "@/lib/i18n";
 
 const SIGNAL_PLACEHOLDER =
   "SOL long entry 180-182 sl 175 tp 186/190/195 @2026-12-01T08:00Z";
@@ -57,28 +58,28 @@ const LOSING_BOOK_TEXT = `# Losing-book sample (real R <= 0 → inflation_x is n
 SOL long entry 72-73 sl 70 tp 74.5/76/78 @2026-12-01T12:00Z
 ETH long entry 1640-1650 sl 1600 tp 1700/1750 split 70/30 @2026-12-02T00:00Z`;
 
-function formatTradeOutcome(trade: AuditedTrade): string {
+function formatTradeOutcome(trade: AuditedTrade, tr: TFunction): string {
   const hits = trade.tp_hits ?? 0;
   const totalTps = trade.targets?.length ?? 0;
   switch (trade.status) {
     case "tp":
       return totalTps > 0 ? `TP (${hits}/${totalTps})` : "TP";
     case "sl":
-      return hits > 0 ? `SL after TP${hits}` : "Stopped (SL)";
+      return hits > 0 ? tr("au.slAfter", { n: hits }) : tr("au.stopped");
     case "forced":
-      return "Forced (7d)";
+      return tr("au.forced");
     case "incomplete":
-      return "Open";
+      return tr("au.open");
     case "expired":
-      return "Expired (unfilled)";
+      return tr("au.expired");
     case "invalid":
-      return trade.error ? `Invalid: ${trade.error}` : "Invalid";
+      return trade.error ? `${tr("au.invalid")}: ${trade.error}` : tr("au.invalid");
     case "no_data":
-      return trade.error ? `No data: ${trade.error}` : "No data";
+      return trade.error ? `${tr("au.noData")}: ${trade.error}` : tr("au.noData");
     case "not_started":
-      return "Not started";
+      return tr("au.notStarted");
     case "missing_candles":
-      return "Missing candles";
+      return tr("au.missingCandles");
     default:
       return trade.status;
   }
@@ -108,6 +109,7 @@ function buildTradeHref(trade: AuditedTrade): string | null {
 }
 
 export default function AuditPage() {
+  const { t: tr } = useI18n();
   const [signalText, setSignalText] = useState(SAMPLE_SIGNAL_TEXT);
   const [makerPct, setMakerPct] = useState("0.02");
   const [takerPct, setTakerPct] = useState("0.05");
@@ -145,7 +147,7 @@ export default function AuditPage() {
       setError(
         err instanceof Error
           ? err.message
-          : `Failed to reach PerpTail API at ${API_BASE_URL}`
+          : tr("au.errApi", { url: API_BASE_URL })
       );
     } finally {
       setLoading(false);
@@ -155,7 +157,7 @@ export default function AuditPage() {
   const runAudit = async (rawInput: string) => {
     const trimmed = rawInput.trim();
     if (!trimmed) {
-      setError("Paste signal lines or upload a signal file first.");
+      setError(tr("au.errEmpty"));
       return;
     }
     // Always send raw text to the API parser (single source of truth; no browser parsing)
@@ -227,7 +229,7 @@ export default function AuditPage() {
   const feeFields = (
     <div className="mt-3 grid grid-cols-2 gap-3">
       <label className="block text-xs text-[var(--text-secondary)]">
-        <span className="uppercase tracking-[0.1em]">Maker fee (%)</span>
+        <span className="uppercase tracking-[0.1em]">{tr("au.maker")}</span>
         <input
           type="text"
           inputMode="decimal"
@@ -242,7 +244,7 @@ export default function AuditPage() {
         />
       </label>
       <label className="block text-xs text-[var(--text-secondary)]">
-        <span className="uppercase tracking-[0.1em]">Taker fee (%)</span>
+        <span className="uppercase tracking-[0.1em]">{tr("au.taker")}</span>
         <input
           type="text"
           inputMode="decimal"
@@ -274,28 +276,25 @@ export default function AuditPage() {
       {/* Header */}
       <header className="space-y-4">
         <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <span className="pt-stamp">[ SIGNAL REALITY AUDIT ]</span>
+          <span className="pt-stamp">{tr("au.stamp")}</span>
           <span className="pt-stamp">B 02</span>
         </div>
 
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
-              Claimed vs <em className="pt-accent-word">Real</em> Signal Audit
+              {tr("au.h1a")} <em className="pt-accent-word">{tr("au.h1b")}</em> {tr("au.h1c")}
             </h1>
             <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              Compare channel-style claimed R (highest target touched on 100%
-              size, zero fees) against realistic{" "}
-              <TermTooltip term="r" label="Real R" /> with partial exits,
-              maker/taker fees, funding drag, and worst-case same-minute
-              ordering.
+              {tr("au.subA")}{" "}
+              <TermTooltip term="r" label={tr("au.realR")} /> {tr("au.subB")}
             </p>
           </div>
 
           {/* Case study preset switcher */}
           {caseStudies && caseStudies.studies.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="pt-stamp mr-1">[ CASE STUDIES ]</span>
+              <span className="pt-stamp mr-1">{tr("au.caseStudies")}</span>
               {caseStudies.studies.map((study) => {
                 const selected = activeCaseStudy?.id === study.id;
                 return (
@@ -309,7 +308,7 @@ export default function AuditPage() {
                         : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    {study.id === "caller-a" ? "Caller A" : "Paid indicator B"}
+                    {study.id === "caller-a" ? tr("au.callerA") : tr("au.paidB")}
                   </button>
                 );
               })}
@@ -325,7 +324,7 @@ export default function AuditPage() {
             <div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="pt-stamp">
-                  [ AGGREGATED CASE STUDY · ANONYMISED ]
+                  {tr("au.caseStamp")}
                 </span>
                 <span className="font-mono text-xs text-[var(--text-muted)]">
                   {activeCaseStudy.period}
@@ -337,7 +336,7 @@ export default function AuditPage() {
             </div>
             {activeCaseStudy.real.inflation_x !== undefined && (
               <span className="pt-pill self-start border border-[var(--warn-border)] text-[var(--warn-text)]">
-                {activeCaseStudy.real.inflation_x.toFixed(1)}× inflated
+                {tr("au.inflatedX", { x: activeCaseStudy.real.inflation_x.toFixed(1) })}
               </span>
             )}
           </div>
@@ -345,13 +344,13 @@ export default function AuditPage() {
           <div className="mt-5 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
             <div className="bg-[var(--bg-surface-2)] p-4">
               <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                Claimed
+                {tr("au.claimed")}
               </div>
               <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                 {activeCaseStudy.claimed.r_total !== undefined
                   ? formatR(activeCaseStudy.claimed.r_total)
                   : activeCaseStudy.claimed.win_rate !== undefined
-                    ? `${formatPct(activeCaseStudy.claimed.win_rate, 0)} WR`
+                    ? tr("au.wr", { v: formatPct(activeCaseStudy.claimed.win_rate, 0) })
                     : "—"}
               </div>
               <div className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -361,7 +360,7 @@ export default function AuditPage() {
 
             <div className="bg-[var(--bg-surface-2)] p-4">
               <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                Real Total R
+                {tr("au.realTotal")}
               </div>
               <div
                 className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
@@ -373,13 +372,13 @@ export default function AuditPage() {
                 {formatR(activeCaseStudy.real.r_total)}
               </div>
               <div className="mt-1 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                {formatR(activeCaseStudy.real.r_per_trade, 3)} / trade
+                {formatR(activeCaseStudy.real.r_per_trade, 3)} {tr("au.perTrade")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-4">
               <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                TP1 vs Net WR
+                {tr("au.tp1Net")}
               </div>
               <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                 {formatPct(
@@ -392,17 +391,20 @@ export default function AuditPage() {
                 {formatPct(activeCaseStudy.real.win_rate_net, 1)}
               </div>
               <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                {activeCaseStudy.real.trades ?? activeCaseStudy.real.filled}{" "}
-                filled
                 {activeCaseStudy.real.setups
-                  ? ` of ${activeCaseStudy.real.setups} setups`
-                  : " trades"}
+                  ? tr("au.filledOfSetups", {
+                      n: activeCaseStudy.real.trades ?? activeCaseStudy.real.filled ?? 0,
+                      s: activeCaseStudy.real.setups,
+                    })
+                  : tr("au.filledTrades", {
+                      n: activeCaseStudy.real.trades ?? activeCaseStudy.real.filled ?? 0,
+                    })}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-4">
               <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                {activeCaseStudy.market_scan ? "20-Coin Scan" : "Context"}
+                {activeCaseStudy.market_scan ? tr("au.scan20") : tr("au.context")}
               </div>
               {activeCaseStudy.market_scan ? (
                 <>
@@ -410,13 +412,13 @@ export default function AuditPage() {
                     {formatR(activeCaseStudy.market_scan.r_total, 1)}
                   </div>
                   <div className="mt-1 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
-                    {activeCaseStudy.market_scan.trades} trades · DD{" "}
+                    {tr("au.nTrades", { n: activeCaseStudy.market_scan.trades })} · DD{" "}
                     {activeCaseStudy.market_scan.max_drawdown_r.toFixed(1)}R
                   </div>
                 </>
               ) : (
                 <div className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {activeCaseStudy.notes?.[0] ?? "No additional notes."}
+                  {activeCaseStudy.notes?.[0] ?? tr("au.noNotes")}
                 </div>
               )}
             </div>
@@ -424,7 +426,7 @@ export default function AuditPage() {
 
           {caseStudies?.note && (
             <p className="mt-3 text-xs text-[var(--text-muted)]">
-              Provenance: {caseStudies.note}
+              {tr("au.provenance")} {caseStudies.note}
             </p>
           )}
         </section>
@@ -441,18 +443,18 @@ export default function AuditPage() {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-              Signal Ledger Input
+              {tr("au.ledger")}
             </h2>
           </div>
           <div
             role="tablist"
-            aria-label="Signal input mode"
+            aria-label={tr("au.modeAria")}
             className="mt-3 flex gap-1 border-b border-[var(--border-subtle)]"
           >
             {(
               [
-                ["import", "Import messages"],
-                ["advanced", "Advanced"],
+                ["import", tr("au.tabImport")],
+                ["advanced", tr("au.tabAdvanced")],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -493,7 +495,7 @@ export default function AuditPage() {
                 }}
                 className="pt-btn-ghost px-2.5 py-1 text-[11px] uppercase tracking-[0.08em]"
               >
-                Sample
+                {tr("au.sample")}
               </button>
               <button
                 type="button"
@@ -504,11 +506,11 @@ export default function AuditPage() {
                 }}
                 className="pt-btn-ghost px-2.5 py-1 text-[11px] uppercase tracking-[0.08em]"
               >
-                Losing book
+                {tr("au.losing")}
               </button>
               <label className="pt-btn-ghost cursor-pointer px-2.5 py-1 text-[11px] uppercase tracking-[0.08em]">
                 <Upload className="h-3 w-3" />
-                <span>Upload</span>
+                <span>{tr("au.upload")}</span>
                 <input
                   type="file"
                   accept=".txt,.csv"
@@ -522,7 +524,7 @@ export default function AuditPage() {
           <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-void)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
             <div>
               <span className="font-semibold text-[var(--text-primary)]">
-                Format:{" "}
+                {tr("au.format")}{" "}
               </span>
               <code className="font-mono text-[11px] text-[var(--accent)]">
                 SYMBOL SIDE [now] [entry A[-B]] sl STOP tp T1/T2/T3 [split
@@ -531,7 +533,7 @@ export default function AuditPage() {
             </div>
             <div className="mt-1">
               <span className="font-semibold text-[var(--text-primary)]">
-                Example:{" "}
+                {tr("au.example")}{" "}
               </span>
               <code className="font-mono text-[11px] text-[var(--text-body)]">
                 {SIGNAL_PLACEHOLDER}
@@ -539,7 +541,7 @@ export default function AuditPage() {
             </div>
             {uploadedName && (
               <div className="mt-1 font-mono text-[11px] text-[var(--accent)]">
-                Loaded file: {uploadedName}
+                {tr("au.loadedFile")} {uploadedName}
               </div>
             )}
           </div>
@@ -549,7 +551,7 @@ export default function AuditPage() {
             onChange={(e) => setSignalText(e.target.value)}
             placeholder={SIGNAL_PLACEHOLDER}
             rows={8}
-            aria-label="Signals to audit"
+            aria-label={tr("au.signalsAria")}
             className="pt-input mt-3 w-full flex-1 font-mono text-xs leading-relaxed"
           />
 
@@ -563,7 +565,7 @@ export default function AuditPage() {
             disabled={loading}
             className="pt-btn-primary mt-4 w-full px-4 py-3 text-sm"
           >
-            {loading ? "Running Audit..." : "Run Signal Audit"}
+            {loading ? tr("au.running") : tr("au.run")}
           </button>
           </>
           )}
@@ -579,29 +581,29 @@ export default function AuditPage() {
           <div className="pt-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-                Claimed vs Real Performance
+                {tr("au.perf")}
               </h2>
               <span className="font-mono text-xs text-[var(--text-muted)]">
                 {summary
-                  ? `${summary.closed ?? summary.filled} closed${
-                      summary.open ? ` · ${summary.open} open` : ""
-                    } / ${summary.n} signals`
+                  ? `${tr("au.closedN", { n: summary.closed ?? summary.filled })}${
+                      summary.open ? ` · ${tr("au.openN", { n: summary.open })}` : ""
+                    } / ${tr("au.signalsN", { n: summary.n })}`
                   : loading
-                    ? "Simulating 1m candles…"
-                    : "Run an audit"}
+                    ? tr("au.simulating")
+                    : tr("au.runPrompt")}
               </span>
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
               <div className="bg-[var(--bg-surface-2)] p-3.5">
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Claimed R
+                  {tr("au.claimedR")}
                 </div>
                 <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-body)]">
                   {summary ? formatR(summary.claimed_r_total) : "—"}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                  Highest TP, 0 fees
+                  {tr("au.highestTp")}
                 </div>
               </div>
 
@@ -613,7 +615,7 @@ export default function AuditPage() {
                 }`}
               >
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                  <TermTooltip term="r" label="Real R" />
+                  <TermTooltip term="r" label={tr("au.realR")} />
                 </div>
                 <div
                   className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
@@ -625,7 +627,7 @@ export default function AuditPage() {
                   {summary ? formatR(summary.real_r_total) : "—"}
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
-                  {summary ? `${formatR(summary.real_r_per_trade)} / trade` : "—"}
+                  {summary ? `${formatR(summary.real_r_per_trade)} ${tr("au.perTrade")}` : "—"}
                 </div>
               </div>
 
@@ -635,8 +637,8 @@ export default function AuditPage() {
                     term="inflation"
                     label={
                       summary && !hasInflationRatio
-                        ? "Reality Gap"
-                        : "Inflation"
+                        ? tr("au.realityGap")
+                        : tr("au.inflation")
                     }
                   />
                 </div>
@@ -647,7 +649,7 @@ export default function AuditPage() {
                         {summary.inflation_x!.toFixed(1)}×
                       </div>
                       <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                        gap {getRGapTotal(summary).toFixed(2)} R
+                        {tr("au.gap")} {getRGapTotal(summary).toFixed(2)} R
                       </div>
                     </>
                   ) : (
@@ -664,7 +666,7 @@ export default function AuditPage() {
 
               <div className="bg-[var(--bg-surface-2)] p-3.5">
                 <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  TP1 vs Net WR
+                  {tr("au.tp1Net")}
                 </div>
                 <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
                   {summary ? formatPct(summary.tp1_hit_rate, 0) : "—"}
@@ -674,7 +676,7 @@ export default function AuditPage() {
                   {summary ? formatPct(summary.win_rate_net, 0) : "—"}
                 </div>
                 <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
-                  Max DD:{" "}
+                  {tr("au.maxDD")}{" "}
                   {summary ? `${summary.max_drawdown_r.toFixed(2)}R` : "—"}
                 </div>
               </div>
@@ -684,13 +686,13 @@ export default function AuditPage() {
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                 <div className="flex flex-wrap gap-x-5 gap-y-1">
                   <span>
-                    Avg fees{" "}
+                    {tr("au.avgFees")}{" "}
                     <strong className="text-[var(--loss-text)]">
                       -{summary.fees_r_per_trade.toFixed(3)}R
                     </strong>
                   </span>
                   <span>
-                    Avg funding{" "}
+                    {tr("au.avgFunding")}{" "}
                     <strong
                       className={
                         summary.funding_r_per_trade >= 0
@@ -703,7 +705,7 @@ export default function AuditPage() {
                   </span>
                   {summary.r_gap_per_trade !== undefined && (
                     <span>
-                      Avg R gap{" "}
+                      {tr("au.avgRGap")}{" "}
                       <strong className="text-[var(--text-primary)]">
                         {summary.r_gap_per_trade.toFixed(2)}R
                       </strong>
@@ -719,7 +721,7 @@ export default function AuditPage() {
           <div className="pt-card p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-                Cumulative Equity Curve (R)
+                {tr("au.curve")}
               </h2>
               <AttributionBar items={attributions} compact />
             </div>
@@ -733,10 +735,10 @@ export default function AuditPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-              Audited Trades
+              {tr("au.trades")}
             </h2>
             <span className="font-mono text-xs text-[var(--text-muted)]">
-              {auditResult?.trades.length ?? 0} rows
+              {tr("au.rows", { n: auditResult?.trades.length ?? 0 })}
             </span>
           </div>
           <AttributionBar items={attributions} compact />
@@ -746,18 +748,18 @@ export default function AuditPage() {
           <table className="w-full min-w-[820px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                <th className="px-5 py-3 font-medium">Posted (UTC)</th>
-                <th className="px-3 py-3 font-medium">Pair / Side</th>
-                <th className="px-3 py-3 text-right font-medium">Entry</th>
-                <th className="px-3 py-3 text-right font-medium">Exit</th>
-                <th className="px-3 py-3 font-medium">Outcome</th>
-                <th className="px-3 py-3 text-right font-medium">Claimed R</th>
-                <th className="px-3 py-3 text-right font-medium">Real R</th>
+                <th className="px-5 py-3 font-medium">{tr("au.thPosted")}</th>
+                <th className="px-3 py-3 font-medium">{tr("au.thPair")}</th>
+                <th className="px-3 py-3 text-right font-medium">{tr("au.thEntry")}</th>
+                <th className="px-3 py-3 text-right font-medium">{tr("au.thExit")}</th>
+                <th className="px-3 py-3 font-medium">{tr("au.thOutcome")}</th>
+                <th className="px-3 py-3 text-right font-medium">{tr("au.claimedR")}</th>
+                <th className="px-3 py-3 text-right font-medium">{tr("au.realR")}</th>
                 <th className="px-3 py-3 text-right font-medium">
-                  Fees + Fund
+                  {tr("au.thCosts")}
                 </th>
-                <th className="px-3 py-3 text-right font-medium">Hold</th>
-                <th className="px-5 py-3 text-right font-medium">Risk</th>
+                <th className="px-3 py-3 text-right font-medium">{tr("au.thHold")}</th>
+                <th className="px-5 py-3 text-right font-medium">{tr("au.thRisk")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] font-mono tabular-nums">
@@ -806,12 +808,12 @@ export default function AuditPage() {
                       {formatPrice(exitPrice)}
                     </td>
                     <td className="px-3 py-3 font-sans text-[var(--text-body)]">
-                      <span>{formatTradeOutcome(t)}</span>
+                      <span>{formatTradeOutcome(t, tr)}</span>
                       {t.candle_source && (
                         <span
                           title={
                             isBinanceSource(t.candle_source, t.candle_detail)
-                              ? `Binance public klines (${t.candle_detail ?? t.candle_source})`
+                              ? tr("au.binanceKlines", { src: t.candle_detail ?? t.candle_source ?? "" })
                               : t.candle_detail ?? t.candle_source
                           }
                           className={`ml-2 border px-1.5 py-0.5 font-mono text-[10px] ${
@@ -842,13 +844,13 @@ export default function AuditPage() {
                       {t.real_r !== null
                         ? formatR(t.real_r)
                         : t.filled
-                          ? "Open"
-                          : "Unfilled"}
+                          ? tr("au.open")
+                          : tr("au.unfilled")}
                     </td>
                     <td
                       title={
                         hasCosts
-                          ? `Fees: -${(t.fees_r ?? 0).toFixed(3)}R · Funding: ${formatR(t.funding_r, 3)}`
+                          ? `${tr("au.fees")}: -${(t.fees_r ?? 0).toFixed(3)}R · ${tr("au.funding")}: ${formatR(t.funding_r, 3)}`
                           : undefined
                       }
                       className="px-3 py-3 text-right text-[var(--text-muted)]"
@@ -866,7 +868,7 @@ export default function AuditPage() {
                           href={tradeHref}
                           className="pt-btn-ghost px-2.5 py-1 text-[11px] uppercase tracking-[0.08em]"
                         >
-                          Check risk
+                          {tr("au.checkRisk")}
                         </Link>
                       ) : (
                         <span className="text-[var(--text-muted)]">—</span>
@@ -882,7 +884,7 @@ export default function AuditPage() {
                     colSpan={10}
                     className="px-5 py-10 text-center font-sans text-sm text-[var(--text-muted)]"
                   >
-                    Paste signals above and run an audit.
+                    {tr("au.empty")}
                   </td>
                 </tr>
               )}
@@ -893,7 +895,7 @@ export default function AuditPage() {
         {auditResult?.assumptions && auditResult.assumptions.length > 0 && (
           <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-3 text-xs text-[var(--text-muted)]">
             <strong className="text-[var(--text-secondary)]">
-              Assumptions:{" "}
+              {tr("au.assumptions")}{" "}
             </strong>
             {auditResult.assumptions.join(" ")}
           </div>

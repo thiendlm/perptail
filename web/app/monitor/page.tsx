@@ -24,17 +24,15 @@ import {
 } from "@/lib/attribution";
 import { AttributionBar } from "@/components/AttributionBar";
 import { TermTooltip } from "@/components/TermTooltip";
+import { useI18n } from "@/lib/i18n";
 
 type SortMode = "spread" | "symbol" | "solana_apr";
 
 const DEFAULT_SYMBOLS = ["BTC", "ETH", "SOL", "JUP", "HYPE", "WIF"];
 const AUTO_REFRESH_SECONDS = 60;
-const ILLIQUID_TOOLTIP_PREFIX = "low liquidity, excluded from spread";
-
-function formatIlliquidTooltip(reason?: string | null): string {
-  return reason
-    ? `${ILLIQUID_TOOLTIP_PREFIX}: ${reason}`
-    : ILLIQUID_TOOLTIP_PREFIX;
+/** Tooltip for thin venues: translated prefix, then the API reason (data, not translated). */
+function formatIlliquidTooltip(prefix: string, reason?: string | null): string {
+  return reason ? `${prefix}: ${reason}` : prefix;
 }
 
 /** Returns heatmap cell tones strictly within monochrome + Signal Lime + Muted Red (+ soft amber). */
@@ -89,6 +87,7 @@ function fundingHeatStyle(
 }
 
 export default function MonitorPage() {
+  const { t } = useI18n();
   const [data, setData] = useState<MonitorResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -222,26 +221,27 @@ export default function MonitorPage() {
       {/* Page header */}
       <header className="space-y-4">
         <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <span className="pt-stamp">[ FUNDING &amp; BASIS MONITOR ]</span>
+          <span className="pt-stamp">{t("m.stamp")}</span>
           <span className="pt-stamp">B 01</span>
         </div>
 
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
-              Cross-Venue Funding <em className="pt-accent-word">Heatmap</em>
+              {t("m.h1a")} <em className="pt-accent-word">{t("m.h1b")}</em>
             </h1>
             <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              Compare annualized{" "}
-              <TermTooltip term="funding" label="funding APR" /> and{" "}
-              <TermTooltip term="basis" label="perp basis" /> across Solana
-              venues and major CEXs, sorted by the widest cross-venue spread.
+              {t("m.subA")}{" "}
+              <TermTooltip term="funding" label={t("m.fundingApr")} />{" "}
+              {t("m.subB")}{" "}
+              <TermTooltip term="basis" label={t("m.perpBasis")} />{" "}
+              {t("m.subC")}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-              <span>Updated </span>
+              <span>{t("m.updated")} </span>
               <span className="font-mono tabular-nums text-[var(--text-primary)]">
                 {data ? formatUtcTime(data.as_of) : "—"}
               </span>
@@ -258,7 +258,7 @@ export default function MonitorPage() {
                 <Play className="h-3.5 w-3.5 text-[var(--text-muted)]" />
               )}
               <span className="font-mono tabular-nums">
-                {autoRefresh ? `Auto ${countdown}s` : "Paused"}
+                {autoRefresh ? t("m.auto", { s: countdown }) : t("m.paused")}
               </span>
             </button>
 
@@ -271,7 +271,7 @@ export default function MonitorPage() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              <span>Refresh</span>
+              <span>{t("c.refresh")}</span>
             </button>
           </div>
         </div>
@@ -280,7 +280,7 @@ export default function MonitorPage() {
       {/* Summary strip — hairline grid */}
       <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-3">
         <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">[ WIDEST FUNDING SPREAD ]</div>
+          <div className="pt-stamp">{t("m.widest")}</div>
           <div className="mt-3 flex items-baseline justify-between gap-2">
             <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--accent)]">
               {topSpread ? formatPct(topSpread.max_funding_spread_apr, 1) : "—"}
@@ -292,19 +292,19 @@ export default function MonitorPage() {
           <p className="mt-1.5 truncate text-xs text-[var(--text-secondary)]">
             {topSpread?.note ??
               (loading
-                ? "Loading live funding feed…"
-                : "No funding rows available")}
+                ? t("m.loadingFeed")
+                : t("m.noRows"))}
           </p>
         </div>
 
         <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">[ SOLANA PERP VENUES ]</div>
+          <div className="pt-stamp">{t("m.solVenues")}</div>
           <div className="mt-3 flex items-baseline gap-2.5">
             <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
               {solanaVenues.length}
             </span>
             <span className="font-mono text-xs text-[var(--accent)]">
-              highlighted left
+              {t("m.highlightedLeft")}
             </span>
           </div>
           <p className="mt-1.5 truncate text-xs text-[var(--text-secondary)]">
@@ -315,13 +315,13 @@ export default function MonitorPage() {
         </div>
 
         <div className="bg-[var(--bg-surface)] p-5">
-          <div className="pt-stamp">[ MARKETS MONITORED ]</div>
+          <div className="pt-stamp">{t("m.markets")}</div>
           <div className="mt-3 flex items-baseline gap-2.5">
             <span className="font-mono text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
               {sortedRows.length}
             </span>
             <span className="font-mono text-xs text-[var(--text-muted)]">
-              source: {data?.source ?? "coingecko"}
+              {t("m.source", { s: data?.source ?? "coingecko" })}
             </span>
           </div>
           <div className="mt-1.5">
@@ -338,8 +338,8 @@ export default function MonitorPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter coin (SOL, BTC, JUP, HYPE...)"
-            aria-label="Filter coin"
+            placeholder={t("m.filterPh")}
+            aria-label={t("m.filterAria")}
             className="pt-input w-full pl-9"
           />
         </div>
@@ -354,20 +354,20 @@ export default function MonitorPage() {
                 : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--text-primary)]"
             }`}
           >
-            [ Solana only ]
+            {t("m.solOnly")}
           </button>
 
           <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            <span className="uppercase tracking-[0.12em]">Sort</span>
+            <span className="uppercase tracking-[0.12em]">{t("m.sort")}</span>
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as SortMode)}
               className="pt-input py-1.5 text-xs"
             >
-              <option value="spread">Biggest spread</option>
-              <option value="solana_apr">Highest Solana APR</option>
-              <option value="symbol">Coin A–Z</option>
+              <option value="spread">{t("m.sortSpread")}</option>
+              <option value="solana_apr">{t("m.sortSol")}</option>
+              <option value="symbol">{t("m.sortAz")}</option>
             </select>
           </label>
         </div>
@@ -381,11 +381,11 @@ export default function MonitorPage() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <div className="font-semibold">Unable to load monitor data</div>
+              <div className="font-semibold">{t("m.errTitle")}</div>
               <p className="mt-0.5 text-xs text-[var(--text-body)]">
-                {error}. Check that the FastAPI server is running at{" "}
-                <code className="font-mono">{API_BASE_URL}</code> or enable
-                offline fixtures with{" "}
+                {error}. {t("m.errHintA")}{" "}
+                <code className="font-mono">{API_BASE_URL}</code>{" "}
+                {t("m.errHintB")}{" "}
                 <code className="font-mono">NEXT_PUBLIC_USE_FIXTURES=1</code>.
               </p>
             </div>
@@ -395,7 +395,7 @@ export default function MonitorPage() {
             onClick={() => void loadMonitor()}
             className="pt-btn-ghost shrink-0 px-3 py-1.5 text-xs"
           >
-            Retry
+            {t("m.retry")}
           </button>
         </div>
       )}
@@ -406,7 +406,7 @@ export default function MonitorPage() {
           className="flex items-start gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-3.5 py-2.5 text-xs text-[var(--warn-text)]"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>Partial upstream venue errors: {data.errors.join(" · ")}</span>
+          <span>{t("m.partialErrors")} {data.errors.join(" · ")}</span>
         </div>
       )}
 
@@ -414,24 +414,24 @@ export default function MonitorPage() {
       <section className="pt-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
           <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-            Funding APR Matrix
+            {t("m.matrix")}
           </h2>
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-[var(--profit-border)] bg-[var(--profit-bg)]" />
-              Negative APR (longs paid)
+              {t("m.legNeg")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-[var(--warn-border)] bg-[var(--warn-bg)]" />
-              15–35% APR
+              {t("m.legMid")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-[var(--loss-border)] bg-[var(--loss-bg)]" />
-              &ge; 35% APR
+              {t("m.legHigh")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 border border-dashed border-[var(--border-muted)] bg-[var(--bg-surface-2)] opacity-65" />
-              Low liquidity (excluded)
+              {t("m.legLow")}
             </span>
           </div>
         </div>
@@ -439,16 +439,16 @@ export default function MonitorPage() {
         {loading && !data ? (
           <div className="flex flex-col items-center justify-center gap-2 px-4 py-14 text-sm text-[var(--text-muted)]">
             <RefreshCw className="h-5 w-5 animate-spin text-[var(--accent)]" />
-            <span>Fetching live cross-venue funding rates from CoinGecko…</span>
+            <span>{t("m.fetching")}</span>
           </div>
         ) : (
           <div className="pt-scroll overflow-x-auto">
             <table className="w-full min-w-[700px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Coin</th>
+                  <th className="px-5 py-3 font-medium">{t("m.coin")}</th>
                   <th className="px-3 py-3 text-right font-medium">
-                    Max Spread
+                    {t("m.maxSpread")}
                   </th>
                   {venueColumns.map((col) => (
                     <th
@@ -471,7 +471,7 @@ export default function MonitorPage() {
                       </div>
                     </th>
                   ))}
-                  <th className="px-5 py-3 text-right font-medium">Chart</th>
+                  <th className="px-5 py-3 text-right font-medium">{t("m.chart")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -519,7 +519,7 @@ export default function MonitorPage() {
                         }
                         const isIlliquid = v.liquid === false;
                         const illiquidTip = isIlliquid
-                          ? formatIlliquidTooltip(v.liquidity_reason)
+                          ? formatIlliquidTooltip(t("m.lowLiqTip"), v.liquidity_reason)
                           : undefined;
                         const style = fundingHeatStyle(
                           v.funding_apr,
@@ -555,7 +555,7 @@ export default function MonitorPage() {
                               </div>
                               <div className="whitespace-nowrap font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
                                 {isIlliquid
-                                  ? "LOW LIQ"
+                                  ? t("m.lowLiq")
                                   : `${formatPct(v.funding_rate, 4, true)} / ${v.funding_interval_h}h`}
                               </div>
                             </div>
@@ -569,7 +569,7 @@ export default function MonitorPage() {
                           onClick={(e) => e.stopPropagation()}
                           className="pt-btn-ghost px-3 py-1.5 text-xs uppercase tracking-[0.1em]"
                         >
-                          Analyze
+                          {t("m.analyze")}
                         </Link>
                       </td>
                     </tr>
@@ -583,8 +583,8 @@ export default function MonitorPage() {
                       className="px-5 py-10 text-center text-sm text-[var(--text-muted)]"
                     >
                       {search.trim()
-                        ? `No markets match "${search.trim()}".`
-                        : "No perpetual markets returned by the API."}
+                        ? t("m.noMatch", { q: search.trim() })
+                        : t("m.noMarkets")}
                     </td>
                   </tr>
                 )}
@@ -594,7 +594,7 @@ export default function MonitorPage() {
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
           <span>
-            Perpetual funding &amp; open interest across Solana and CEX venues
+            {t("m.footMatrix")}
           </span>
           <AttributionBar items={attributions} compact />
         </div>
@@ -606,7 +606,7 @@ export default function MonitorPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
             <div>
               <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
-                {activeRow.symbol} Venue Breakdown
+                {t("m.breakdown", { sym: activeRow.symbol })}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {activeRow.note}
@@ -616,7 +616,7 @@ export default function MonitorPage() {
               href={`/analyzer?symbol=${encodeURIComponent(activeRow.symbol)}`}
               className="pt-btn-outline px-3.5 py-1.5 text-xs"
             >
-              Open {activeRow.symbol} chart
+              {t("m.openChart", { sym: activeRow.symbol })}
             </Link>
           </div>
 
@@ -624,25 +624,25 @@ export default function MonitorPage() {
             <table className="w-full min-w-[680px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Venue</th>
+                  <th className="px-5 py-3 font-medium">{t("m.venue")}</th>
                   <th className="px-3 py-3 text-right font-medium">
-                    Perp Price
+                    {t("m.perpPrice")}
                   </th>
-                  <th className="px-3 py-3 text-right font-medium">Index</th>
+                  <th className="px-3 py-3 text-right font-medium">{t("m.index")}</th>
                   <th className="px-3 py-3 text-right font-medium">
-                    <TermTooltip term="basis" label="Basis" />
-                  </th>
-                  <th className="px-3 py-3 text-right font-medium">
-                    Funding / Int.
+                    <TermTooltip term="basis" label={t("m.basis")} />
                   </th>
                   <th className="px-3 py-3 text-right font-medium">
-                    Funding APR
+                    {t("m.fundingInt")}
                   </th>
                   <th className="px-3 py-3 text-right font-medium">
-                    Open Interest
+                    {t("m.fundingApr")}
+                  </th>
+                  <th className="px-3 py-3 text-right font-medium">
+                    {t("m.oi")}
                   </th>
                   <th className="px-5 py-3 text-right font-medium">
-                    24h Volume
+                    {t("m.vol24")}
                   </th>
                 </tr>
               </thead>
@@ -650,7 +650,7 @@ export default function MonitorPage() {
                 {activeRow.venues.map((v) => {
                   const isIlliquid = v.liquid === false;
                   const illiquidTip = isIlliquid
-                    ? formatIlliquidTooltip(v.liquidity_reason)
+                    ? formatIlliquidTooltip(t("m.lowLiqTip"), v.liquidity_reason)
                     : undefined;
                   return (
                     <tr
@@ -675,7 +675,7 @@ export default function MonitorPage() {
                               title={illiquidTip}
                               className="whitespace-nowrap rounded-[2px] border border-dashed border-[var(--border-muted)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]"
                             >
-                              Illiquid
+                              {t("m.illiquid")}
                             </span>
                           )}
                         </div>
@@ -731,8 +731,7 @@ export default function MonitorPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2.5 text-[11px] text-[var(--text-muted)]">
             <span>
-              {activeRow.symbol} venue prices, basis, open interest &amp; 24h
-              volume
+              {t("m.footBreakdown", { sym: activeRow.symbol })}
             </span>
             <AttributionBar items={attributions} compact />
           </div>

@@ -11,6 +11,7 @@ import {
   type EditableRow,
 } from "@/lib/importAudit";
 import type { ImportResponse, Signal } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import demoExport from "@/fixtures/synthetic-telegram-export.json";
 
 interface Props {
@@ -30,6 +31,7 @@ function browserTimezone(): string {
 }
 
 export function ImportAudit({ onRun, running }: Props) {
+  const { t } = useI18n();
   const [file, setFile] = useState<Blob | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
@@ -66,13 +68,13 @@ export function ImportAudit({ onRun, running }: Props) {
         setError(
           err instanceof ApiError
             ? err.detail
-            : `Failed to reach PerpTail API at ${API_BASE_URL}`
+            : t("ia.errApi", { url: API_BASE_URL })
         );
       } finally {
         setBusy(false);
       }
     },
-    [timezone, useAi]
+    [timezone, useAi, t]
   );
 
   const takeFile = (picked: File | Blob, name: string) => {
@@ -122,11 +124,10 @@ export function ImportAudit({ onRun, running }: Props) {
       >
         <FileJson className="h-6 w-6 text-[var(--accent)]" aria-hidden />
         <p className="text-sm text-[var(--text-body)]">
-          Drop Telegram&apos;s <code className="font-mono text-xs">result.json</code> here
+          {t("ia.dropA")} <code className="font-mono text-xs">result.json</code> {t("ia.dropB")}
         </p>
         <p className="max-w-md text-xs text-[var(--text-muted)]">
-          Telegram Desktop → chat menu → Export chat history → Format: JSON. Photos are not
-          needed. The file is read in memory and never stored.
+          {t("ia.howTo")}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <button
@@ -134,14 +135,14 @@ export function ImportAudit({ onRun, running }: Props) {
             className="pt-btn-ghost px-3 py-1.5 text-xs uppercase tracking-[0.08em]"
             onClick={() => inputRef.current?.click()}
           >
-            <Upload className="h-3 w-3" /> Choose file
+            <Upload className="h-3 w-3" /> {t("ia.choose")}
           </button>
           <button
             type="button"
             className="pt-btn-outline px-3 py-1.5 text-xs"
             onClick={tryDemo}
           >
-            Try the synthetic demo
+            {t("ia.demo")}
           </button>
         </div>
         <input
@@ -149,7 +150,7 @@ export function ImportAudit({ onRun, running }: Props) {
           type="file"
           accept=".json,application/json"
           className="sr-only"
-          aria-label="Telegram export file"
+          aria-label={t("ia.fileAria")}
           onChange={(e) => {
             const picked = e.target.files?.[0];
             if (picked) takeFile(picked, picked.name);
@@ -157,19 +158,19 @@ export function ImportAudit({ onRun, running }: Props) {
           }}
         />
         {fileName && (
-          <p className="font-mono text-[11px] text-[var(--accent)]">Loaded: {fileName}</p>
+          <p className="font-mono text-[11px] text-[var(--accent)]">{t("ia.loaded")} {fileName}</p>
         )}
       </div>
 
       <details className="text-xs text-[var(--text-secondary)]">
         <summary className="cursor-pointer uppercase tracking-[0.1em]">
-          Or paste messages
+          {t("ia.orPaste")}
         </summary>
         <textarea
           value={pasted}
           onChange={(e) => setPasted(e.target.value)}
           rows={4}
-          aria-label="Pasted messages"
+          aria-label={t("ia.pastedAria")}
           placeholder={"[01.12.2026 09:00]\nSOL long: 72-73 sl: 70 tp: 74.5-76-78"}
           className="pt-input mt-2 w-full font-mono text-xs"
         />
@@ -183,17 +184,16 @@ export function ImportAudit({ onRun, running }: Props) {
             void load({ text: pasted });
           }}
         >
-          Read pasted text
+          {t("ia.readPasted")}
         </button>
         <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-          Pasting usually loses the post time. Add a stamp line like [01.12.2026 09:00] before
-          a message, or set the time in the table.
+          {t("ia.pasteNote")}
         </p>
       </details>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block text-xs text-[var(--text-secondary)]">
-          <span className="uppercase tracking-[0.1em]">Time zone of the export</span>
+          <span className="uppercase tracking-[0.1em]">{t("ia.tz")}</span>
           <input
             type="text"
             value={timezone}
@@ -218,8 +218,7 @@ export function ImportAudit({ onRun, running }: Props) {
             className="mt-0.5"
           />
           <span>
-            Let AI (Gemini) read messages the rules cannot. Only those message texts are
-            sent, never names. Off = they come back empty for you to fill in.
+            {t("ia.ai")}
           </span>
         </label>
       </div>
@@ -235,12 +234,12 @@ export function ImportAudit({ onRun, running }: Props) {
       )}
 
       {busy && (
-        <p className="font-mono text-xs text-[var(--text-muted)]">Reading messages…</p>
+        <p className="font-mono text-xs text-[var(--text-muted)]">{t("ia.reading")}</p>
       )}
 
       {result && result.chats.length > 1 && (
         <label className="block text-xs text-[var(--text-secondary)]">
-          <span className="uppercase tracking-[0.1em]">Chat</span>
+          <span className="uppercase tracking-[0.1em]">{t("ia.chat")}</span>
           <select
             value={chatId}
             onChange={(e) => {
@@ -250,10 +249,10 @@ export function ImportAudit({ onRun, running }: Props) {
             }}
             className="pt-input mt-1 w-full text-xs"
           >
-            <option value="">Choose a chat…</option>
+            <option value="">{t("ia.chooseChat")}</option>
             {result.chats.map((c) => (
               <option key={c.chat_id} value={c.chat_id}>
-                {c.name} ({c.messages} messages)
+                {c.name} ({t("ia.nMessages", { n: c.messages })})
               </option>
             ))}
           </select>
@@ -262,7 +261,7 @@ export function ImportAudit({ onRun, running }: Props) {
 
       {result && result.senders.length > 1 && (
         <label className="block text-xs text-[var(--text-secondary)]">
-          <span className="uppercase tracking-[0.1em]">Only messages from</span>
+          <span className="uppercase tracking-[0.1em]">{t("ia.onlyFrom")}</span>
           <select
             value={senderId}
             onChange={(e) => {
@@ -271,7 +270,7 @@ export function ImportAudit({ onRun, running }: Props) {
             }}
             className="pt-input mt-1 w-full text-xs"
           >
-            <option value="">Everyone</option>
+            <option value="">{t("ia.everyone")}</option>
             {result.senders.map((s) => (
               <option key={s.sender_id} value={s.sender_id}>
                 {s.name} ({s.messages})
@@ -284,37 +283,37 @@ export function ImportAudit({ onRun, running }: Props) {
       {result && !result.needs_chat && (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--text-secondary)]">
-            <span>{result.stats.messages} messages</span>
-            <span>{result.stats.signals_rules} read by rules</span>
-            <span>{result.stats.signals_ai} read by AI</span>
-            <span>{result.stats.unparsed} to fill in</span>
-            <span>{result.stats.updates_linked} updates linked</span>
+            <span>{t("ia.nMessages", { n: result.stats.messages })}</span>
+            <span>{t("ia.byRules", { n: result.stats.signals_rules })}</span>
+            <span>{t("ia.byAi", { n: result.stats.signals_ai })}</span>
+            <span>{t("ia.toFill", { n: result.stats.unparsed })}</span>
+            <span>{t("ia.linked", { n: result.stats.updates_linked })}</span>
             {result.stats.updates_orphan > 0 && (
-              <span>{result.stats.updates_orphan} updates not linked</span>
+              <span>{t("ia.orphan", { n: result.stats.updates_orphan })}</span>
             )}
             {result.stats.truncated && (
-              <span className="text-[var(--warn-text)]">showing the latest 200 only</span>
+              <span className="text-[var(--warn-text)]">{t("ia.latest200")}</span>
             )}
           </div>
 
           {rows.length === 0 ? (
             <p className="text-sm text-[var(--text-secondary)]">
-              No signals found. Check the chat, sender and time zone, or use the Advanced tab.
+              {t("ia.none")}
             </p>
           ) : (
             <div className="overflow-x-auto border border-[var(--border-subtle)]">
               <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                 <thead className="bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                   <tr>
-                    <th className="p-2">Use</th>
-                    <th className="p-2">Posted (UTC)</th>
-                    <th className="p-2">Symbol</th>
-                    <th className="p-2">Side</th>
-                    <th className="p-2">Entries</th>
-                    <th className="p-2">Stop</th>
-                    <th className="p-2">Targets</th>
-                    <th className="p-2">Updates</th>
-                    <th className="p-2">Message</th>
+                    <th className="p-2">{t("ia.thUse")}</th>
+                    <th className="p-2">{t("au.thPosted")}</th>
+                    <th className="p-2">{t("ia.thSymbol")}</th>
+                    <th className="p-2">{t("ia.thSide")}</th>
+                    <th className="p-2">{t("ia.thEntries")}</th>
+                    <th className="p-2">{t("an.stopLabel")}</th>
+                    <th className="p-2">{t("an.targetsLabel")}</th>
+                    <th className="p-2">{t("ia.thUpdates")}</th>
+                    <th className="p-2">{t("ia.thMessage")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -335,7 +334,7 @@ export function ImportAudit({ onRun, running }: Props) {
                           <input
                             type="checkbox"
                             checked={r.include}
-                            aria-label={`Include message ${r.msgId}`}
+                            aria-label={t("ia.include", { id: r.msgId })}
                             onChange={(e) => update(r.rowId, { include: e.target.checked })}
                           />
                         </td>
@@ -343,7 +342,7 @@ export function ImportAudit({ onRun, running }: Props) {
                           <input
                             type="datetime-local"
                             value={r.postedAt}
-                            aria-label="Posted at (UTC)"
+                            aria-label={t("au.thPosted")}
                             onChange={(e) => update(r.rowId, { postedAt: e.target.value })}
                             className={cell}
                           />
@@ -351,7 +350,7 @@ export function ImportAudit({ onRun, running }: Props) {
                         <td className="p-2">
                           <input
                             value={r.symbol}
-                            aria-label="Symbol"
+                            aria-label={t("ia.thSymbol")}
                             onChange={(e) => update(r.rowId, { symbol: e.target.value })}
                             className={`${cell} w-20 uppercase`}
                           />
@@ -359,7 +358,7 @@ export function ImportAudit({ onRun, running }: Props) {
                         <td className="p-2">
                           <select
                             value={r.side}
-                            aria-label="Side"
+                            aria-label={t("ia.thSide")}
                             onChange={(e) =>
                               update(r.rowId, { side: e.target.value as EditableRow["side"] })
                             }
@@ -373,7 +372,7 @@ export function ImportAudit({ onRun, running }: Props) {
                         <td className="p-2">
                           <input
                             value={r.entries}
-                            aria-label="Entries"
+                            aria-label={t("ia.thEntries")}
                             onChange={(e) => update(r.rowId, { entries: e.target.value })}
                             className={`${cell} w-28`}
                           />
@@ -383,13 +382,13 @@ export function ImportAudit({ onRun, running }: Props) {
                               checked={r.entryNow}
                               onChange={(e) => update(r.rowId, { entryNow: e.target.checked })}
                             />
-                            market now
+                            {t("ia.marketNow")}
                           </label>
                         </td>
                         <td className="p-2">
                           <input
                             value={r.stop}
-                            aria-label="Stop"
+                            aria-label={t("an.stopLabel")}
                             onChange={(e) => update(r.rowId, { stop: e.target.value })}
                             className={`${cell} w-24`}
                           />
@@ -397,7 +396,7 @@ export function ImportAudit({ onRun, running }: Props) {
                         <td className="p-2">
                           <input
                             value={r.targets}
-                            aria-label="Targets"
+                            aria-label={t("an.targetsLabel")}
                             onChange={(e) => update(r.rowId, { targets: e.target.value })}
                             className={`${cell} w-36`}
                           />
@@ -405,7 +404,7 @@ export function ImportAudit({ onRun, running }: Props) {
                         <td className="p-2">
                           <div className="flex flex-wrap gap-1">
                             {r.updates.length === 0 && (
-                              <span className="text-[var(--text-muted)]">none</span>
+                              <span className="text-[var(--text-muted)]">{t("ia.none2")}</span>
                             )}
                             {r.updates.map((u, i) => (
                               <span
@@ -431,7 +430,7 @@ export function ImportAudit({ onRun, running }: Props) {
                                   : "border-[var(--border-strong)] text-[var(--text-secondary)]"
                               }`}
                             >
-                              {r.source === "ai" ? "AI" : "rules"} ·{" "}
+                              {r.source === "ai" ? "AI" : t("ia.rules")} ·{" "}
                               {Math.round(r.confidence * 100)}%
                             </span>
                           </div>
@@ -448,7 +447,7 @@ export function ImportAudit({ onRun, running }: Props) {
                           ))}
                           {err && (
                             <p className="mt-1 text-[11px] text-[var(--loss-text)]">
-                              Fix before running: {err}
+                              {t("ia.fixBefore")} {err}
                             </p>
                           )}
                         </td>
@@ -468,12 +467,10 @@ export function ImportAudit({ onRun, running }: Props) {
               className="pt-btn-primary w-full px-4 py-3 text-sm"
             >
               {running
-                ? "Running Audit..."
+                ? t("au.running")
                 : problems > 0
-                  ? `Fix ${problems} row${problems === 1 ? "" : "s"} to continue`
-                  : `Run audit on ${confirmed.signals.length} confirmed signal${
-                      confirmed.signals.length === 1 ? "" : "s"
-                    }`}
+                  ? t("ia.fixRows", { n: problems })
+                  : t("ia.runOn", { n: confirmed.signals.length })}
             </button>
           )}
         </>
