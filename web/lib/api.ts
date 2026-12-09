@@ -4,8 +4,15 @@ import analyzeFixture from "@/fixtures/analyze.json";
 import riskFixture from "@/fixtures/risk.json";
 import caseStudiesFixture from "@/fixtures/case-studies.json";
 import tokenSecurityFixture from "@/fixtures/token-security.json";
+import arenaFixture from "@/fixtures/arena.json";
 import type {
   AnalyzeResponse,
+  ArenaAgentDetailResponse,
+  ArenaEquityCurvesResponse,
+  ArenaFeedResponse,
+  ArenaMode,
+  ArenaOverviewResponse,
+  ArenaTradePayloadResponse,
   AuditRequest,
   AuditResponse,
   CaseStudiesResponse,
@@ -16,6 +23,12 @@ import type {
   RiskResponse,
   TokenSecurityResponse,
 } from "@/lib/types";
+import {
+  extractEquitySeries,
+  extractFeedSignals,
+  normalizeArenaAgentDetail,
+  normalizeArenaOverview,
+} from "@/lib/arena";
 import {
   BINANCE_ATTRIBUTION,
   COINGECKO_API_ATTRIBUTION,
@@ -462,4 +475,200 @@ export async function getCaseStudies(): Promise<CaseStudiesResponse> {
     return caseStudiesFixture as unknown as CaseStudiesResponse;
   }
   return fetchJson<CaseStudiesResponse>("/api/case-studies");
+}
+
+// ---------------------------------------------------------------------------
+// Agent Arena API client (arena-spec.md section 4.5)
+// ---------------------------------------------------------------------------
+
+interface ArenaFixtureRoot {
+  forward: {
+    overview: ArenaOverviewResponse;
+    equity_curves: ArenaEquityCurvesResponse;
+    feed: ArenaFeedResponse;
+  };
+  backtest: {
+    overview: ArenaOverviewResponse;
+    equity_curves: ArenaEquityCurvesResponse;
+    feed: ArenaFeedResponse;
+  };
+}
+
+function getArenaFixtureBundle(mode: ArenaMode) {
+  const root = arenaFixture as unknown as ArenaFixtureRoot;
+  return mode === "backtest" ? root.backtest : root.forward;
+}
+
+export async function getArenaOverview(
+  mode: ArenaMode = "forward",
+  options?: { useFixture?: boolean }
+): Promise<ArenaOverviewResponse> {
+  if (isFixtureMode() || options?.useFixture) {
+    return normalizeArenaOverview(getArenaFixtureBundle(mode).overview, mode);
+  }
+  const params = new URLSearchParams({ mode });
+  const raw = await fetchJson<unknown>(`/api/arena/overview?${params.toString()}`);
+  return normalizeArenaOverview(raw, mode);
+}
+
+export async function getArenaEquityCurves(
+  mode: ArenaMode = "forward",
+  options?: { useFixture?: boolean }
+): Promise<ArenaEquityCurvesResponse> {
+  if (isFixtureMode() || options?.useFixture) {
+    const raw = getArenaFixtureBundle(mode).equity_curves;
+    return {
+      ...raw,
+      mode,
+      series: extractEquitySeries(raw),
+    };
+  }
+  const params = new URLSearchParams({ mode });
+  const raw = await fetchJson<ArenaEquityCurvesResponse>(
+    `/api/arena/equity-curves?${params.toString()}`
+  );
+  return {
+    ...raw,
+    mode,
+    series: extractEquitySeries(raw),
+  };
+}
+
+export async function getArenaFeed(
+  query: {
+    mode?: ArenaMode;
+    agent?: string;
+    status?: string;
+    limit?: number;
+  } = {},
+  options?: { useFixture?: boolean }
+): Promise<ArenaFeedResponse> {
+  const mode: ArenaMode = query.mode ?? "forward";
+  const limit = query.limit ?? 50;
+
+  if (isFixtureMode() || options?.useFixture) {
+    const raw = getArenaFixtureBundle(mode).feed;
+    let signals = extractFeedSignals(raw);
+    if (query.agent) {
+      signals = signals.filter((s) => s.agent_slug === query.agent);
+    }
+    if (query.status) {
+      const wanted = query.status.toUpperCase();
+      signals = signals.filter((s) =>
+        wanted === "CLOSED"
+          ? s.status.startsWith("CLOSED")
+          : s.status.toUpperCase() === wanted
+      );
+    }
+    return {
+      ...raw,
+      mode,
+      signals: signals.slice(0, limit),
+      total: signals.length,
+    };
+  }
+
+  const params = new URLSearchParams({
+    mode,
+    limit: String(limit),
+  });
+  if (query.agent) params.set("agent", query.agent);
+  if (query.status) params.set("status", query.status);
+
+  const raw = await fetchJson<ArenaFeedResponse>(
+    `/api/arena/feed?${params.toString()}`
+  );
+  const signals = extractFeedSignals(raw);
+  return {
+    ...raw,
+    mode,
+    signals,
+    total: raw.total ?? signals.length,
+  };
+}
+
+export async function getArenaAgentDetail(
+  slug: string,
+  mode: ArenaMode = "forward",
+  options?: { useFixture?: boolean }
+): Promise<ArenaAgentDetailResponse> {
+  const cleanSlug = slug.trim();
+  if (isFixtureMode() || options?.useFixture) {
+    const forwardBundle = getArenaFixtureBundle("forward");
+    const backtestBundle = getArenaFixtureBundle("backtest");
+    const forwardRow = forwardBundle.overview.leaderboard.find(
+      (r) => r.slug === cleanSlug
+    );
+    const backtestRow = backtestBundle.overview.leaderboard.find(
+      (r) => r.slug === cleanSlug
+    );
+    const activeRow = mode === "backtest" ? backtestRow ?? forwardRow : forwardRow ?? backtestRow;
+    const signals = extractFeedSignals(getArenaFixtureBundle(mode).feed).filter(
+      (s) => s.agent_slug === cleanSlug
+    );
+    return normalizeArenaAgentDetail(
+      {
+        mode,
+        agent: activeRow ?? {
+          slug: cleanSlug,
+          name: cleanSlug,
+          style: "Perp Strategy",
+          guardrail_enabled: false,
+        },
+        forward: forwardRow ?? null,
+        backtest: backtestRow ?? null,
+        signals,
+        attributions: forwardBundle.overview.attributions,
+      },
+      cleanSlug
+    );
+  }
+
+  const params = new URLSearchParams({ mode });
+  const raw = await fetchJson<unknown>(
+    `/api/arena/agents/${encodeURIComponent(cleanSlug)}?${params.toString()}`
+  );
+  return normalizeArenaAgentDetail(raw, cleanSlug);
+}
+
+export async function getArenaTradePayload(
+  signalId: number | string,
+  options?: { useFixture?: boolean }
+): Promise<ArenaTradePayloadResponse | null> {
+  if (isFixtureMode() || options?.useFixture) {
+    const signals = extractFeedSignals(getArenaFixtureBundle("forward").feed);
+    const match = signals.find((s) => String(s.id) === String(signalId));
+    if (!match || match.entry_price === null || match.stop_loss === null) {
+      return null;
+    }
+    return {
+      signal_id: match.id,
+      symbol: match.symbol,
+      side: match.side,
+      entry: match.entry_price,
+      stop: match.stop_loss,
+      targets: match.targets,
+      leverage: match.leverage ?? 5,
+      risk_pct: match.risk_pct ?? 0.01,
+      venue: "pacifica",
+      hold_hours: 72,
+      agent_slug: match.agent_slug,
+      opened_at: match.opened_at,
+      attributions: [COINGECKO_API_ATTRIBUTION],
+    };
+  }
+
+  try {
+    return await fetchJson<ArenaTradePayloadResponse>(
+      `/api/arena/signals/${encodeURIComponent(String(signalId))}/trade-payload`
+    );
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 404 || err.status === 405 || err.status === 501)
+    ) {
+      return null;
+    }
+    throw err;
+  }
 }

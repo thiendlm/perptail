@@ -341,3 +341,191 @@ export interface CaseStudiesResponse {
   note: string;
   studies: CaseStudy[];
 }
+
+// ---------------------------------------------------------------------------
+// PerpTail Agent Arena contract (arena-spec.md section 4.5)
+// ---------------------------------------------------------------------------
+
+export type ArenaMode = "forward" | "backtest";
+
+export type ArenaSignalStatus =
+  | "OPEN"
+  | "BLOCKED"
+  | "CLOSED_TP"
+  | "CLOSED_SL"
+  | "EXPIRED"
+  | "HOLD"
+  | (string & {});
+
+export interface ArenaCoinGeckoSource {
+  endpoint: string;
+  fetched_at_utc?: string | null;
+  metrics?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface ArenaGuardrailReason {
+  id?: string;
+  check_id?: string;
+  hard?: boolean;
+  message: string;
+}
+
+export interface ArenaLeaderboardRow {
+  slug: string;
+  name: string;
+  style: string;
+  description?: string | null;
+  guardrail_enabled: boolean;
+  equity_usd: number;
+  initial_capital?: number;
+  net_r: number;
+  pnl_pct: number;
+  tp1_hit_rate: number | null;
+  win_rate_net: number | null;
+  max_drawdown_r: number | null;
+  sharpe?: number | null;
+  trades_count: number;
+  closed_trades_count?: number;
+  open_positions_count?: number;
+  blocked_count: number;
+  small_sample?: boolean;
+}
+
+export interface ArenaOverviewResponse {
+  mode?: ArenaMode;
+  active_agents: number;
+  live_since_utc: string | null;
+  live_uptime_hours: number | null;
+  total_signals: number;
+  blocked_count: number;
+  estimated_risk_saved_pct: number;
+  onchain_proofs_count: number;
+  last_run_at: string | null;
+  small_sample?: boolean;
+  note?: string | null;
+  leaderboard: ArenaLeaderboardRow[];
+  attribution?: Attribution;
+  attributions?: Attribution[];
+}
+
+export interface ArenaEquityPoint {
+  t: string;
+  equity_usd: number;
+  cumulative_r: number;
+  drawdown_r?: number | null;
+}
+
+export interface ArenaEquitySeries {
+  slug: string;
+  name: string;
+  guardrail_enabled: boolean;
+  points: ArenaEquityPoint[];
+}
+
+export interface ArenaEquityCurvesResponse {
+  mode?: ArenaMode;
+  series?: ArenaEquitySeries[];
+  curves?: ArenaEquitySeries[];
+  agents?: ArenaEquitySeries[];
+  attribution?: Attribution;
+  attributions?: Attribution[];
+}
+
+export interface ArenaSignalItem {
+  id: number | string;
+  agent_id?: number;
+  agent_slug: string;
+  agent_name?: string;
+  guardrail_enabled?: boolean;
+  mode: ArenaMode;
+  symbol: string;
+  side: TradeSide;
+  status: ArenaSignalStatus;
+  entry_price: number | null;
+  entry_edges?: number[] | null;
+  stop_loss: number | null;
+  targets: number[];
+  tp_split?: number[] | null;
+  leverage?: number | null;
+  risk_pct?: number | null;
+  position_size_usd?: number | null;
+  guardrail_passed: boolean;
+  guardrail_reasons?: Array<ArenaGuardrailReason | string> | null;
+  estimated_risk_saved_pct?: number | null;
+  coingecko_sources?: ArenaCoinGeckoSource[] | null;
+  ai_decision?: "APPROVE" | "REJECT" | "REDUCE_SIZE" | "BYPASSED" | (string & {}) | null;
+  ai_rationale?: string | null;
+  canonical_payload_json?: string | null;
+  proof_hash?: string | null;
+  solana_tx_sig?: string | null;
+  realized_r?: number | null;
+  realized_pnl_usd?: number | null;
+  fees_r?: number | null;
+  funding_r?: number | null;
+  opened_at: string;
+  closed_at?: string | null;
+}
+
+export interface ArenaFeedResponse {
+  mode?: ArenaMode;
+  signals?: ArenaSignalItem[];
+  items?: ArenaSignalItem[];
+  total?: number;
+  attribution?: Attribution;
+  attributions?: Attribution[];
+}
+
+export interface ArenaAgentKpi {
+  equity_usd: number;
+  net_r: number;
+  pnl_pct: number;
+  tp1_hit_rate: number | null;
+  win_rate_net: number | null;
+  max_drawdown_r: number | null;
+  sharpe?: number | null;
+  trades_count: number;
+  blocked_count: number;
+  small_sample?: boolean;
+}
+
+export interface ArenaAgentInfo {
+  slug: string;
+  name: string;
+  style: string;
+  description?: string | null;
+  guardrail_enabled: boolean;
+  initial_capital?: number;
+  strategy_config?: Record<string, unknown> | null;
+}
+
+export interface ArenaAgentDetailResponse {
+  mode?: ArenaMode;
+  agent: ArenaAgentInfo;
+  backtest?: ArenaAgentKpi | null;
+  forward?: ArenaAgentKpi | null;
+  comparison?: {
+    backtest?: ArenaAgentKpi | null;
+    forward?: ArenaAgentKpi | null;
+  } | null;
+  signals: ArenaSignalItem[];
+  attribution?: Attribution;
+  attributions?: Attribution[];
+}
+
+export interface ArenaTradePayloadResponse {
+  signal_id?: number | string;
+  symbol: string;
+  side: TradeSide;
+  entry: number;
+  stop: number;
+  targets: number[];
+  leverage?: number | null;
+  risk_pct?: number | null;
+  venue?: string | null;
+  hold_hours?: number | null;
+  agent_slug?: string | null;
+  opened_at?: string | null;
+  attribution?: Attribution;
+  attributions?: Attribution[];
+}
