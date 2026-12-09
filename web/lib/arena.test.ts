@@ -10,12 +10,19 @@ import {
   SMALL_SAMPLE_THRESHOLD,
   buildArenaTradeHref,
   buildSolanaDevnetTxUrl,
+  buildSolscanDevnetTxUrl,
   canSendSignalToTrade,
+  describeAiGateSource,
+  describeArenaDataSource,
   describeBlockedCounterfactual,
   extractEquitySeries,
   extractFeedSignals,
+  formatAdverseSelectionSummary,
+  formatMarkoutR,
   formatSignedPctPoints,
   formatUptimeHours,
+  formatUtcHourMinute,
+  getMarkoutTone,
   isSmallSample,
   isSolanaSpotCandleSignal,
   normalizeArenaAgentDetail,
@@ -24,6 +31,7 @@ import {
   normalizeCoinGeckoSources,
   normalizeGuardrailReasons,
   normalizePnlPct,
+  sortAgentSignalsChronologically,
 } from "./arena.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -356,6 +364,221 @@ test("web/fixtures/arena.json canonical payloads match their SHA-256 proof hashe
         (sig.coingecko_sources?.length ?? 0) > 0,
         `Missing coingecko_sources on fixture signal #${sig.id}`
       );
+    }
+  }
+});
+
+test("markout formatting, tone classification, and adverse selection summary", () => {
+  assert.equal(formatMarkoutR(0.123, 2), "+0.12R");
+  assert.equal(formatMarkoutR(-0.087, 2), "-0.09R");
+  assert.equal(formatMarkoutR(0, 2), "0.00R");
+  assert.equal(formatMarkoutR(null, 2), "—");
+  assert.equal(formatMarkoutR(undefined, 2), "—");
+
+  assert.equal(getMarkoutTone(0.05), "positive");
+  assert.equal(getMarkoutTone(-0.01), "negative");
+  assert.equal(getMarkoutTone(0), "neutral");
+  assert.equal(getMarkoutTone(null), "missing");
+
+  const highAdv = formatAdverseSelectionSummary(0.612);
+  assert.equal(highAdv.pctLabel, "61%");
+  assert.equal(
+    highAdv.caption,
+    "61% of fills moved against the trade within the first hour"
+  );
+  assert.equal(highAdv.elevated, true);
+
+  const lowAdv = formatAdverseSelectionSummary(0.42);
+  assert.equal(lowAdv.pctLabel, "42%");
+  assert.equal(lowAdv.elevated, false);
+
+  const missingAdv = formatAdverseSelectionSummary(null);
+  assert.equal(missingAdv.pctLabel, "—");
+  assert.equal(missingAdv.caption, null);
+});
+
+test("describeArenaDataSource resolves live pill, recorded snapshot badge, and demo fixture fallback", () => {
+  assert.equal(formatUtcHourMinute("2026-12-09T14:35:59Z"), "14:35 UTC");
+  assert.equal(formatUtcHourMinute(null), null);
+
+  const live = describeArenaDataSource({
+    liveReachable: true,
+    lastRunAt: "2026-12-09T14:35:59Z",
+    fixtureMeta: { snapshot_mode: "recorded_snapshot" },
+  });
+  assert.equal(live.kind, "live");
+  assert.equal(live.label, "LIVE SHADOW-MODE · Last sync 14:35 UTC");
+
+  const snapshot = describeArenaDataSource({
+    liveReachable: false,
+    lastRunAt: null,
+    fixtureMeta: {
+      snapshot_mode: "recorded_snapshot",
+      snapshot_generated_at_utc: "2026-12-09T14:00:00Z",
+      provenance_note: "Exported from live Arena SQLite DB on 2026-12-09.",
+    },
+  });
+  assert.equal(snapshot.kind, "recorded_snapshot");
+  assert.equal(
+    snapshot.label,
+    "RECORDED SNAPSHOT · Captured 2026-12-09 14:00 UTC"
+  );
+  assert.equal(
+    snapshot.tooltip,
+    "Exported from live Arena SQLite DB on 2026-12-09."
+  );
+
+  const demo = describeArenaDataSource({
+    liveReachable: false,
+    lastRunAt: null,
+    fixtureMeta: { note: "DEMO FIXTURE" },
+  });
+  assert.equal(demo.kind, "demo_fixture");
+  assert.equal(demo.label, "[ DEMO FIXTURE ]");
+});
+
+test("normalizers preserve markout, adverse selection, and solscan devnet fields", () => {
+  const sig = normalizeArenaSignal({
+    id: 42,
+    agent_slug: "confluence-raw",
+    symbol: "SOL",
+    side: "long",
+    status: "CLOSED_TP",
+    guardrail_passed: false,
+    unfiltered: true,
+    markout_15m_r: 0.15,
+    markout_1h_r: -0.25,
+    markout_4h_r: null,
+    solana_tx_sig: "26fqMdVb697MMrfPwQMYg",
+    solscan_url: "https://solscan.io/tx/26fqMdVb697MMrfPwQMYg?cluster=devnet",
+    opened_at: "2026-12-09T10:00:00Z",
+  });
+  assert.equal(sig.markout_15m_r, 0.15);
+  assert.equal(sig.markout_1h_r, -0.25);
+  assert.equal(sig.markout_4h_r, null);
+  assert.equal(sig.unfiltered, true);
+  assert.equal(
+    buildSolscanDevnetTxUrl(sig.solana_tx_sig!, sig.solscan_url),
+    "https://solscan.io/tx/26fqMdVb697MMrfPwQMYg?cluster=devnet"
+  );
+  // Ignores non-devnet URLs and enforces cluster=devnet
+  assert.equal(
+    buildSolscanDevnetTxUrl("abc123", "https://solscan.io/tx/abc123"),
+    "https://solscan.io/tx/abc123?cluster=devnet"
+  );
+
+  const ov = normalizeArenaOverview({
+    leaderboard: [
+      {
+        slug: "confluence-guarded",
+        name: "Confluence HTF + AI",
+        guardrail_enabled: true,
+        equity_usd: 10000,
+        net_r: 0,
+        pnl_pct: 0,
+        trades_count: 35,
+        blocked_count: 2,
+        avg_markout_15m_r: 0.05,
+        avg_markout_1h_r: -0.02,
+        avg_markout_4h_r: 0.18,
+        adverse_selection_rate_1h: 0.54,
+      },
+    ],
+  });
+  assert.equal(ov.leaderboard[0]?.avg_markout_15m_r, 0.05);
+  assert.equal(ov.leaderboard[0]?.avg_markout_1h_r, -0.02);
+  assert.equal(ov.leaderboard[0]?.avg_markout_4h_r, 0.18);
+  assert.equal(ov.leaderboard[0]?.adverse_selection_rate_1h, 0.54);
+});
+
+test("describeAiGateSource and sortAgentSignalsChronologically handle replay ordering", () => {
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: "gemini-2.5-flash",
+      ai_fallback: false,
+    }),
+    { label: "AI model · gemini-2.5-flash", tone: "ai" }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: null,
+      ai_fallback: true,
+    }),
+    { label: "Deterministic fallback", tone: "fallback" }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "BYPASSED",
+      ai_model: null,
+      ai_fallback: false,
+    }),
+    { label: "Bypassed (no AI gate)", tone: "bypassed" }
+  );
+
+  const s1 = normalizeArenaSignal({
+    id: 3,
+    agent_slug: "a",
+    symbol: "SOL",
+    side: "long",
+    status: "OPEN",
+    opened_at: "2026-12-09T12:00:00Z",
+  });
+  const s2 = normalizeArenaSignal({
+    id: 1,
+    agent_slug: "a",
+    symbol: "BTC",
+    side: "short",
+    status: "CLOSED_TP",
+    opened_at: "2026-12-09T08:00:00Z",
+  });
+  const s3 = normalizeArenaSignal({
+    id: 2,
+    agent_slug: "a",
+    symbol: "ETH",
+    side: "long",
+    status: "BLOCKED",
+    opened_at: "2026-12-09T10:00:00Z",
+  });
+
+  const sorted = sortAgentSignalsChronologically([s1, s2, s3]);
+  assert.deepEqual(
+    sorted.map((s) => s.id),
+    [1, 2, 3]
+  );
+});
+
+test("real recorded snapshot in web/fixtures/arena.json resolves RECORDED SNAPSHOT badge and agent details", () => {
+  const fixturePath = join(__dirname, "..", "fixtures", "arena.json");
+  const raw = JSON.parse(readFileSync(fixturePath, "utf8")) as {
+    snapshot_mode?: string;
+    snapshot_generated_at_utc?: string;
+    provenance_note?: string;
+    agents?: Record<string, Record<string, unknown>>;
+  };
+
+  const badge = describeArenaDataSource({
+    liveReachable: false,
+    lastRunAt: null,
+    fixtureMeta: {
+      snapshot_mode: raw.snapshot_mode ?? null,
+      snapshot_generated_at_utc: raw.snapshot_generated_at_utc ?? null,
+      provenance_note: raw.provenance_note ?? null,
+    },
+  });
+  assert.equal(badge.kind, "recorded_snapshot");
+  assert.ok(badge.label.startsWith("RECORDED SNAPSHOT · Captured "));
+  assert.equal(badge.tooltip, raw.provenance_note);
+
+  assert.ok(raw.agents && Object.keys(raw.agents).length === 5);
+  for (const [slug, perMode] of Object.entries(raw.agents)) {
+    for (const mode of ["forward", "backtest"]) {
+      const detail = normalizeArenaAgentDetail(perMode[mode], slug);
+      assert.equal(detail.agent.slug, slug);
+      assert.ok(detail.signals.length > 0, `${slug} (${mode}) has recorded trades`);
+      const ordered = sortAgentSignalsChronologically(detail.signals);
+      assert.equal(ordered.length, detail.signals.length);
     }
   }
 });
