@@ -6,10 +6,10 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -25,6 +25,9 @@ from perptail.coingecko import CoinGecko
 from perptail.config import REPO_ROOT, setting
 from perptail.funding_intervals import VenueIntervals
 from perptail.http import UpstreamError
+from perptail.importer.ai import Gate, gate_from_env
+from perptail.importer.service import MAX_UPLOAD_BYTES, run_import
+from perptail.importer.telegram import ImportFormatError
 from perptail.monitor import MIN_OI_USD, MIN_VOL_USD, Monitor
 from perptail.ratelimit import TokenBucketLimiter, client_ip, limiter_from_env
 from perptail.risk import VENUE_RULES, RiskRequest, assess, hourly_funding
@@ -65,6 +68,7 @@ def create_app(
     services: Services | None = None,
     *,
     limiter: TokenBucketLimiter | None = None,
+    ai_gate: Gate | None = None,
 ) -> FastAPI:
     """Build the app. Services are created lazily so importing never needs a key."""
     app = FastAPI(title="PerpTail API", version=__version__)
@@ -123,6 +127,29 @@ def create_app(
                for row in rows["rows"] for v in row["venues"]):
             sources.add("venue-api")
         return with_attributions(rows, sources)
+
+    @app.post("/api/audit/import")
+    def audit_import(
+        request: Request,
+        file: Annotated[UploadFile | None, File()] = None,
+        text: Annotated[str | None, Form()] = None,
+        timezone: Annotated[str | None, Form()] = None,
+        chat_id: Annotated[str | None, Form()] = None,
+        sender_id: Annotated[str | None, Form()] = None,
+        use_ai: Annotated[bool, Form()] = True,
+    ) -> dict[str, Any]:
+        """Normalize a Telegram export or pasted text into rows to confirm (nothing stored)."""
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > MAX_UPLOAD_BYTES + 100_000:
+            raise HTTPException(413, f"file too large (max {MAX_UPLOAD_BYTES // 1_000_000} MB)")
+        data = file.file.read(MAX_UPLOAD_BYTES + 1) if file is not None else None
+        if data is not None and len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, f"file too large (max {MAX_UPLOAD_BYTES // 1_000_000} MB)")
+        try:
+            return run_import(data, text, timezone, chat_id, sender_id,
+                              ai_gate if use_ai else None)
+        except ImportFormatError as error:
+            raise HTTPException(422, str(error)) from None
 
     @app.post("/api/audit")
     def audit(body: AuditRequest) -> dict[str, Any]:
@@ -232,7 +259,7 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(ai_gate=gate_from_env())
 
 
 def main() -> None:
