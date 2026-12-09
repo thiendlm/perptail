@@ -26,11 +26,12 @@ import type {
 } from "@/lib/types";
 import {
   SMALL_SAMPLE_THRESHOLD,
-  SOLANA_SPOT_CANDLE_CAVEAT,
   describeBlockedCounterfactual,
   formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
+  orderSeriesByLeaderboard,
+  sortLeaderboard,
 } from "@/lib/arena";
 import {
   formatPct,
@@ -184,8 +185,12 @@ export default function HomePage() {
   }, []);
 
   const leaderboard = useMemo(
-    () => arenaOverview?.leaderboard ?? [],
+    () => sortLeaderboard(arenaOverview?.leaderboard ?? []),
     [arenaOverview?.leaderboard]
+  );
+  const orderedSeries = useMemo(
+    () => orderSeriesByLeaderboard(arenaSeries, leaderboard),
+    [arenaSeries, leaderboard]
   );
   const tradesBySlug = useMemo(() => {
     const map: Record<string, number> = {};
@@ -212,26 +217,19 @@ export default function HomePage() {
   const marketScan = indicatorB?.market_scan;
 
   return (
-    <div className="space-y-14 sm:space-y-20">
+    <div className="space-y-12 sm:space-y-16">
       {/* Hero section — Classified Broadsheet × Encrypted Terminal */}
-      <section className="pt-2 sm:pt-6">
-        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
-          <span className="pt-stamp">
-            {tr("h.stamp")}
-          </span>
-          <span className="pt-stamp shrink-0">A 01</span>
-        </div>
-
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+      <section className="pt-2 sm:pt-4">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-8">
-            <h1 className="pt-display text-[44px] leading-[0.96] tracking-[-0.03em] sm:text-[64px] lg:text-[82px]">
+            <h1 className="pt-display text-[42px] leading-[0.98] tracking-[-0.03em] sm:text-[62px] lg:text-[78px]">
               {tr("h.h1a")}{" "}
               <em className="pt-accent-word">{tr("h.h1b")}</em>{tr("h.h1c")}
             </h1>
           </div>
 
           <div className="space-y-6 lg:col-span-4 lg:pb-1">
-            <p className="text-[15px] leading-[1.6] text-[var(--text-body)]">
+            <p className="max-w-[52ch] text-[15px] leading-[1.6] text-[var(--text-body)]">
               {tr("h.lead")}
             </p>
 
@@ -259,27 +257,20 @@ export default function HomePage() {
 
       {/* Lead section: Live Agent Arena (live, regenerable numbers) */}
       <section className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="pt-stamp">
-              {tr("h.liveStamp")}
-            </span>
-            {arenaOverview?.live_since_utc && (
-              <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                {tr("h.liveSince", { time: formatUtcTime(arenaOverview.live_since_utc) })}
-              </span>
-            )}
-          </div>
-          <span className="pt-stamp shrink-0">A 02</span>
-        </div>
-
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {arenaOverview?.live_since_utc && (
+                <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                  {tr("h.liveSince", { time: formatUtcTime(arenaOverview.live_since_utc) })}
+                </span>
+              )}
+            </div>
             <h2 className="pt-display text-[32px] leading-[1.08] sm:text-[42px]">
               {tr("a.h1a")} <em className="pt-accent-word">{tr("a.h1b")}</em> {tr("a.h1c")}
             </h2>
-            <p className="mt-2 max-w-2xl text-sm text-[var(--text-secondary)]">
+            <p className="mt-2 max-w-[65ch] text-sm text-[var(--text-secondary)]">
               {tr("h.figures")}
             </p>
           </div>
@@ -293,7 +284,7 @@ export default function HomePage() {
                 type="button"
                 onClick={() => setArenaMode("forward")}
                 aria-pressed={arenaMode === "forward"}
-                className={`px-2.5 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
                   arenaMode === "forward"
                     ? "bg-[var(--accent-strong)] text-black"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -305,7 +296,7 @@ export default function HomePage() {
                 type="button"
                 onClick={() => setArenaMode("backtest")}
                 aria-pressed={arenaMode === "backtest"}
-                className={`px-2.5 py-1.5 font-sans text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 font-sans text-xs font-semibold transition-colors ${
                   arenaMode === "backtest"
                     ? "bg-[var(--accent-strong)] text-black"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -373,23 +364,23 @@ export default function HomePage() {
         {/* Compact Arena KPI strip (Blocked card headlines counterfactual R) */}
         <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-12">
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
-            <div className="pt-stamp">{tr("h.activeAgents")}</div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+            <div className="text-xs text-[var(--text-secondary)]">{tr("h.activeAgents")}</div>
+            <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.active_agents ?? 5}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 font-mono text-xs text-[var(--text-muted)]">
               {tr("h.onOff")}
             </div>
           </div>
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-3">
-            <div className="pt-stamp">{tr("h.uptime")}</div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+            <div className="text-xs text-[var(--text-secondary)]">{tr("h.uptime")}</div>
+            <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
               {arenaLoading
                 ? "…"
                 : formatUptimeHours(arenaOverview?.live_uptime_hours ?? null)}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 font-mono text-xs text-[var(--text-muted)]">
               {arenaOverview?.live_since_utc
                 ? tr("h.since", { time: formatShortDate(arenaOverview.live_since_utc) })
                 : arenaMode === "backtest"
@@ -400,7 +391,7 @@ export default function HomePage() {
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 sm:col-span-2 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="pt-stamp">
+              <span className="text-xs text-[var(--text-secondary)]">
                 {tr("h.blockedCf")}
               </span>
               {!arenaLoading && blockedDisplay.counterfactualLabel && (
@@ -422,7 +413,7 @@ export default function HomePage() {
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+              <span className="font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
                 {arenaLoading ? "…" : blockedDisplay.blockedCount}
                 <span className="ml-1.5 text-sm font-normal text-[var(--text-secondary)]">
                   {tr("im.blocked")}
@@ -448,7 +439,7 @@ export default function HomePage() {
               )}
             </div>
 
-            <p className="mt-1 text-[11px] leading-snug text-[var(--text-body)]">
+            <p className="mt-1.5 text-xs leading-snug text-[var(--text-body)]">
               {arenaLoading
                 ? tr("im.evaluating")
                 : blockedDisplay.summary}
@@ -457,7 +448,7 @@ export default function HomePage() {
             {!arenaLoading && blockedDisplay.riskAtStakePct !== null && (
               <div
                 title={blockedDisplay.riskAtStakeBasis ?? undefined}
-                className="mt-1 font-mono text-[10px] text-[var(--text-muted)]"
+                className="mt-1 font-mono text-xs text-[var(--text-muted)]"
               >
                 {tr("h.riskAtStake", { pct: blockedDisplay.riskAtStakePct.toFixed(1) })}{" "}
                 <span className="font-sans">
@@ -468,25 +459,25 @@ export default function HomePage() {
           </div>
 
           <div className="bg-[var(--bg-surface)] px-4 py-3.5 lg:col-span-2">
-            <div className="pt-stamp">{tr("h.proofs")}</div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
+            <div className="text-xs text-[var(--text-secondary)]">{tr("h.proofs")}</div>
+            <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
               {arenaLoading ? "…" : arenaOverview?.onchain_proofs_count ?? 0}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+            <div className="mt-1 font-mono text-xs text-[var(--text-muted)]">
               {tr("h.memoTxs")}
             </div>
           </div>
         </div>
 
         {!arenaLoading && hasSmallSample && (
-          <div
+          <p
             role="status"
-            className="flex items-center gap-2 border border-[var(--warn-border)] bg-[var(--warn-bg)] px-4 py-2 text-xs text-[var(--warn-text)]"
+            className="flex items-start gap-2 border-l-2 border-[var(--warn)] pl-3 text-xs text-[var(--warn-text)]"
           >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              <strong className="font-mono uppercase">
-                {tr("ss.title", { t: SMALL_SAMPLE_THRESHOLD })}:
+              <strong className="font-semibold">
+                {tr("ss.title", { t: SMALL_SAMPLE_THRESHOLD })}.
               </strong>{" "}
               {tr("h.smallA")}{" "}
               <Link href="/arena" className="underline hover:text-[var(--accent)]">
@@ -494,29 +485,30 @@ export default function HomePage() {
               </Link>{" "}
               {tr("h.smallB")}
             </span>
-          </div>
+          </p>
         )}
 
-        {/* Live Equity Curve + Leaderboard Preview */}
-        {arenaSeries.length > 0 && (
+        {/* Live Equity Curve + Ranked Leaderboard Preview */}
+        {orderedSeries.length > 0 && (
           <div className="pt-card p-4 sm:p-5">
-            <ArenaEquityChart series={arenaSeries} tradesBySlug={tradesBySlug} />
+            <ArenaEquityChart series={orderedSeries} tradesBySlug={tradesBySlug} />
           </div>
         )}
 
         {leaderboard.length > 0 && (
           <div className="pt-card">
             <div className="pt-scroll overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[680px] border-collapse text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                    <th className="px-4 py-2.5 font-medium">{tr("th.agent")}</th>
+                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
+                    <th className="w-11 py-2.5 pl-4 pr-1 font-medium">#</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("th.agent")}</th>
                     <th className="px-3 py-2.5 font-medium">{tr("th.guardrail")}</th>
                     <th className="px-3 py-2.5 text-right font-medium">
                       {tr("th.equity")}
                     </th>
-                    <th className="px-3 py-2.5 text-right font-medium">
-                      {tr("th.netR")}
+                    <th className="px-3 py-2.5 text-right font-medium text-[var(--accent)]">
+                      {tr("th.netR")} ↓
                     </th>
                     <th className="px-3 py-2.5 text-right font-medium">PnL</th>
                     <th className="px-3 py-2.5 text-right font-medium">
@@ -528,27 +520,45 @@ export default function HomePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {leaderboard.map((row) => {
+                  {leaderboard.map((row, idx) => {
+                    const rank = idx + 1;
+                    const isTop = rank === 1;
                     const small = isSmallSample(
                       row.trades_count,
                       row.small_sample
                     );
                     return (
-                      <tr key={row.slug} className="hover:bg-[var(--bg-surface-2)]">
-                        <td className="px-4 py-2.5">
+                      <tr
+                        key={row.slug}
+                        className={`hover:bg-[var(--bg-surface-2)] ${
+                          isTop ? "bg-[var(--accent-bg)]" : ""
+                        }`}
+                      >
+                        <td className="py-2.5 pl-4 pr-1 font-mono text-xs tabular-nums">
+                          <span
+                            className={
+                              isTop
+                                ? "font-semibold text-[var(--accent)]"
+                                : "text-[var(--text-muted)]"
+                            }
+                          >
+                            #{rank}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5">
                           <Link
                             href="/arena"
-                            className="font-serif text-[15px] text-[var(--text-primary)] hover:text-[var(--accent)]"
+                            className="font-medium text-[var(--text-primary)] hover:text-[var(--accent)]"
                           >
                             {row.name}
                           </Link>
                         </td>
                         <td className="px-3 py-2.5">
                           <span
-                            className={`pt-pill border ${
+                            className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-0.5 font-mono text-xs font-medium ${
                               row.guardrail_enabled
-                                ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
-                                : "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
+                                ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+                                : "bg-[var(--loss-bg)] text-[var(--loss-text)]"
                             }`}
                           >
                             {row.guardrail_enabled ? (
@@ -575,7 +585,7 @@ export default function HomePage() {
                           }`}
                         >
                           <span>{formatR(row.net_r, 2)}</span>
-                          <span className="ml-1.5 text-[10px] font-normal text-[var(--text-muted)]">
+                          <span className={`ml-1.5 text-xs font-normal ${isTop ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
                             n={row.trades_count}
                           </span>
                         </td>
@@ -598,8 +608,8 @@ export default function HomePage() {
                             {row.blocked_count}
                           </span>
                           {small && (
-                            <span className="ml-1.5 rounded-[2px] border border-[var(--warn-border)] bg-[var(--warn-bg)] px-1 py-0.5 text-[9px] uppercase text-[var(--warn-text)]">
-                              n&lt;30
+                            <span className="ml-1.5 rounded-[2px] bg-[var(--warn-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warn-text)]">
+                              {tr("th.sampleChip")}
                             </span>
                           )}
                         </td>
@@ -609,15 +619,15 @@ export default function HomePage() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex items-start gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span>{SOLANA_SPOT_CANDLE_CAVEAT}</span>
+              <span>{tr("a.spotCaveat")}</span>
             </div>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-          <p>
+          <p className="max-w-[65ch]">
             {tr("h.regen")}{" "}
             <code className="font-mono">api/src/perptail/arena/</code>.
           </p>
@@ -626,11 +636,10 @@ export default function HomePage() {
       </section>
 
       {/* Five-terminal PerpTail workflow index */}
-      <section className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-8">
-          <span className="pt-stamp">{tr("h.workflow")}</span>
-          <span className="pt-stamp">A 03</span>
-        </div>
+      <section className="space-y-5 border-t border-[var(--border-subtle)] pt-8">
+        <h2 className="font-serif text-2xl font-normal text-[var(--text-primary)]">
+          {tr("h.workflow")}
+        </h2>
 
         <div className="grid grid-cols-1 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-5">
           {WORKFLOW_MODULES.map((mod) => (
@@ -641,19 +650,19 @@ export default function HomePage() {
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="pt-stamp">{tr(mod.stamp)}</span>
+                  <span className="text-xs font-medium text-[var(--text-muted)]">{tr(mod.stamp)}</span>
                   <span className="font-mono text-xs text-[var(--text-muted)]">
                     {mod.index}
                   </span>
                 </div>
-                <h3 className="mt-4 font-serif text-xl font-normal text-[var(--text-primary)] transition-colors duration-150 group-hover:text-[var(--accent)]">
+                <h3 className="mt-3 font-serif text-xl font-normal text-[var(--text-primary)] transition-colors duration-150 group-hover:text-[var(--accent)]">
                   {tr(mod.title)}
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {tr(mod.desc)}
                 </p>
               </div>
-              <div className="mt-5 font-sans text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
+              <div className="mt-5 font-sans text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
                 {tr(mod.cta)}
               </div>
             </Link>
@@ -662,23 +671,15 @@ export default function HomePage() {
       </section>
 
       {/* Historical Case Studies — kept lower and clearly labelled */}
-      <section className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-8">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="pt-stamp">{tr("h.ledger")}</span>
-            <span className="pt-pill border border-[var(--border-strong)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]">
-              {tr("h.aggregated")}
-            </span>
-          </div>
-          <span className="pt-stamp shrink-0">A 04</span>
-        </div>
-
+      <section className="space-y-5 border-t border-[var(--border-subtle)] pt-8">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <h2 className="pt-display text-[28px] leading-[1.08] sm:text-[36px]">
-            {tr("h.whyA")}{" "}
-            <em className="pt-accent-word">{tr("h.whyB")}</em> {tr("h.whyC")}
-          </h2>
-          <p className="max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
+          <div>
+            <h2 className="pt-display text-[28px] leading-[1.08] sm:text-[36px]">
+              {tr("h.whyA")}{" "}
+              <em className="pt-accent-word">{tr("h.whyB")}</em> {tr("h.whyC")}
+            </h2>
+          </div>
+          <p className="max-w-[52ch] text-xs leading-relaxed text-[var(--text-secondary)]">
             {tr("h.whyNote")}
           </p>
         </div>
@@ -698,7 +699,7 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">{tr("h.paidB")}</span>
+                <span className="text-xs font-medium text-[var(--text-muted)]">{tr("h.paidB")}</span>
                 {indicatorB?.real.inflation_x !== undefined && (
                   <span className="pt-pill border border-[var(--warn-border)] text-[var(--warn-text)]">
                     {tr("au.inflatedX", { x: indicatorB.real.inflation_x.toFixed(1) })}
@@ -706,7 +707,7 @@ export default function HomePage() {
                 )}
               </div>
 
-              <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+              <div className="mt-4 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
                   <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : indicatorB ? (
@@ -735,7 +736,7 @@ export default function HomePage() {
             </div>
 
             {indicatorB && (
-              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 {tr("h.realAvg", { r: formatR(indicatorB.real.r_per_trade, 3), wr: formatPct(indicatorB.real.win_rate_net, 1) })}
               </div>
             )}
@@ -745,13 +746,13 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">{tr("h.callerA")}</span>
+                <span className="text-xs font-medium text-[var(--text-muted)]">{tr("h.callerA")}</span>
                 <span className="pt-pill border border-[var(--loss-border)] text-[var(--loss-text)]">
                   {tr("au.losing")}
                 </span>
               </div>
 
-              <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+              <div className="mt-4 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
                   <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : callerA ? (
@@ -778,14 +779,14 @@ export default function HomePage() {
                   : tr("h.waitLedger")}
               </p>
               {callerA?.notes?.[0] && (
-                <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
                   {callerA.notes[0]}
                 </p>
               )}
             </div>
 
             {callerA && (
-              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 {tr("h.tp1Before", { a: formatPct(callerA.real.tp1_before_sl_rate, 1), b: formatPct(callerA.real.win_rate_net, 1) })}
               </div>
             )}
@@ -795,13 +796,13 @@ export default function HomePage() {
           <article className="flex flex-col justify-between bg-[var(--bg-surface)] p-6">
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="pt-stamp">{tr("h.scan")}</span>
+                <span className="text-xs font-medium text-[var(--text-muted)]">{tr("h.scan")}</span>
                 <span className="pt-pill border border-[var(--border-strong)] text-[var(--text-secondary)]">
                   {tr("h.baseline")}
                 </span>
               </div>
 
-              <div className="mt-5 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+              <div className="mt-4 font-mono text-2xl font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
                 {caseLoading ? (
                   <span className="text-[var(--text-muted)]">{tr("c.loading")}</span>
                 ) : marketScan ? (
@@ -830,7 +831,7 @@ export default function HomePage() {
             </div>
 
             {marketScan && (
-              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+              <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                 {tr("h.maxDd", { v: marketScan.max_drawdown_r.toFixed(1) })}
               </div>
             )}
@@ -838,7 +839,7 @@ export default function HomePage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-          <p className="max-w-3xl">
+          <p className="max-w-[65ch]">
             {tr("h.aggregated")}.{" "}
             {caseStudies?.note ?? tr("h.anonNote")}
           </p>

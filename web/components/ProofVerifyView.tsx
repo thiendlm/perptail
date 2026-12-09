@@ -211,10 +211,10 @@ export function ProofVerifyView({
     onchainSha256!.toLowerCase() === computedHash!.toLowerCase();
 
   return (
-    <div className="mt-4 border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-        <span className="pt-stamp">{t("pv.stamp")}</span>
-        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+    <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-[var(--text-primary)]">{t("pv.stamp")}</span>
+        <span className="font-mono text-xs text-[var(--text-muted)]">
           {t("pv.refetch")}
         </span>
       </div>
@@ -389,7 +389,7 @@ export function ProofVerifyView({
               )}
 
               <label className="block">
-                <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                <span className="text-xs text-[var(--text-secondary)]">
                   {t("pv.optional")}
                 </span>
                 <textarea
@@ -397,7 +397,7 @@ export function ProofVerifyView({
                   value={manualJson}
                   onChange={(e) => void handleManualJsonChange(e.target.value)}
                   placeholder={t("pv.jsonPh")}
-                  className="pt-input mt-1 w-full font-mono text-[11px]"
+                  className="pt-input mt-1 w-full font-mono text-xs"
                 />
               </label>
             </div>

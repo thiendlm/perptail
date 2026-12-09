@@ -88,13 +88,13 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="min-w-0">
-            <span className="pt-stamp inline-flex items-center gap-1.5 text-[var(--accent)]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)]">
               <ShieldCheck className="h-3.5 w-3.5" />
               {t("ap.stamp")}
             </span>
             <h2
               id="arena-proof-title"
-              className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]"
+              className="mt-1 font-serif text-xl font-normal text-[var(--text-primary)]"
             >
               {t("ap.verify", { id: signal.id })} ({signal.symbol}{" "}
               {signal.side.toUpperCase()})
@@ -171,13 +171,13 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
             {signal.canonical_payload_json && (
               <div className="pt-1">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
                     {t("ap.payload")}
                   </span>
                   <button
                     type="button"
                     onClick={() => void handleCopyPayload()}
-                    className="pt-btn-ghost px-2 py-1 text-[10px]"
+                    className="pt-btn-ghost px-2 py-1 text-xs"
                   >
                     {copied ? (
                       <>
@@ -192,7 +192,7 @@ export function ArenaProofModal({ signal, onClose }: ArenaProofModalProps) {
                     )}
                   </button>
                 </div>
-                <pre className="pt-scroll max-h-28 overflow-x-auto border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--text-body)]">
+                <pre className="pt-scroll max-h-28 overflow-x-auto border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-xs leading-relaxed text-[var(--text-body)]">
                   {signal.canonical_payload_json}
                 </pre>
               </div>

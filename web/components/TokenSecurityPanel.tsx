@@ -77,21 +77,20 @@ export function TokenSecurityPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="pt-stamp">{t("sec.stamp")}</span>
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+              {t("sec.title")}
+              {security?.tokenName ? (
+                <span className="ml-2 font-sans text-sm text-[var(--text-secondary)]">
+                  · {security.tokenName}
+                </span>
+              ) : null}
+            </h2>
             {security?.gtVerified && (
-              <span className="rounded-[2px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--profit-text)]">
+              <span className="rounded-[2px] border border-[var(--profit-border)] bg-[var(--profit-bg)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--profit-text)]">
                 {t("sec.gtVerified")}
               </span>
             )}
           </div>
-          <h2 className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]">
-            {t("sec.title")}
-            {security?.tokenName ? (
-              <span className="ml-2 font-sans text-sm text-[var(--text-secondary)]">
-                · {security.tokenName}
-              </span>
-            ) : null}
-          </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -163,9 +162,9 @@ export function TokenSecurityPanel({
       {security && security.isSolana && (
         <>
           {/* 4-cell metric summary grid */}
-          <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)]">
             <div className="bg-[var(--bg-surface-2)] p-3">
-              <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.honeypot")}
               </div>
               <div
@@ -183,13 +182,13 @@ export function TokenSecurityPanel({
                     ? t("sec.detected")
                     : t("sec.no")}
               </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {t("sec.hardBlock")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
-              <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.gtScore")}
               </div>
               <div
@@ -207,13 +206,13 @@ export function TokenSecurityPanel({
                   ? `${Math.round(security.gtScore)} / 100`
                   : "—"}
               </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {t("sec.gtDesc")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
-              <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.mintFreeze")}
               </div>
               <div className="mt-1 font-mono text-sm font-semibold">
@@ -221,13 +220,13 @@ export function TokenSecurityPanel({
                 <span className="mx-1 text-[var(--text-muted)]">/</span>
                 <span className={freezeAuth.tone}>{freezeAuth.label}</span>
               </div>
-              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {t("sec.spl")}
               </div>
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-3">
-              <div className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.top10")}
               </div>
               <div
@@ -243,7 +242,7 @@ export function TokenSecurityPanel({
                   ? `${security.top10HoldersPct.toFixed(1)}%`
                   : "—"}
               </div>
-              <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+              <div className="mt-0.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                 {security.developerHoldingPct !== null
                   ? t("sec.dev", { v: security.developerHoldingPct.toFixed(1) })
                   : security.holdersCount !== null
@@ -299,7 +298,7 @@ export function TokenSecurityPanel({
                       <span className="leading-relaxed">{check.message}</span>
                     </div>
                     <span
-                      className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] ${
+                      className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                         isInfo
                           ? "border-[var(--border-subtle)] text-[var(--text-muted)]"
                           : isHard
@@ -330,12 +329,12 @@ export function TokenSecurityPanel({
         {security?.mint ? (
           <span
             title={security.mint}
-            className="font-mono text-[11px] text-[var(--text-muted)]"
+            className="font-mono text-xs text-[var(--text-muted)]"
           >
             {t("sec.mint")} {truncateAddress(security.mint)}
           </span>
         ) : (
-          <span className="font-mono text-[11px] text-[var(--text-muted)]">
+          <span className="font-mono text-xs text-[var(--text-muted)]">
             {t("sec.network")}
           </span>
         )}

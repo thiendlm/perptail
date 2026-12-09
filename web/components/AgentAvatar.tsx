@@ -22,8 +22,8 @@ export function AgentAvatar({
     <span
       data-agent-avatar={slug}
       title={t("p.avatarSlot")}
-      style={{ width: size, height: size, fontSize: size >= 48 ? 18 : 10 }}
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-2)] font-mono font-medium text-[var(--text-muted)]"
+      style={{ width: size, height: size, fontSize: size >= 48 ? 18 : 11 }}
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-2)] font-mono font-medium text-[var(--text-secondary)]"
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element

@@ -158,7 +158,7 @@ export function ImportAudit({ onRun, running }: Props) {
           }}
         />
         {fileName && (
-          <p className="font-mono text-[11px] text-[var(--accent)]">{t("ia.loaded")} {fileName}</p>
+          <p className="font-mono text-xs text-[var(--accent)]">{t("ia.loaded")} {fileName}</p>
         )}
       </div>
 
@@ -186,7 +186,7 @@ export function ImportAudit({ onRun, running }: Props) {
         >
           {t("ia.readPasted")}
         </button>
-        <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+        <p className="mt-1 max-w-[65ch] text-xs text-[var(--text-muted)]">
           {t("ia.pasteNote")}
         </p>
       </details>
@@ -282,7 +282,7 @@ export function ImportAudit({ onRun, running }: Props) {
 
       {result && !result.needs_chat && (
         <>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-[var(--text-secondary)]">
             <span>{t("ia.nMessages", { n: result.stats.messages })}</span>
             <span>{t("ia.byRules", { n: result.stats.signals_rules })}</span>
             <span>{t("ia.byAi", { n: result.stats.signals_ai })}</span>
@@ -301,9 +301,9 @@ export function ImportAudit({ onRun, running }: Props) {
               {t("ia.none")}
             </p>
           ) : (
-            <div className="overflow-x-auto border border-[var(--border-subtle)]">
+            <div className="pt-scroll overflow-x-auto border border-[var(--border-subtle)]">
               <table className="w-full min-w-[980px] border-collapse text-left text-xs">
-                <thead className="bg-[var(--bg-surface-2)] text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                <thead className="bg-[var(--bg-surface-2)] text-xs text-[var(--text-secondary)]">
                   <tr>
                     <th className="p-2">{t("ia.thUse")}</th>
                     <th className="p-2">{t("au.thPosted")}</th>
@@ -328,7 +328,7 @@ export function ImportAudit({ onRun, running }: Props) {
                           low
                             ? "border-l-2 border-l-[var(--warn)] bg-[var(--warn-bg)]"
                             : ""
-                        } ${r.include ? "" : "opacity-60"}`}
+                        } ${r.include ? "" : "bg-[var(--bg-surface-2)]/45"}`}
                       >
                         <td className="p-2">
                           <input
@@ -434,19 +434,19 @@ export function ImportAudit({ onRun, running }: Props) {
                               {Math.round(r.confidence * 100)}%
                             </span>
                           </div>
-                          <p className="mt-1 break-words font-mono text-[11px] leading-snug text-[var(--text-muted)]">
+                          <p className="mt-1 break-words font-mono text-xs leading-snug text-[var(--text-secondary)]">
                             {r.rawExcerpt}
                           </p>
                           {r.issues.map((issue) => (
                             <p
                               key={issue}
-                              className="mt-1 text-[11px] text-[var(--warn-text)]"
+                              className="mt-1 text-xs text-[var(--warn-text)]"
                             >
-                              ⚠ {issue}
+                              {issue}
                             </p>
                           ))}
                           {err && (
-                            <p className="mt-1 text-[11px] text-[var(--loss-text)]">
+                            <p className="mt-1 text-xs text-[var(--loss-text)]">
                               {t("ia.fixBefore")} {err}
                             </p>
                           )}

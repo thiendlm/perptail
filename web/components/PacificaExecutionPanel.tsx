@@ -530,7 +530,7 @@ export function PacificaExecutionPanel({
               {t("pa.pill")}
             </span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 max-w-[65ch] text-xs text-[var(--text-secondary)]">
             {t("pa.intro")}
           </p>
         </div>
@@ -548,8 +548,8 @@ export function PacificaExecutionPanel({
       </div>
 
       {/* Readiness */}
-      <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
-        <div className="flex items-center gap-1.5 font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
+        <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
           <Wallet className="h-3.5 w-3.5 text-[var(--accent)]" />
           <span>{t("pa.readiness")}</span>
         </div>
@@ -662,12 +662,16 @@ export function PacificaExecutionPanel({
       )}
 
       {/* Order summary */}
-      <div className="mt-3 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5 text-xs">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+          <span className="font-medium text-[var(--text-primary)]">
             {t("pa.orderSummary")}
           </span>
-          <div role="radiogroup" aria-label={t("pa.orderType")} className="flex gap-1">
+          <div
+            role="radiogroup"
+            aria-label={t("pa.orderType")}
+            className="inline-flex border border-[var(--border-strong)] bg-[var(--bg-surface-2)] p-0.5"
+          >
             {(["limit", "market"] as const).map((mode) => (
               <button
                 key={mode}
@@ -675,8 +679,10 @@ export function PacificaExecutionPanel({
                 role="radio"
                 aria-checked={orderMode === mode}
                 onClick={() => setOrderMode(mode)}
-                className={`px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
-                  orderMode === mode ? "pt-btn-primary" : "pt-btn-ghost"
+                className={`px-3 py-1 font-mono text-xs transition-colors ${
+                  orderMode === mode
+                    ? "bg-[var(--accent-strong)] font-semibold text-black"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {mode === "limit" ? t("pa.limit") : t("pa.market")}
@@ -693,7 +699,7 @@ export function PacificaExecutionPanel({
             value={orderMode === "limit" ? (limitPrice ?? "—") : `${MARKET_SLIPPAGE_PCT}%`}
           />
         </div>
-        <p className="mt-2 leading-relaxed text-[var(--text-secondary)]">
+        <p className="mt-2.5 max-w-[65ch] leading-relaxed text-[var(--text-secondary)]">
           {t("pa.sizeNote")}{sized.cappedByMargin ? ` ${t("pa.capped")}` : ""}.{" "}
           {orderMode === "limit" ? t("pa.limitNote") : t("pa.marketNote")}
         </p>
@@ -794,7 +800,7 @@ export function PacificaExecutionPanel({
         </details>
       )}
 
-      <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-[11px] text-[var(--text-muted)]">
+      <p className="mt-3 border-t border-[var(--border-subtle)] pt-2.5 text-xs text-[var(--text-muted)]">
         {t("pa.source")}
       </p>
     </section>
@@ -818,8 +824,8 @@ function ReadyRow({ ok, pending = false, label }: { ok: boolean; pending?: boole
 
 function Cell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-[var(--bg-surface)] p-2.5">
-      <div className="font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">{label}</div>
+    <div className="bg-[var(--bg-surface-2)] p-2.5">
+      <div className="font-sans text-xs text-[var(--text-secondary)]">{label}</div>
       <div className="mt-0.5 font-semibold text-[var(--text-primary)]">{value}</div>
     </div>
   );

@@ -274,47 +274,41 @@ export default function AuditPage() {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <header className="space-y-4">
-        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <span className="pt-stamp">{tr("au.stamp")}</span>
-          <span className="pt-stamp">B 02</span>
+      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="pt-display text-[32px] leading-[1.05] sm:text-[44px]">
+            {tr("au.h1a")} <em className="pt-accent-word">{tr("au.h1b")}</em> {tr("au.h1c")}
+          </h1>
+          <p className="mt-2 max-w-[65ch] text-sm text-[var(--text-secondary)]">
+            {tr("au.subA")}{" "}
+            <TermTooltip term="r" label={tr("au.realR")} /> {tr("au.subB")}
+          </p>
         </div>
 
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="pt-display text-[36px] leading-[1.04] sm:text-[48px]">
-              {tr("au.h1a")} <em className="pt-accent-word">{tr("au.h1b")}</em> {tr("au.h1c")}
-            </h1>
-            <p className="mt-2.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              {tr("au.subA")}{" "}
-              <TermTooltip term="r" label={tr("au.realR")} /> {tr("au.subB")}
-            </p>
+        {/* Case study preset switcher */}
+        {caseStudies && caseStudies.studies.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-xs font-medium text-[var(--text-muted)]">{tr("au.caseStudies")}</span>
+            {caseStudies.studies.map((study) => {
+              const selected = activeCaseStudy?.id === study.id;
+              return (
+                <button
+                  key={study.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setActiveCaseStudy(study)}
+                  className={`rounded-[4px] border px-3 py-1.5 font-sans text-xs font-medium transition-colors duration-150 ${
+                    selected
+                      ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
+                      : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {study.id === "caller-a" ? tr("au.callerA") : tr("au.paidB")}
+                </button>
+              );
+            })}
           </div>
-
-          {/* Case study preset switcher */}
-          {caseStudies && caseStudies.studies.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="pt-stamp mr-1">{tr("au.caseStudies")}</span>
-              {caseStudies.studies.map((study) => {
-                const selected = activeCaseStudy?.id === study.id;
-                return (
-                  <button
-                    key={study.id}
-                    type="button"
-                    onClick={() => setActiveCaseStudy(study)}
-                    className={`rounded-[4px] border px-3 py-1.5 font-sans text-xs font-medium uppercase tracking-[0.1em] transition-colors duration-150 ${
-                      selected
-                        ? "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]"
-                        : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {study.id === "caller-a" ? tr("au.callerA") : tr("au.paidB")}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        )}
       </header>
 
       {/* Aggregated Anonymised Case Study Panel (from /api/case-studies) */}
@@ -322,15 +316,12 @@ export default function AuditPage() {
         <section className="pt-card p-5 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="pt-stamp">
-                  {tr("au.caseStamp")}
-                </span>
-                <span className="font-mono text-xs text-[var(--text-muted)]">
-                  {activeCaseStudy.period}
-                </span>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--text-muted)]">
+                <span>{tr("au.caseStamp")}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono">{activeCaseStudy.period}</span>
               </div>
-              <h2 className="mt-2 font-serif text-2xl font-normal text-[var(--text-primary)]">
+              <h2 className="mt-1.5 font-serif text-2xl font-normal text-[var(--text-primary)]">
                 {activeCaseStudy.name}
               </h2>
             </div>
@@ -343,10 +334,10 @@ export default function AuditPage() {
 
           <div className="mt-5 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
             <div className="bg-[var(--bg-surface-2)] p-4">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {tr("au.claimed")}
               </div>
-              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
                 {activeCaseStudy.claimed.r_total !== undefined
                   ? formatR(activeCaseStudy.claimed.r_total)
                   : activeCaseStudy.claimed.win_rate !== undefined
@@ -359,11 +350,11 @@ export default function AuditPage() {
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-4">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {tr("au.realTotal")}
               </div>
               <div
-                className={`mt-1.5 font-mono text-xl font-semibold tabular-nums ${
+                className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
                   activeCaseStudy.real.r_total >= 0
                     ? "text-[var(--profit-text)]"
                     : "text-[var(--loss-text)]"
@@ -377,10 +368,10 @@ export default function AuditPage() {
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-4">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {tr("au.tp1Net")}
               </div>
-              <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+              <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
                 {formatPct(
                   activeCaseStudy.real.tp1_hit_rate ??
                     activeCaseStudy.real.tp1_before_sl_rate ??
@@ -403,12 +394,12 @@ export default function AuditPage() {
             </div>
 
             <div className="bg-[var(--bg-surface-2)] p-4">
-              <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {activeCaseStudy.market_scan ? tr("au.scan20") : tr("au.context")}
               </div>
               {activeCaseStudy.market_scan ? (
                 <>
-                  <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--loss-text)]">
+                  <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--loss-text)]">
                     {formatR(activeCaseStudy.market_scan.r_total, 1)}
                   </div>
                   <div className="mt-1 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
@@ -425,7 +416,7 @@ export default function AuditPage() {
           </div>
 
           {caseStudies?.note && (
-            <p className="mt-3 text-xs text-[var(--text-muted)]">
+            <p className="mt-3 max-w-md text-xs text-[var(--text-muted)]">
               {tr("au.provenance")} {caseStudies.note}
             </p>
           )}
@@ -595,30 +586,30 @@ export default function AuditPage() {
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
-              <div className="bg-[var(--bg-surface-2)] p-3.5">
-                <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-4">
+                <div className="text-xs text-[var(--text-secondary)]">
                   {tr("au.claimedR")}
                 </div>
-                <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--text-body)]">
+                <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--text-body)]">
                   {summary ? formatR(summary.claimed_r_total) : "—"}
                 </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                <div className="mt-1.5 text-xs text-[var(--text-muted)]">
                   {tr("au.highestTp")}
                 </div>
               </div>
 
               <div
-                className={`p-3.5 ${
+                className={`p-4 ${
                   (summary?.real_r_total ?? 0) >= 0
                     ? "bg-[var(--profit-bg)]"
                     : "bg-[var(--loss-bg)]"
                 }`}
               >
-                <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                <div className="text-xs text-[var(--text-secondary)]">
                   <TermTooltip term="r" label={tr("au.realR")} />
                 </div>
                 <div
-                  className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
+                  className={`mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums ${
                     (summary?.real_r_total ?? 0) >= 0
                       ? "text-[var(--profit-text)]"
                       : "text-[var(--loss-text)]"
@@ -626,13 +617,13 @@ export default function AuditPage() {
                 >
                   {summary ? formatR(summary.real_r_total) : "—"}
                 </div>
-                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+                <div className="mt-1.5 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
                   {summary ? `${formatR(summary.real_r_per_trade)} ${tr("au.perTrade")}` : "—"}
                 </div>
               </div>
 
-              <div className="bg-[var(--bg-surface-2)] p-3.5">
-                <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-4">
+                <div className="text-xs text-[var(--text-secondary)]">
                   <TermTooltip
                     term="inflation"
                     label={
@@ -645,10 +636,10 @@ export default function AuditPage() {
                 {summary ? (
                   hasInflationRatio ? (
                     <>
-                      <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[var(--warn-text)]">
+                      <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none tabular-nums text-[var(--warn-text)]">
                         {summary.inflation_x!.toFixed(1)}×
                       </div>
-                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      <div className="mt-1.5 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                         {tr("au.gap")} {getRGapTotal(summary).toFixed(2)} R
                       </div>
                     </>
@@ -658,24 +649,24 @@ export default function AuditPage() {
                     </div>
                   )
                 ) : (
-                  <div className="mt-1.5 font-mono text-2xl font-semibold text-[var(--text-muted)]">
+                  <div className="mt-1.5 font-mono text-[26px] font-semibold leading-none text-[var(--text-muted)]">
                     —
                   </div>
                 )}
               </div>
 
-              <div className="bg-[var(--bg-surface-2)] p-3.5">
-                <div className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="bg-[var(--bg-surface-2)] p-4">
+                <div className="text-xs text-[var(--text-secondary)]">
                   {tr("au.tp1Net")}
                 </div>
-                <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+                <div className="mt-1.5 font-mono text-2xl font-semibold leading-none tabular-nums text-[var(--text-primary)]">
                   {summary ? formatPct(summary.tp1_hit_rate, 0) : "—"}
                   <span className="mx-1 text-xs text-[var(--text-muted)]">
                     /
                   </span>
                   {summary ? formatPct(summary.win_rate_net, 0) : "—"}
                 </div>
-                <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                <div className="mt-1.5 font-mono text-xs tabular-nums text-[var(--text-muted)]">
                   {tr("au.maxDD")}{" "}
                   {summary ? `${summary.max_drawdown_r.toFixed(2)}R` : "—"}
                 </div>
@@ -782,17 +773,17 @@ export default function AuditPage() {
                 return (
                   <tr
                     key={`${t.symbol}-${t.posted_at}-${t.id ?? idx}`}
-                    className={!t.filled ? "opacity-60" : ""}
+                    className={!t.filled ? "bg-[var(--bg-surface-2)]/45" : ""}
                   >
                     <td className="px-5 py-3 text-[var(--text-secondary)]">
                       {formatShortDate(t.posted_at)}
                     </td>
                     <td className="px-3 py-3">
-                      <span className="font-semibold text-[var(--text-primary)]">
+                      <span className={t.filled ? "font-semibold text-[var(--text-primary)]" : "font-semibold text-[var(--text-secondary)]"}>
                         {t.symbol}
                       </span>
                       <span
-                        className={`ml-2 rounded-[2px] border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        className={`ml-2 rounded-[2px] border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${
                           t.side === "long"
                             ? "border-[var(--profit-border)] bg-[var(--profit-bg)] text-[var(--profit-text)]"
                             : "border-[var(--loss-border)] bg-[var(--loss-bg)] text-[var(--loss-text)]"
@@ -816,10 +807,10 @@ export default function AuditPage() {
                               ? tr("au.binanceKlines", { src: t.candle_detail ?? t.candle_source ?? "" })
                               : t.candle_detail ?? t.candle_source
                           }
-                          className={`ml-2 border px-1.5 py-0.5 font-mono text-[10px] ${
+                          className={`ml-2 border px-1.5 py-0.5 font-mono text-[11px] ${
                             isBinanceSource(t.candle_source, t.candle_detail)
                               ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
-                              : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-muted)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)]"
                           }`}
                         >
                           {formatCandleSourceLabel(
@@ -835,7 +826,7 @@ export default function AuditPage() {
                     <td
                       className={`px-3 py-3 text-right font-semibold ${
                         t.real_r === null
-                          ? "text-[var(--text-muted)]"
+                          ? "text-[var(--text-secondary)]"
                           : t.real_r >= 0
                             ? "text-[var(--profit-text)]"
                             : "text-[var(--loss-text)]"

@@ -118,14 +118,14 @@ export function TokenSecurityBadge({
         <div className="mt-2 border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="pt-stamp">[ SOLANA TOKEN SECURITY ]</span>
+              <span className="text-xs font-medium text-[var(--text-muted)]">{t("sec.solanaBadge")}</span>
               <span className="font-mono font-semibold text-[var(--text-primary)]">
                 {security.symbol}
               </span>
             </div>
             <Link
               href={`/trade?symbol=${encodeURIComponent(symbol)}#token-security`}
-              className="font-sans text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--accent)] hover:underline"
+              className="font-sans text-xs font-medium text-[var(--accent)] hover:underline"
             >
               {t("sec.openTrade")}
             </Link>
@@ -133,7 +133,7 @@ export function TokenSecurityBadge({
 
           <div className="mt-3 grid grid-cols-2 gap-px border border-[var(--border-subtle)] bg-[var(--border-subtle)] sm:grid-cols-4">
             <div className="bg-[var(--bg-surface-2)] p-2.5">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.gtScore")}
               </div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
@@ -143,7 +143,7 @@ export function TokenSecurityBadge({
               </div>
             </div>
             <div className="bg-[var(--bg-surface-2)] p-2.5">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.honeypot")}
               </div>
               <div
@@ -156,14 +156,14 @@ export function TokenSecurityBadge({
                 }`}
               >
                 {security.isHoneypot === null
-                  ? "Unknown"
+                  ? t("sec.unknown")
                   : security.isHoneypot
                     ? t("sec.detected")
                     : t("sec.no")}
               </div>
             </div>
             <div className="bg-[var(--bg-surface-2)] p-2.5">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.mintFreeze")}
               </div>
               <div className="mt-0.5 font-mono text-xs font-semibold text-[var(--text-primary)]">
@@ -172,7 +172,7 @@ export function TokenSecurityBadge({
               </div>
             </div>
             <div className="bg-[var(--bg-surface-2)] p-2.5">
-              <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              <div className="text-xs text-[var(--text-secondary)]">
                 {t("sec.top10")}
               </div>
               <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
@@ -191,7 +191,7 @@ export function TokenSecurityBadge({
                 return (
                   <li
                     key={check.id}
-                    className={`flex items-start gap-2 bg-[var(--bg-surface-2)] px-3 py-2 text-[11px] ${
+                    className={`flex items-start gap-2 bg-[var(--bg-surface-2)] px-3 py-2 text-xs ${
                       isInfo
                         ? "text-[var(--text-secondary)]"
                         : "text-[var(--text-body)]"

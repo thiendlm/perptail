@@ -47,6 +47,7 @@ interface LineStyle {
 /**
  * Strictly adheres to docs/DESIGN.md monochrome + Signal Lime + Muted Red + Amber palette.
  * Guardrail-ON agents always plot as SOLID lines; Guardrail-OFF controls plot as DASHED lines.
+ * Canonical slugs keep the same stroke regardless of leaderboard sort order.
  */
 function getAgentLineStyle(
   slug: string,
@@ -54,33 +55,34 @@ function getAgentLineStyle(
   guardedIdx: number,
   rawIdx: number
 ): LineStyle {
+  if (slug === "confluence-guarded") {
+    return { stroke: "var(--accent)", strokeWidth: 2.6, marker: "circle" };
+  }
+  if (slug === "limit-pullback-regime") {
+    return { stroke: "var(--text-primary)", strokeWidth: 2.0, marker: "square" };
+  }
+  if (slug === "funding-longtail") {
+    return { stroke: "var(--warn)", strokeWidth: 2.0, marker: "diamond" };
+  }
+  if (slug === "confluence-raw") {
+    return { stroke: "var(--loss)", strokeWidth: 2.0, dashArray: "7 4", marker: "circle" };
+  }
+  if (slug === "limit-pullback-raw") {
+    return { stroke: "var(--text-muted)", strokeWidth: 1.9, dashArray: "3 4", marker: "square" };
+  }
   if (guardrailEnabled) {
-    if (slug === "confluence-guarded" || guardedIdx === 0) {
+    if (guardedIdx === 0) {
       return { stroke: "var(--accent)", strokeWidth: 2.6, marker: "circle" };
     }
-    if (slug === "limit-pullback-regime" || guardedIdx === 1) {
-      return {
-        stroke: "var(--text-primary)",
-        strokeWidth: 2.0,
-        marker: "square",
-      };
+    if (guardedIdx === 1) {
+      return { stroke: "var(--text-primary)", strokeWidth: 2.0, marker: "square" };
     }
     return { stroke: "var(--warn)", strokeWidth: 2.0, marker: "diamond" };
   }
-  if (slug === "confluence-raw" || rawIdx === 0) {
-    return {
-      stroke: "var(--loss)",
-      strokeWidth: 2.0,
-      dashArray: "7 4",
-      marker: "circle",
-    };
+  if (rawIdx === 0) {
+    return { stroke: "var(--loss)", strokeWidth: 2.0, dashArray: "7 4", marker: "circle" };
   }
-  return {
-    stroke: "var(--text-muted)",
-    strokeWidth: 1.9,
-    dashArray: "3 4",
-    marker: "square",
-  };
+  return { stroke: "var(--text-muted)", strokeWidth: 1.9, dashArray: "3 4", marker: "square" };
 }
 
 export function ArenaEquityChart({ series }: ArenaEquityChartProps) {
@@ -227,7 +229,7 @@ export function ArenaEquityChart({ series }: ArenaEquityChartProps) {
   const activeFocusSlug = hoveredSlug;
   const xLabels = timestamps.length <= 2 ? timestamps : [tMin, tMin + tSpan / 2, tMax];
   const segBtn = (active: boolean) =>
-    `px-2.5 py-1 font-mono text-[11px] transition-colors ${
+    `px-2.5 py-1 font-mono text-xs transition-colors ${
       active
         ? "bg-[var(--accent-strong)] font-semibold text-black"
         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -270,7 +272,7 @@ export function ArenaEquityChart({ series }: ArenaEquityChartProps) {
 
       {/* Clickable legend: show or hide a series. Values follow the scrub position. */}
       <ul className="mt-3 flex flex-wrap gap-x-1 gap-y-1" aria-label={t("ch.legendHint")}>
-        {styledSeries.map((s) => {
+        {styledSeries.map((s, idx) => {
           const isHidden = hidden.has(s.slug);
           const pt = pointAt(sliced.find((x) => x.slug === s.slug) ?? s, scrubMs);
           return (
@@ -286,6 +288,9 @@ export function ArenaEquityChart({ series }: ArenaEquityChartProps) {
                   isHidden ? "opacity-40" : ""
                 }`}
               >
+                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                  #{idx + 1}
+                </span>
                 <span
                   className="inline-block w-4 shrink-0"
                   style={{
@@ -295,12 +300,12 @@ export function ArenaEquityChart({ series }: ArenaEquityChartProps) {
                   }}
                 />
                 <span className="font-medium text-[var(--text-primary)]">{s.name}</span>
-                <span className="text-[10px] text-[var(--text-muted)]">
+                <span className="font-mono text-xs text-[var(--text-muted)]">
                   {s.guardrail_enabled ? t("ch.on") : t("ch.off")}
                 </span>
                 {pt && !isHidden && (
                   <span
-                    className={`font-mono text-[11px] font-semibold tabular-nums ${
+                    className={`font-mono text-xs font-semibold tabular-nums ${
                       pt.cumulative_r >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"
                     }`}
                   >

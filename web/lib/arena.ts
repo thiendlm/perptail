@@ -468,6 +468,103 @@ export function sortAgentSignalsChronologically(
   });
 }
 
+export type LeaderboardSortKey =
+  | "net_r"
+  | "equity_usd"
+  | "win_rate_net"
+  | "max_drawdown_r"
+  | "avg_markout_1h_r"
+  | "avg_markout_4h_r"
+  | "blocked_count";
+
+export type SortDirection = "asc" | "desc";
+
+export interface LeaderboardSortState {
+  key: LeaderboardSortKey;
+  direction: SortDirection;
+}
+
+/** Default leaderboard ranking: Net R descending (tie-break: equity, then trades). */
+export const DEFAULT_LEADERBOARD_SORT: LeaderboardSortState = {
+  key: "net_r",
+  direction: "desc",
+};
+
+/** Default direction when a column header is clicked (lower Max DD is better). */
+export function defaultSortDirectionFor(key: LeaderboardSortKey): SortDirection {
+  return key === "max_drawdown_r" ? "asc" : "desc";
+}
+
+/** Toggles direction on the active column, otherwise activates the clicked column's default. */
+export function nextLeaderboardSort(
+  current: LeaderboardSortState,
+  clickedKey: LeaderboardSortKey
+): LeaderboardSortState {
+  if (current.key === clickedKey) {
+    return {
+      key: clickedKey,
+      direction: current.direction === "desc" ? "asc" : "desc",
+    };
+  }
+  return {
+    key: clickedKey,
+    direction: defaultSortDirectionFor(clickedKey),
+  };
+}
+
+function readLeaderboardSortValue(
+  row: ArenaLeaderboardRow,
+  key: LeaderboardSortKey
+): number | null {
+  const value = row[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Ranks Arena leaderboard rows without mutating the input array.
+ * Null/missing values (such as pending markouts) always sort last regardless of direction.
+ * Ties break by Net R desc, then equity desc, then trades count desc, then slug asc.
+ */
+export function sortLeaderboard(
+  rows: readonly ArenaLeaderboardRow[],
+  sort: LeaderboardSortState = DEFAULT_LEADERBOARD_SORT
+): ArenaLeaderboardRow[] {
+  return [...rows].sort((a, b) => {
+    const va = readLeaderboardSortValue(a, sort.key);
+    const vb = readLeaderboardSortValue(b, sort.key);
+    if (va === null && vb !== null) return 1;
+    if (va !== null && vb === null) return -1;
+    if (va !== null && vb !== null && va !== vb) {
+      return sort.direction === "asc" ? va - vb : vb - va;
+    }
+    if (b.net_r !== a.net_r) return b.net_r - a.net_r;
+    if (b.equity_usd !== a.equity_usd) return b.equity_usd - a.equity_usd;
+    if (b.trades_count !== a.trades_count) return b.trades_count - a.trades_count;
+    return a.slug.localeCompare(b.slug);
+  });
+}
+
+/** Orders equity curve series to match the ranked leaderboard order. */
+export function orderSeriesByLeaderboard(
+  series: readonly ArenaEquitySeries[],
+  rankedRows: readonly ArenaLeaderboardRow[]
+): ArenaEquitySeries[] {
+  if (rankedRows.length === 0) return [...series];
+  const rankBySlug = new Map<string, number>();
+  rankedRows.forEach((row, index) => rankBySlug.set(row.slug, index));
+  const originalIndex = new Map<string, number>();
+  series.forEach((item, index) => originalIndex.set(item.slug, index));
+
+  return [...series].sort((a, b) => {
+    const ra = rankBySlug.get(a.slug);
+    const rb = rankBySlug.get(b.slug);
+    if (ra !== undefined && rb !== undefined) return ra - rb;
+    if (ra !== undefined) return -1;
+    if (rb !== undefined) return 1;
+    return (originalIndex.get(a.slug) ?? 0) - (originalIndex.get(b.slug) ?? 0);
+  });
+}
+
 /** Normalizes guardrail failure reasons whether returned as objects, strings, or JSON text. */
 export function normalizeGuardrailReasons(raw: unknown): ArenaGuardrailReason[] {
   const parsed = parseJsonIfString(raw);

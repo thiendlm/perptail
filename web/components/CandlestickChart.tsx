@@ -228,7 +228,7 @@ export function CandlestickChart({
   return (
     <div className="space-y-2">
       {/* Crosshair / Signal inspection HUD (keeps chart candles completely legible) */}
-      <div className="flex min-h-[34px] flex-wrap items-center justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3 py-1.5 font-mono text-[11px] tabular-nums">
+      <div className="flex min-h-[36px] flex-wrap items-center justify-between gap-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] px-3 py-1.5 font-mono text-xs tabular-nums">
         {hovered?.signal ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span

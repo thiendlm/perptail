@@ -15,6 +15,7 @@ import {
 import type {
   ArenaAgentDetailResponse,
   ArenaAgentKpi,
+  ArenaLeaderboardRow,
   ArenaMode,
   ArenaSignalItem,
 } from "@/lib/types";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { translateAgentStyle } from "@/components/ArenaPanels";
 import { TermTooltip } from "@/components/TermTooltip";
 
 interface ArenaAgentDrawerProps {
@@ -46,6 +48,8 @@ interface ArenaAgentDrawerProps {
   error: string | null;
   detail: ArenaAgentDetailResponse | null;
   activeMode: ArenaMode;
+  rankedAgents?: ArenaLeaderboardRow[];
+  onSelectAgent?: (slug: string) => void;
   onClose: () => void;
   onInspectCitation: (signal: ArenaSignalItem, metricLabel?: string) => void;
   onInspectProof: (signal: ArenaSignalItem) => void;
@@ -79,6 +83,8 @@ export function ArenaAgentDrawer({
   error,
   detail,
   activeMode,
+  rankedAgents = [],
+  onSelectAgent,
   onClose,
   onInspectCitation,
   onInspectProof,
@@ -98,6 +104,12 @@ export function ArenaAgentDrawer({
   if (!open) return null;
 
   const agent = detail?.agent;
+  const agentRankIdx = agent
+    ? rankedAgents.findIndex((r) => r.slug === agent.slug)
+    : -1;
+  const agentSubtitle = agent
+    ? translateAgentStyle(agent.slug, agent.style, t)
+    : null;
   const forward =
     detail?.forward ?? detail?.kpis?.forward ?? detail?.comparison?.forward ?? null;
   const backtest =
@@ -274,7 +286,12 @@ export function ArenaAgentDrawer({
           {agent && <AgentAvatar slug={agent.slug} name={agent.name} size={64} />}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="pt-stamp">{t("dw.stamp")}</span>
+              <span className="text-xs font-medium text-[var(--text-muted)]">{t("dw.stamp")}</span>
+              {agentRankIdx >= 0 && (
+                <span className="rounded-[2px] border border-[var(--accent-border)] bg-[var(--accent-bg)] px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[var(--accent)]">
+                  {t("dw.rankBadge", { n: agentRankIdx + 1 })}
+                </span>
+              )}
               {agent && (
                 <span
                   className={`pt-pill border ${
@@ -303,9 +320,9 @@ export function ArenaAgentDrawer({
             >
               {agent?.name ?? t("dw.loadingAgent")}
             </h2>
-            {agent?.style && (
+            {agentSubtitle && (
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                {agent.style}
+                {agentSubtitle}
               </p>
             )}
           </div>
@@ -319,6 +336,41 @@ export function ArenaAgentDrawer({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Ranked agent switcher (follows current leaderboard order) */}
+        {rankedAgents.length > 1 && onSelectAgent && (
+          <nav
+            aria-label={t("dw.agents")}
+            className="pt-no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-5 py-2"
+          >
+            {rankedAgents.map((row, idx) => {
+              const active = agent?.slug === row.slug;
+              return (
+                <button
+                  key={row.slug}
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => onSelectAgent(row.slug)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs transition-colors ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent-bg)] font-semibold text-[var(--accent)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="font-mono tabular-nums opacity-80">#{idx + 1}</span>
+                  <span className="max-w-[140px] truncate">{row.name}</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      row.net_r >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]"
+                    }`}
+                  >
+                    {formatR(row.net_r, 1)}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
         {/* Scrollable Content */}
         <div className="pt-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4 text-xs">
@@ -565,10 +617,10 @@ export function ArenaAgentDrawer({
                       </div>
 
                         {sig.ai_rationale && (
-                          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                          <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                             {sig.ai_rationale}
-                            <span className="ml-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                              {sig.ai_fallback ? "[ deterministic ]" : sig.ai_model ? `[ ${sig.ai_model} ]` : ""}
+                            <span className="ml-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+                              {sig.ai_fallback ? `· ${t("f.deterministic")}` : sig.ai_model ? `· ${sig.ai_model}` : ""}
                             </span>
                           </p>
                         )}

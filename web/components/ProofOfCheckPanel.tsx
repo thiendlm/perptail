@@ -345,20 +345,17 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="pt-stamp">
-              {t("pc.stamp")}
-            </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-serif text-xl font-normal text-[var(--text-primary)]">
+              {isRiskMode
+                ? t("pc.titleRisk")
+                : t("pc.titleAudit")}
+            </h2>
             <span className="pt-pill border border-[var(--accent-border)] text-[var(--accent)]">
               {t("pc.onchain")}
             </span>
           </div>
-          <h2 className="mt-1.5 font-serif text-xl font-normal text-[var(--text-primary)]">
-            {isRiskMode
-              ? t("pc.titleRisk")
-              : t("pc.titleAudit")}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <p className="mt-1 max-w-[65ch] text-xs leading-relaxed text-[var(--text-secondary)]">
             {isRiskMode
               ? t("pc.descRisk")
               : t("pc.descAudit")}
@@ -380,8 +377,8 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
       </div>
 
       {/* Compact on-chain Memo payload preview */}
-      <div className="mt-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-mono text-[var(--text-secondary)]">
             {t("pc.program")}{" "}
             <span className="text-[var(--text-primary)]">
@@ -402,11 +399,11 @@ export function ProofOfCheckPanel(props: ProofOfCheckPanelProps) {
         </div>
 
         {preview ? (
-          <pre className="pt-scroll mt-2 max-h-36 overflow-x-auto border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--text-body)]">
+          <pre className="pt-scroll mt-2 max-h-36 overflow-x-auto border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-xs leading-relaxed text-[var(--text-body)]">
             {preview.memoText}
           </pre>
         ) : (
-          <div className="mt-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-[11px] text-[var(--text-muted)]">
+          <div className="mt-2 border border-[var(--border-subtle)] bg-[var(--bg-void)] p-2.5 font-mono text-xs text-[var(--text-muted)]">
             {isRiskMode
               ? t("pc.waitRisk")
               : t("pc.waitAudit")}

@@ -23,6 +23,7 @@ import type {
   Attribution,
 } from "@/lib/types";
 import {
+  DEFAULT_LEADERBOARD_SORT,
   SMALL_SAMPLE_THRESHOLD,
   buildArenaTradeHref,
   canSendSignalToTrade,
@@ -31,7 +32,10 @@ import {
   formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
+  orderSeriesByLeaderboard,
   sortAgentSignalsChronologically,
+  sortLeaderboard,
+  type LeaderboardSortState,
 } from "@/lib/arena";
 import { formatR } from "@/lib/format";
 import { EDGE_MIN_TRADES, computeGuardrailEdge } from "@/lib/arenaKpi";
@@ -110,7 +114,7 @@ function Kpi({
     <div title={title} className="min-w-0 px-4 py-3.5">
       <div className="truncate text-xs text-[var(--text-secondary)]">{label}</div>
       <div className={`mt-1 font-mono text-[26px] font-semibold leading-none tabular-nums ${valueClass}`}>{value}</div>
-      {sub && <div className="mt-1.5 font-mono text-[11px] leading-snug text-[var(--text-muted)]">{sub}</div>}
+      {sub && <div className="mt-1.5 font-mono text-xs leading-snug text-[var(--text-muted)]">{sub}</div>}
     </div>
   );
 }
@@ -134,6 +138,8 @@ export default function ArenaPage() {
 
   const [topTab, setTopTab] = useState("leaderboard");
   const [btTab, setBtTab] = useState("equity");
+  const [forwardSort, setForwardSort] = useState<LeaderboardSortState>(DEFAULT_LEADERBOARD_SORT);
+  const [btSort, setBtSort] = useState<LeaderboardSortState>(DEFAULT_LEADERBOARD_SORT);
 
   // Interactive overlays
   const [citationState, setCitationState] = useState<{ signal: ArenaSignalItem; metricLabel?: string } | null>(null);
@@ -291,6 +297,22 @@ export default function ArenaPage() {
   const overview = forward?.overview ?? null;
   const leaderboard = useMemo(() => overview?.leaderboard ?? [], [overview?.leaderboard]);
   const btLeaderboard = useMemo(() => backtest?.overview.leaderboard ?? [], [backtest?.overview.leaderboard]);
+  const rankedForward = useMemo(
+    () => sortLeaderboard(leaderboard, forwardSort),
+    [leaderboard, forwardSort]
+  );
+  const rankedBacktest = useMemo(
+    () => sortLeaderboard(btLeaderboard, btSort),
+    [btLeaderboard, btSort]
+  );
+  const orderedForwardSeries = useMemo(
+    () => orderSeriesByLeaderboard(forward?.series ?? [], rankedForward),
+    [forward?.series, rankedForward]
+  );
+  const orderedBacktestSeries = useMemo(
+    () => orderSeriesByLeaderboard(backtest?.series ?? [], rankedBacktest),
+    [backtest?.series, rankedBacktest]
+  );
   const blockedDisplay = useMemo(() => describeBlockedCounterfactual(overview), [overview]);
   const btBlockedDisplay = useMemo(
     () => describeBlockedCounterfactual(backtest?.overview ?? null),
@@ -556,7 +578,7 @@ export default function ArenaPage() {
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">{t("ch.title")}</h2>
           {overview?.last_run_at && (
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono text-xs text-[var(--text-muted)]">
               {t("ch.lastCycle", { time: utcHm(overview.last_run_at) ?? "" })}
             </span>
           )}
@@ -564,7 +586,7 @@ export default function ArenaPage() {
         {loading ? (
           <div className="flex h-56 items-center justify-center text-xs text-[var(--text-muted)]">{t("ch.loading")}</div>
         ) : (
-          <ArenaEquityChart series={forward?.series ?? []} />
+          <ArenaEquityChart series={orderedForwardSeries} />
         )}
       </section>
 
@@ -577,15 +599,21 @@ export default function ArenaPage() {
             active={topTab}
             onChange={setTopTab}
             tabs={[
-              { key: "leaderboard", label: t("p.leaderboard"), count: leaderboard.length },
+              { key: "leaderboard", label: t("p.leaderboard"), count: rankedForward.length },
               { key: "impact", label: t("p.impact"), count: blockedDisplay.blockedCount },
             ]}
           />
           <div id="top-left-panel" role="tabpanel">
             {topTab === "leaderboard" ? (
-              <LeaderboardTable rows={leaderboard} loading={loading} onOpenAgent={(slug) => void openAgentDrawer(slug, "forward")} />
+              <LeaderboardTable
+                rows={rankedForward}
+                loading={loading}
+                sort={forwardSort}
+                onSortChange={setForwardSort}
+                onOpenAgent={(slug) => void openAgentDrawer(slug, "forward")}
+              />
             ) : (
-              <ImpactPanel display={blockedDisplay} loading={loading} rows={leaderboard} />
+              <ImpactPanel display={blockedDisplay} loading={loading} rows={rankedForward} />
             )}
           </div>
         </section>
@@ -596,7 +624,7 @@ export default function ArenaPage() {
             idPrefix="forward-feed"
             signals={forward?.feed ?? []}
             loading={loading}
-            agents={leaderboard}
+            agents={rankedForward}
             autoRefreshNote={!backendPending && !activeFixture}
             onInspect={(sig) => void openDecisionInspector(sig, "forward")}
             {...sharedHandlers}
@@ -620,7 +648,7 @@ export default function ArenaPage() {
             onChange={setBtTab}
             tabs={[
               { key: "equity", label: t("bt.equity") },
-              { key: "leaderboard", label: t("bt.leaderboard"), count: btLeaderboard.length },
+              { key: "leaderboard", label: t("bt.leaderboard"), count: rankedBacktest.length },
               { key: "impact", label: t("bt.impact"), count: btBlockedDisplay.blockedCount },
               { key: "decisions", label: t("bt.decisions"), count: backtest?.feed.length ?? 0 },
             ]}
@@ -632,20 +660,26 @@ export default function ArenaPage() {
               {loading ? (
                 <div className="flex h-56 items-center justify-center text-xs text-[var(--text-muted)]">{t("ch.loading")}</div>
               ) : (
-                <ArenaEquityChart series={backtest?.series ?? []} />
+                <ArenaEquityChart series={orderedBacktestSeries} />
               )}
             </div>
           )}
           {btTab === "leaderboard" && (
-            <LeaderboardTable rows={btLeaderboard} loading={loading} onOpenAgent={(slug) => void openAgentDrawer(slug, "backtest")} />
+            <LeaderboardTable
+              rows={rankedBacktest}
+              loading={loading}
+              sort={btSort}
+              onSortChange={setBtSort}
+              onOpenAgent={(slug) => void openAgentDrawer(slug, "backtest")}
+            />
           )}
-          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} rows={btLeaderboard} />}
+          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} rows={rankedBacktest} />}
           {btTab === "decisions" && (
             <DecisionList
               idPrefix="bt-feed"
               signals={backtest?.feed ?? []}
               loading={loading}
-              agents={btLeaderboard}
+              agents={rankedBacktest}
               maxHeightClass="max-h-[640px]"
               onInspect={(sig) => void openDecisionInspector(sig, "backtest")}
               {...sharedHandlers}
@@ -656,7 +690,7 @@ export default function ArenaPage() {
 
       {/* Required CoinGecko / GeckoTerminal attribution */}
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--text-muted)]">
-        <p className="max-w-3xl">{t("a.footnote")}</p>
+        <p className="max-w-[65ch]">{t("a.footnote")}</p>
         <AttributionBar items={attributions} />
       </footer>
 
@@ -666,6 +700,8 @@ export default function ArenaPage() {
         error={drawerError}
         detail={agentDetail}
         activeMode={drawerMode}
+        rankedAgents={drawerMode === "backtest" ? rankedBacktest : rankedForward}
+        onSelectAgent={(slug) => void openAgentDrawer(slug, drawerMode)}
         onClose={() => setDrawerOpen(false)}
         onInspectCitation={(sig, label) => setCitationState({ signal: sig, metricLabel: label })}
         onInspectProof={(sig) => setProofSignal(sig)}
