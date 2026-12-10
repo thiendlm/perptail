@@ -25,6 +25,7 @@ import {
   formatMarkoutR,
   formatSignedPctPoints,
   getMarkoutTone,
+  isAiFallbackSignal,
   isSmallSample,
   isSolanaSpotCandleSignal,
   nextLeaderboardSort,
@@ -45,6 +46,7 @@ import { useI18n, type TFunction, type TranslationKey } from "@/lib/i18n";
 import { TermTooltip } from "@/components/TermTooltip";
 import { PanelTabs } from "@/components/PanelTabs";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AiGateBadge } from "@/components/ArenaHonestyPanels";
 
 const AGENT_STYLE_KEYS: Record<string, TranslationKey> = {
   "confluence-raw": "agent.style.confluence-raw",
@@ -688,6 +690,7 @@ function DecisionRow({
               {sig.side}
             </span>
             <span className={`rounded-[2px] px-1.5 py-0.5 text-xs font-medium ${badge.className}`}>{badge.label}</span>
+            {isAiFallbackSignal(sig) && <AiGateBadge signal={sig} compact />}
           </span>
           <span className="mt-0.5 block truncate text-xs text-[var(--text-muted)]">
             {sig.agent_name ?? sig.agent_slug} · <span className="font-mono">{formatUtcTime(sig.opened_at)}</span>
@@ -758,14 +761,17 @@ function DecisionRow({
             </div>
           </dl>
 
-          {sig.ai_rationale && (
-            <p className="text-[13px] leading-relaxed text-[var(--text-body)]">
-              {sig.ai_rationale}
-              <span className="ml-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-                {sig.ai_decision ? t("f.ai", { d: sig.ai_decision }) : ""}
-                {sig.ai_fallback ? ` · ${t("f.deterministic")}` : sig.ai_model ? ` · ${sig.ai_model}` : ""}
-              </span>
-            </p>
+          {(sig.ai_rationale || isAiFallbackSignal(sig) || sig.ai_decision) && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <AiGateBadge signal={sig} compact />
+              </div>
+              {sig.ai_rationale && (
+                <p className="text-[13px] leading-relaxed text-[var(--text-body)]">
+                  {sig.ai_rationale}
+                </p>
+              )}
+            </div>
           )}
 
           {isSolanaSpotCandleSignal(sig.symbol, sig.coingecko_sources) && (

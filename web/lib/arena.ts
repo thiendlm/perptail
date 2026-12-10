@@ -6,17 +6,23 @@ import type {
   ArenaAgentDetailResponse,
   ArenaAgentKpi,
   ArenaCoinGeckoSource,
+  ArenaCounterfactualBucket,
+  ArenaCounterfactualOverview,
+  ArenaCounterfactualSignal,
   ArenaEquityCurvesResponse,
   ArenaEquityPoint,
   ArenaEquitySeries,
   ArenaFeedResponse,
   ArenaFixtureMetadata,
+  ArenaGroupStats,
   ArenaGuardrailReason,
   ArenaLeaderboardRow,
   ArenaMode,
   ArenaOverviewResponse,
+  ArenaRunsSummary,
   ArenaSignalItem,
   ArenaTradePayloadResponse,
+  ArenaUnfilteredTrade,
   TradeSide,
 } from "./types.ts";
 
@@ -427,26 +433,67 @@ export function describeArenaDataSource(params: {
 export interface AiGateSourceDisplay {
   label: string;
   tone: "ai" | "fallback" | "bypassed";
+  reasonLabel?: string | null;
 }
 
-/** Labels whether an Arena signal's AI gate used a live model, deterministic fallback, or was bypassed. */
-export function describeAiGateSource(
+const FALLBACK_REASON_LABELS: Record<string, string> = {
+  http_503: "LLM 503",
+  http_429: "LLM 429",
+  timeout: "LLM timeout",
+  agent_cap: "LLM cap",
+  cycle_cap: "cycle cap",
+  invalid_answer: "invalid answer",
+  no_provider: "no LLM key",
+  error: "LLM error",
+};
+
+/** Short human-readable suffix for an `ai_fallback_reason` enum value. */
+export function formatFallbackReason(
+  reason: string | null | undefined
+): string | null {
+  if (!reason || !reason.trim()) return null;
+  const key = reason.trim().toLowerCase();
+  return FALLBACK_REASON_LABELS[key] ?? key.replace(/_/g, " ");
+}
+
+/** True when the signal fell back to deterministic rules (never true for BYPASSED controls). */
+export function isAiFallbackSignal(
   signal: Pick<ArenaSignalItem, "ai_decision" | "ai_model" | "ai_fallback">
+): boolean {
+  const decision = (signal.ai_decision ?? "").trim().toUpperCase();
+  if (!decision || decision === "BYPASSED") return false;
+  if (signal.ai_fallback === true) return true;
+  if (signal.ai_fallback === false) return false;
+  return !(signal.ai_model && signal.ai_model.trim());
+}
+
+/** Labels whether an Arena signal's AI gate used a live model, rule fallback (+ reason), or was bypassed. */
+export function describeAiGateSource(
+  signal: Pick<
+    ArenaSignalItem,
+    "ai_decision" | "ai_model" | "ai_fallback" | "ai_fallback_reason"
+  >
 ): AiGateSourceDisplay {
   const decision = (signal.ai_decision ?? "").trim().toUpperCase();
   if (!decision || decision === "BYPASSED") {
-    return { label: "Bypassed (no AI gate)", tone: "bypassed" };
+    return { label: "Control — no AI gate", tone: "bypassed", reasonLabel: null };
   }
-  if (signal.ai_fallback === true) {
-    return { label: "Deterministic fallback", tone: "fallback" };
+  if (isAiFallbackSignal(signal)) {
+    const reasonLabel = formatFallbackReason(signal.ai_fallback_reason);
+    return {
+      label: reasonLabel ? `Rule fallback (${reasonLabel})` : "Rule fallback",
+      tone: "fallback",
+      reasonLabel,
+    };
   }
   if (signal.ai_model && signal.ai_model.trim()) {
-    return { label: `AI model · ${signal.ai_model.trim()}`, tone: "ai" };
+    return {
+      label: `AI model · ${signal.ai_model.trim()}`,
+      tone: "ai",
+      reasonLabel: null,
+    };
   }
-  if (signal.ai_fallback === false) {
-    return { label: "AI model", tone: "ai" };
-  }
-  return { label: "Deterministic fallback", tone: "fallback" };
+  return { label: "AI model", tone: "ai", reasonLabel: null };
 }
 
 /** Sorts an agent's signals chronologically (oldest -> newest) for step-through replay. */
@@ -742,10 +789,26 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
             typeof (rawCf as Record<string, unknown>).state === "string"
               ? ((rawCf as Record<string, unknown>).state as string)
               : null,
+          status:
+            typeof (rawCf as Record<string, unknown>).status === "string"
+              ? ((rawCf as Record<string, unknown>).status as string)
+              : null,
           net_r: toFiniteNumber((rawCf as Record<string, unknown>).net_r),
           reason:
             typeof (rawCf as Record<string, unknown>).reason === "string"
               ? ((rawCf as Record<string, unknown>).reason as string)
+              : null,
+          closed_at:
+            typeof (rawCf as Record<string, unknown>).closed_at === "string"
+              ? ((rawCf as Record<string, unknown>).closed_at as string)
+              : null,
+          simulated_at:
+            typeof (rawCf as Record<string, unknown>).simulated_at === "string"
+              ? ((rawCf as Record<string, unknown>).simulated_at as string)
+              : null,
+          method:
+            typeof (rawCf as Record<string, unknown>).method === "string"
+              ? ((rawCf as Record<string, unknown>).method as string)
               : null,
         }
       : null;
@@ -827,7 +890,16 @@ export function normalizeArenaSignal(raw: unknown): ArenaSignalItem {
         : null,
     ai_model:
       typeof rec.ai_model === "string" && rec.ai_model.trim() ? rec.ai_model.trim() : null,
-    ai_fallback: typeof rec.ai_fallback === "boolean" ? rec.ai_fallback : null,
+    ai_fallback:
+      typeof rec.ai_decision === "string" && rec.ai_decision.trim().toUpperCase() === "BYPASSED"
+        ? false
+        : typeof rec.ai_fallback === "boolean"
+          ? rec.ai_fallback
+          : null,
+    ai_fallback_reason:
+      typeof rec.ai_fallback_reason === "string" && rec.ai_fallback_reason.trim()
+        ? rec.ai_fallback_reason.trim()
+        : null,
     canonical_payload_json: canonicalPayloadJson,
     proof_hash:
       typeof rec.proof_hash === "string" && rec.proof_hash.trim()
@@ -923,6 +995,123 @@ export function normalizeLeaderboardRow(raw: unknown): ArenaLeaderboardRow {
   };
 }
 
+function normalizeGroupStats(raw: unknown): ArenaGroupStats | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const agents = Array.isArray(rec.agents)
+    ? rec.agents.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+    : [];
+  const closed = toFiniteNumber(rec.closed) ?? 0;
+  const netR = toFiniteNumber(rec.net_r) ?? 0;
+  return {
+    agents,
+    closed,
+    net_r: netR,
+    avg_r: toFiniteNumber(rec.avg_r) ?? (closed > 0 ? netR / closed : 0),
+    win_rate: toFiniteNumber(rec.win_rate) ?? 0,
+    max_dd_r: toFiniteNumber(rec.max_dd_r) ?? 0,
+    avg_markout_1h_r: toFiniteNumber(rec.avg_markout_1h_r),
+    avg_markout_4h_r: toFiniteNumber(rec.avg_markout_4h_r),
+    adverse_1h_rate: toFiniteNumber(rec.adverse_1h_rate),
+    open: toFiniteNumber(rec.open) ?? 0,
+  };
+}
+
+function normalizeCounterfactualBucket(raw: unknown): ArenaCounterfactualBucket {
+  const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    count: toFiniteNumber(rec.count) ?? 0,
+    n_settled: toFiniteNumber(rec.n_settled) ?? 0,
+    n_with_r: toFiniteNumber(rec.n_with_r) ?? 0,
+    n_pending: toFiniteNumber(rec.n_pending) ?? 0,
+    n_unfilled: toFiniteNumber(rec.n_unfilled) ?? 0,
+    total_r: toFiniteNumber(rec.total_r),
+  };
+}
+
+function normalizeCounterfactualOverview(
+  raw: unknown
+): ArenaCounterfactualOverview | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const byBlocker = (
+    rec.by_blocker && typeof rec.by_blocker === "object" ? rec.by_blocker : {}
+  ) as Record<string, unknown>;
+  const rawSignals = Array.isArray(rec.signals) ? rec.signals : [];
+  const signals: ArenaCounterfactualSignal[] = rawSignals
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+    .map((s) => ({
+      id: typeof s.id === "number" || typeof s.id === "string" ? s.id : "",
+      agent_slug: typeof s.agent_slug === "string" ? s.agent_slug : "unknown",
+      agent_name: typeof s.agent_name === "string" ? s.agent_name : null,
+      symbol: typeof s.symbol === "string" ? s.symbol.toUpperCase() : "—",
+      side: typeof s.side === "string" && s.side.toLowerCase() === "short" ? "short" : "long",
+      signal_time: typeof s.signal_time === "string" ? s.signal_time : "",
+      blocked_by: typeof s.blocked_by === "string" ? s.blocked_by : "guardrail",
+      reason_short: typeof s.reason_short === "string" ? s.reason_short : "",
+      counterfactual_r: toFiniteNumber(s.counterfactual_r),
+      status: typeof s.status === "string" ? s.status : "PENDING",
+      closed_at: typeof s.closed_at === "string" ? s.closed_at : null,
+      simulated_at: typeof s.simulated_at === "string" ? s.simulated_at : null,
+      method: typeof s.method === "string" ? s.method : null,
+    }));
+
+  const rawUf = (
+    rec.control_unfiltered && typeof rec.control_unfiltered === "object"
+      ? rec.control_unfiltered
+      : {}
+  ) as Record<string, unknown>;
+  const rawUfTrades = Array.isArray(rawUf.trades) ? rawUf.trades : [];
+  const ufTrades: ArenaUnfilteredTrade[] = rawUfTrades
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+    .map((u) => ({
+      id: typeof u.id === "number" || typeof u.id === "string" ? u.id : "",
+      agent_slug: typeof u.agent_slug === "string" ? u.agent_slug : "unknown",
+      agent_name: typeof u.agent_name === "string" ? u.agent_name : null,
+      symbol: typeof u.symbol === "string" ? u.symbol.toUpperCase() : "—",
+      side: typeof u.side === "string" && u.side.toLowerCase() === "short" ? "short" : "long",
+      signal_time: typeof u.signal_time === "string" ? u.signal_time : "",
+      status: typeof u.status === "string" ? u.status : "OPEN",
+      realized_r: toFiniteNumber(u.realized_r),
+      reason_short: typeof u.reason_short === "string" ? u.reason_short : "",
+    }));
+
+  return {
+    method: typeof rec.method === "string" ? rec.method : "forward-1m-sim",
+    total_blocked: toFiniteNumber(rec.total_blocked) ?? signals.length,
+    n_settled: toFiniteNumber(rec.n_settled) ?? 0,
+    n_with_r: toFiniteNumber(rec.n_with_r) ?? 0,
+    n_pending: toFiniteNumber(rec.n_pending) ?? 0,
+    n_unfilled: toFiniteNumber(rec.n_unfilled) ?? 0,
+    total_r: toFiniteNumber(rec.total_r),
+    by_blocker: {
+      guardrail: normalizeCounterfactualBucket(byBlocker.guardrail),
+      ai: normalizeCounterfactualBucket(byBlocker.ai),
+    },
+    signals,
+    control_unfiltered: {
+      count: toFiniteNumber(rawUf.count) ?? ufTrades.length,
+      closed: toFiniteNumber(rawUf.closed) ?? 0,
+      open: toFiniteNumber(rawUf.open) ?? 0,
+      realized_r: toFiniteNumber(rawUf.realized_r),
+      trades: ufTrades,
+    },
+  };
+}
+
+function normalizeRunsSummary(raw: unknown): ArenaRunsSummary | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  return {
+    total: toFiniteNumber(rec.total) ?? 0,
+    ok: toFiniteNumber(rec.ok) ?? 0,
+    partial_error: toFiniteNumber(rec.partial_error) ?? 0,
+    interrupted: toFiniteNumber(rec.interrupted) ?? 0,
+    failed: toFiniteNumber(rec.failed) ?? 0,
+    running: toFiniteNumber(rec.running) ?? 0,
+  };
+}
+
 /** Normalizes /api/arena/overview response gracefully. */
 export function normalizeArenaOverview(
   raw: unknown,
@@ -943,6 +1132,23 @@ export function normalizeArenaOverview(
   const blockedCounterfactualR = toFiniteNumber(rec.blocked_counterfactual_r);
   const blockedCounterfactualN = toFiniteNumber(rec.blocked_counterfactual_n);
 
+  const rawGroups =
+    rec.groups && typeof rec.groups === "object" && !Array.isArray(rec.groups)
+      ? (rec.groups as Record<string, unknown>)
+      : null;
+  const guardedGroup = rawGroups ? normalizeGroupStats(rawGroups.guarded) : null;
+  const controlGroup = rawGroups ? normalizeGroupStats(rawGroups.control) : null;
+
+  const rawWorst =
+    rec.worst_agent && typeof rec.worst_agent === "object" && !Array.isArray(rec.worst_agent)
+      ? (rec.worst_agent as Record<string, unknown>)
+      : null;
+  const worstNetR = rawWorst ? toFiniteNumber(rawWorst.net_r) : null;
+  const worstAgent =
+    rawWorst && typeof rawWorst.slug === "string" && worstNetR !== null
+      ? { slug: rawWorst.slug, net_r: worstNetR }
+      : null;
+
   return {
     mode:
       rec.mode === "backtest" || rec.mode === "forward"
@@ -956,12 +1162,20 @@ export function normalizeArenaOverview(
     live_uptime_hours: toFiniteNumber(rec.live_uptime_hours),
     total_signals: toFiniteNumber(rec.total_signals) ?? 0,
     blocked_count: toFiniteNumber(rec.blocked_count) ?? 0,
+    ai_rejected_count: toFiniteNumber(rec.ai_rejected_count) ?? undefined,
     blocked_summary:
       typeof rec.blocked_summary === "string" && rec.blocked_summary.trim()
         ? rec.blocked_summary.trim()
         : null,
     blocked_counterfactual_r: blockedCounterfactualR,
     blocked_counterfactual_n: blockedCounterfactualN,
+    counterfactual: normalizeCounterfactualOverview(rec.counterfactual),
+    groups:
+      guardedGroup && controlGroup
+        ? { guarded: guardedGroup, control: controlGroup }
+        : null,
+    worst_agent: worstAgent,
+    runs_summary: normalizeRunsSummary(rec.runs_summary),
     risk_at_stake_pct: riskAtStakePct,
     risk_at_stake_basis:
       typeof rec.risk_at_stake_basis === "string" &&

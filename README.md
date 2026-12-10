@@ -172,6 +172,7 @@ Run from `api/` (`uv run <command>`). Set `ARENA_DB` or pass `--db` to pick the 
 | `perptail-arena-daemon` | Forward trading daemon. `--shadow-live` (default) posts real setups on live CoinGecko data and tracks them; `--dry-run [--fixtures dir]` only lists the setups (offline with recorded 1m candles), writes nothing. `--once` runs one cycle. |
 | `perptail-arena-backtest` | 30-day backtest of every agent with the same simulator and decision function (`--days`, `--symbols`, `--json`). |
 | `perptail-arena-markout-backfill` | Fills the 15m / 1h / 4h markouts of older rows (`--dry-run` to preview). |
+| `perptail-arena-counterfactual-backfill` | Simulates forward `BLOCKED` setups on 1m candles and writes `meta.counterfactual` (`--dry-run` to preview). |
 | `perptail-arena-export-snapshot` | Exports the store as a recorded snapshot to `docs/data/arena-snapshot.json` and `web/fixtures/arena.json` (same shapes as the API, `snapshot_mode: "recorded_snapshot"`). Refuses to write if a key, local path or keypair is found. |
 
 **Checks** (what CI runs):
@@ -205,6 +206,11 @@ cd web && npm test && npm run lint && npm run typecheck && npm run build
 4. **Verifiable on-chain audit.** Before the outcome is known, the canonical JSON of each setup is hashed
    (SHA-256) and written in a **Solana devnet Memo**; anyone can recompute the hash from the stored payload
    and check the transaction on Solscan.
+5. **Guardrail counterfactual (forward).** Each daemon cycle replays forward `BLOCKED` setups (both hard-guardrail
+   blocks and AI-gate rejections) on real 1-minute candles using the exact same simulator, limit-fill rules,
+   SL/TP split, fees, funding and max hold as live settlement, storing the simulated "would have" outcome in
+   `meta.counterfactual` (`method: "forward-1m-sim"`) while leaving the row's `BLOCKED` status and settled forward
+   records untouched. Control trades flagged `meta.unfiltered=1` provide non-simulated realized-R evidence alongside.
 
 ## Built from 1 Dec
 

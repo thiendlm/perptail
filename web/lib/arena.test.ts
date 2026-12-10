@@ -20,11 +20,13 @@ import {
   extractEquitySeries,
   extractFeedSignals,
   formatAdverseSelectionSummary,
+  formatFallbackReason,
   formatMarkoutR,
   formatSignedPctPoints,
   formatUptimeHours,
   formatUtcHourMinute,
   getMarkoutTone,
+  isAiFallbackSignal,
   isSmallSample,
   isSolanaSpotCandleSignal,
   nextLeaderboardSort,
@@ -504,7 +506,7 @@ test("describeAiGateSource and sortAgentSignalsChronologically handle replay ord
       ai_model: "gemini-2.5-flash",
       ai_fallback: false,
     }),
-    { label: "AI model · gemini-2.5-flash", tone: "ai" }
+    { label: "AI model · gemini-2.5-flash", tone: "ai", reasonLabel: null }
   );
   assert.deepEqual(
     describeAiGateSource({
@@ -512,16 +514,40 @@ test("describeAiGateSource and sortAgentSignalsChronologically handle replay ord
       ai_model: null,
       ai_fallback: true,
     }),
-    { label: "Deterministic fallback", tone: "fallback" }
+    { label: "Rule fallback", tone: "fallback", reasonLabel: null }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: null,
+      ai_fallback: true,
+      ai_fallback_reason: "http_503",
+    }),
+    { label: "Rule fallback (LLM 503)", tone: "fallback", reasonLabel: "LLM 503" }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: null,
+      ai_fallback: true,
+      ai_fallback_reason: "agent_cap",
+    }),
+    { label: "Rule fallback (LLM cap)", tone: "fallback", reasonLabel: "LLM cap" }
   );
   assert.deepEqual(
     describeAiGateSource({
       ai_decision: "BYPASSED",
       ai_model: null,
-      ai_fallback: false,
+      ai_fallback: true, // legacy control row must still be bypassed, never fallback
     }),
-    { label: "Bypassed (no AI gate)", tone: "bypassed" }
+    { label: "Control — no AI gate", tone: "bypassed", reasonLabel: null }
   );
+  assert.equal(
+    isAiFallbackSignal({ ai_decision: "BYPASSED", ai_model: null, ai_fallback: true }),
+    false
+  );
+  assert.equal(formatFallbackReason("http_429"), "LLM 429");
+  assert.equal(formatFallbackReason(null), null);
 
   const s1 = normalizeArenaSignal({
     id: 3,

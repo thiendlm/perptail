@@ -486,6 +486,87 @@ export interface ArenaLeaderboardRow {
   sample_note?: string | null;
 }
 
+export interface ArenaGroupStats {
+  agents: string[];
+  closed: number;
+  net_r: number;
+  avg_r: number;
+  win_rate: number;
+  max_dd_r: number;
+  avg_markout_1h_r: number | null;
+  avg_markout_4h_r: number | null;
+  adverse_1h_rate: number | null;
+  open: number;
+}
+
+export interface ArenaCounterfactualBucket {
+  count: number;
+  n_settled: number;
+  n_with_r: number;
+  n_pending: number;
+  n_unfilled: number;
+  total_r: number | null;
+}
+
+export interface ArenaCounterfactualSignal {
+  id: number | string;
+  agent_slug: string;
+  agent_name?: string | null;
+  symbol: string;
+  side: TradeSide;
+  signal_time: string;
+  blocked_by: "guardrail" | "ai" | (string & {});
+  reason_short: string;
+  counterfactual_r: number | null;
+  status: string;
+  closed_at?: string | null;
+  simulated_at?: string | null;
+  method?: string | null;
+}
+
+export interface ArenaUnfilteredTrade {
+  id: number | string;
+  agent_slug: string;
+  agent_name?: string | null;
+  symbol: string;
+  side: TradeSide;
+  signal_time: string;
+  status: string;
+  realized_r: number | null;
+  reason_short: string;
+}
+
+export interface ArenaCounterfactualOverview {
+  method: string;
+  total_blocked: number;
+  n_settled: number;
+  n_with_r: number;
+  n_pending: number;
+  n_unfilled: number;
+  total_r: number | null;
+  by_blocker: {
+    guardrail: ArenaCounterfactualBucket;
+    ai: ArenaCounterfactualBucket;
+  };
+  signals: ArenaCounterfactualSignal[];
+  control_unfiltered: {
+    count: number;
+    closed: number;
+    open: number;
+    realized_r: number | null;
+    trades: ArenaUnfilteredTrade[];
+  };
+}
+
+export interface ArenaRunsSummary {
+  total: number;
+  ok: number;
+  partial_error: number;
+  interrupted: number;
+  failed: number;
+  running: number;
+}
+
 export interface ArenaOverviewResponse {
   mode?: ArenaMode;
   active_agents: number;
@@ -493,12 +574,24 @@ export interface ArenaOverviewResponse {
   live_uptime_hours: number | null;
   total_signals: number;
   blocked_count: number;
+  ai_rejected_count?: number;
   /** Plain-English sentence describing blocked setups and counterfactual outcome (PR #20). */
   blocked_summary?: string | null;
-  /** Counterfactual net R of blocked setups if taken (negative = guardrail avoided losses; positive = blocked setups would have made money; null in forward mode). */
+  /** Counterfactual net R of blocked setups if taken (negative = guardrail avoided losses; positive = blocked setups would have made money; null when unsettled). */
   blocked_counterfactual_r?: number | null;
-  /** Number of blocked setups with a settled counterfactual simulation (null or 0 in forward mode). */
+  /** Number of blocked setups with a settled counterfactual simulation. */
   blocked_counterfactual_n?: number | null;
+  /** Structured counterfactual table, split by blocker (guardrail vs ai), plus control unfiltered trades. */
+  counterfactual?: ArenaCounterfactualOverview | null;
+  /** Guarded vs Unfiltered Control group statistics computed with perptail.stats. */
+  groups?: {
+    guarded: ArenaGroupStats;
+    control: ArenaGroupStats;
+  } | null;
+  /** Most negative net-R agent in this mode. */
+  worst_agent?: { slug: string; net_r: number } | null;
+  /** Daemon run counts by status (interrupted counted separately, never as ok). */
+  runs_summary?: ArenaRunsSummary | null;
   /** Sum of planned capital risked across blocked setups (exposure avoided, not money saved). */
   risk_at_stake_pct?: number | null;
   /** Explanation of how risk_at_stake_pct is computed. */
@@ -539,8 +632,12 @@ export interface ArenaEquityCurvesResponse {
 
 export interface ArenaSignalCounterfactual {
   state?: string | null;
+  status?: string | null;
   net_r?: number | null;
   reason?: string | null;
+  closed_at?: string | null;
+  simulated_at?: string | null;
+  method?: string | null;
 }
 
 export interface ArenaSignalItem {
@@ -575,6 +672,8 @@ export interface ArenaSignalItem {
   ai_model?: string | null;
   /** True when the rationale is the deterministic fallback, not a model answer. */
   ai_fallback?: boolean | null;
+  /** Why the AI gate fell back to deterministic rules (http_503, http_429, timeout, agent_cap, cycle_cap, invalid_answer, no_provider, error). */
+  ai_fallback_reason?: string | null;
   canonical_payload_json?: string | null;
   proof_hash?: string | null;
   solana_tx_sig?: string | null;
