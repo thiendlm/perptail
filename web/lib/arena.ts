@@ -563,6 +563,9 @@ function readLeaderboardSortValue(
   row: ArenaLeaderboardRow,
   key: LeaderboardSortKey
 ): number | null {
+  if (key === "blocked_count") {
+    return row.blocked_count + (row.ai_rejected_count ?? 0);
+  }
   const value = row[key];
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -1051,6 +1054,7 @@ function normalizeCounterfactualOverview(
       reason_short: typeof s.reason_short === "string" ? s.reason_short : "",
       counterfactual_r: toFiniteNumber(s.counterfactual_r),
       status: typeof s.status === "string" ? s.status : "PENDING",
+      close_reason: typeof s.close_reason === "string" ? s.close_reason : null,
       closed_at: typeof s.closed_at === "string" ? s.closed_at : null,
       simulated_at: typeof s.simulated_at === "string" ? s.simulated_at : null,
       method: typeof s.method === "string" ? s.method : null,

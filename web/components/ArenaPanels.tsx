@@ -180,8 +180,106 @@ export function LeaderboardTable({
 
   return (
     <div>
-      <div className="pt-scroll overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
+      {/* Mobile stacked leaderboard (390px: Net R + n prominently visible beside Equity, zero clipped columns) */}
+      <div className="sm:hidden">
+        {loading ? (
+          <div className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+            {t("c.loading")}
+          </div>
+        ) : rankedRows.length === 0 ? (
+          <div className="px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+            {t("p.noAgents")}
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--border-subtle)]">
+            {rankedRows.map((row, idx) => {
+              const rank = idx + 1;
+              const isTop = rank === 1;
+              const small = isSmallSample(row.trades_count, row.small_sample);
+              const subtitle = translateAgentStyle(row.slug, row.style, t);
+              const gBlocked = row.blocked_count;
+              const aiBlocked = row.ai_rejected_count ?? 0;
+              const totalBlocked = gBlocked + aiBlocked;
+              return (
+                <li key={row.slug} className={isTop ? "bg-[var(--accent-bg)]" : ""}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAgent(row.slug)}
+                    aria-label={`#${rank} ${row.name}: ${t("p.rowHint")}`}
+                    className="w-full px-3.5 py-3 text-left hover:bg-[var(--bg-surface-2)]"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`w-5 shrink-0 font-mono text-xs tabular-nums ${
+                            isTop ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"
+                          }`}
+                        >
+                          #{rank}
+                        </span>
+                        <AgentAvatar slug={row.slug} name={row.name} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                              {row.name}
+                            </span>
+                            <GuardrailTag on={row.guardrail_enabled} />
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                            {subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono tabular-nums">
+                        <div className={`text-[15px] font-semibold leading-tight ${toneClass(row.net_r)}`}>
+                          {formatR(row.net_r, 2)}
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-[var(--text-muted)]">
+                          <span>n={row.trades_count}</span>
+                          {small && (
+                            <span className="rounded-[2px] bg-[var(--warn-bg)] px-1 py-0.5 text-[10px] font-medium leading-none text-[var(--warn-text)]">
+                              {t("th.sampleChip")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                          {formatUsd(row.equity_usd)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-7 font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      <span>
+                        {t("th.winShort")} {formatPct(row.win_rate_net, 0)}
+                      </span>
+                      <span>
+                        {t("th.maxDD")} {row.max_drawdown_r !== null ? `${row.max_drawdown_r.toFixed(1)}R` : "—"}
+                      </span>
+                      <span className={markoutClass(row.avg_markout_4h_r)}>
+                        4h {formatMarkoutR(row.avg_markout_4h_r, 2)}
+                      </span>
+                      <span
+                        title={t("th.blockedSplitTip", { g: gBlocked, a: aiBlocked })}
+                        className="text-[var(--warn-text)]"
+                      >
+                        {t("th.blocked")} {totalBlocked}
+                        {totalBlocked > 0 && (
+                          <span className="ml-1 text-[10px] text-[var(--text-muted)]">
+                            ({t("th.blockedSplit", { g: gBlocked, a: aiBlocked })})
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Desktop / tablet table */}
+      <div className="pt-scroll hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[660px] border-collapse text-left text-[13px]">
           <thead>
             <tr className="border-b border-[var(--border-subtle)]">
               <th scope="col" className="w-8 py-2.5 pl-3 pr-1 align-bottom text-xs font-medium text-[var(--text-secondary)]">
@@ -190,8 +288,8 @@ export function LeaderboardTable({
               <th scope="col" className="px-1.5 py-2.5 align-bottom text-xs font-medium text-[var(--text-secondary)]">
                 {t("th.agent")}
               </th>
-              {renderSortHeader("equity_usd", t("th.equity"))}
               {renderSortHeader("net_r", t("th.netR"))}
+              {renderSortHeader("equity_usd", t("th.equity"))}
               {renderSortHeader("win_rate_net", t("th.win"))}
               {renderSortHeader("max_drawdown_r", t("th.maxDD"))}
               {renderSortHeader("avg_markout_1h_r", t("th.mk1"), <TermTooltip term="markout" />)}
@@ -218,6 +316,9 @@ export function LeaderboardTable({
                 const isTop = rank === 1;
                 const small = isSmallSample(row.trades_count, row.small_sample);
                 const subtitle = translateAgentStyle(row.slug, row.style, t);
+                const gBlocked = row.blocked_count;
+                const aiBlocked = row.ai_rejected_count ?? 0;
+                const totalBlocked = gBlocked + aiBlocked;
                 return (
                   <tr
                     key={row.slug}
@@ -258,12 +359,6 @@ export function LeaderboardTable({
                         </div>
                       </div>
                     </td>
-                    <td className="px-1.5 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">
-                      {formatUsd(row.equity_usd)}
-                      <div className={`text-xs font-normal ${toneClass(row.pnl_pct)}`}>
-                        {formatSignedPctPoints(row.pnl_pct, 1)}
-                      </div>
-                    </td>
                     <td className={`px-1.5 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums ${toneClass(row.net_r)}`}>
                       {formatR(row.net_r, 2)}
                       <div className={`flex items-center justify-end gap-1 text-xs font-normal ${isTop ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
@@ -276,6 +371,12 @@ export function LeaderboardTable({
                             {t("th.sampleChip")}
                           </span>
                         )}
+                      </div>
+                    </td>
+                    <td className="px-1.5 py-2.5 text-right font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatUsd(row.equity_usd)}
+                      <div className={`text-xs font-normal ${toneClass(row.pnl_pct)}`}>
+                        {formatSignedPctPoints(row.pnl_pct, 1)}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-1.5 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
@@ -296,8 +397,16 @@ export function LeaderboardTable({
                     >
                       {formatMarkoutR(row.avg_markout_4h_r, 2)}
                     </td>
-                    <td className="px-1.5 py-2.5 pr-3 text-right font-mono tabular-nums text-[var(--warn-text)]">
-                      {row.blocked_count}
+                    <td
+                      title={t("th.blockedSplitTip", { g: gBlocked, a: aiBlocked })}
+                      className="whitespace-nowrap px-1.5 py-2.5 pr-3 text-right font-mono tabular-nums text-[var(--warn-text)]"
+                    >
+                      <div className="font-semibold">{totalBlocked}</div>
+                      {totalBlocked > 0 && (
+                        <div className="text-[10px] font-normal text-[var(--text-muted)]">
+                          {t("th.blockedSplit", { g: gBlocked, a: aiBlocked })}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -330,46 +439,65 @@ export function ImpactPanel({
   display,
   loading,
   rows = [],
+  aiRejectedCount,
+  totalCounterfactualR,
+  totalCounterfactualN,
 }: {
   display: BlockedCounterfactualDisplay;
   loading: boolean;
   rows?: ArenaLeaderboardRow[];
+  aiRejectedCount?: number;
+  totalCounterfactualR?: number | null;
+  totalCounterfactualN?: number | null;
 }) {
   const { t } = useI18n();
+  const aiCount =
+    aiRejectedCount ?? rows.reduce((acc, r) => acc + (r.ai_rejected_count ?? 0), 0);
+  const totalBlocked = display.blockedCount + aiCount;
+  const cfR = totalCounterfactualR !== undefined ? totalCounterfactualR : display.counterfactualR;
+  const cfN = totalCounterfactualN !== undefined ? totalCounterfactualN : display.counterfactualN;
+  const cfLabel = cfR !== null && cfR !== undefined ? formatR(cfR, 2) : null;
   const tone =
-    display.tone === "avoided_loss"
-      ? "text-[var(--profit-text)]"
-      : display.tone === "missed_gain"
-        ? "text-[var(--warn-text)]"
-        : "text-[var(--text-secondary)]";
+    cfR !== null && cfR !== undefined
+      ? cfR < 0
+        ? "text-[var(--profit-text)]"
+        : cfR > 0
+          ? "text-[var(--warn-text)]"
+          : "text-[var(--text-secondary)]"
+      : "text-[var(--text-secondary)]";
   return (
     <div className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
-          {loading ? "…" : display.blockedCount}
+          {loading ? "…" : totalBlocked}
         </span>
         <span className="text-sm text-[var(--text-secondary)]">
           {t("im.blocked")}
         </span>
-        {!loading && display.counterfactualLabel && (
+        {!loading && totalBlocked > 0 && (
+          <span className="font-mono text-xs text-[var(--text-muted)]">
+            ({t("th.blockedSplitTip", { g: display.blockedCount, a: aiCount })})
+          </span>
+        )}
+        {!loading && cfLabel && (
           <span className={`font-mono text-sm font-semibold tabular-nums ${tone}`}>
-            {t("im.cf", { r: display.counterfactualLabel })}
-            {display.counterfactualN ? ` (n=${display.counterfactualN})` : ""}
-            {display.tone === "avoided_loss" ? ` · ${t("im.avoided")}` : ""}
+            {t("im.cf", { r: cfLabel })}
+            {cfN ? ` (n=${cfN})` : ""}
+            {cfR !== null && cfR !== undefined && cfR < 0 ? ` · ${t("im.avoided")}` : ""}
           </span>
         )}
       </div>
       <p className="max-w-prose text-[13px] leading-relaxed text-[var(--text-body)]">
         {loading
           ? t("im.evaluating")
-          : display.blockedCount === 0
+          : totalBlocked === 0
             ? t("im.noneBlocked")
-            : display.counterfactualLabel
+            : cfLabel
               ? t("im.blockedSettled", {
-                  n: display.blockedCount,
-                  r: `${display.counterfactualLabel}${display.counterfactualN ? ` (n=${display.counterfactualN})` : ""}`,
+                  n: totalBlocked,
+                  r: `${cfLabel}${cfN ? ` (n=${cfN})` : ""}`,
                 })
-              : t("im.blockedUnknown", { n: display.blockedCount })}
+              : t("im.blockedUnknown", { n: totalBlocked })}
       </p>
       {!loading && display.riskAtStakePct !== null && (
         <p title={display.riskAtStakeBasis ?? undefined} className="text-xs text-[var(--text-muted)]">
@@ -378,7 +506,7 @@ export function ImpactPanel({
       )}
       {rows.length > 0 && (
         <div className="pt-scroll overflow-x-auto pt-2">
-          <table className="w-full min-w-[420px] text-left text-[13px]">
+          <table className="w-full min-w-[460px] text-left text-[13px]">
             <caption className="pb-1.5 text-left text-xs font-medium text-[var(--text-muted)]">
               {t("im.byAgent")}
             </caption>
@@ -387,28 +515,34 @@ export function ImpactPanel({
                 <th className="w-9 py-1.5 pr-1 font-medium">#</th>
                 <th className="py-1.5 pr-2 font-medium">{t("th.agent")}</th>
                 <th className="px-2 py-1.5 text-right font-medium">{t("th.blocked")}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t("cf.blockerGuardrail")}</th>
                 <th className="px-2 py-1.5 text-right font-medium">{t("im.aiRejected")}</th>
                 <th className="py-1.5 pl-2 text-right font-medium">{t("f.hold")}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => (
-                <tr key={row.slug} className={`border-b border-[var(--border-subtle)] last:border-b-0 ${idx === 0 ? "bg-[var(--accent-bg)]" : ""}`}>
-                  <td className={`py-2 pr-1 font-mono text-xs tabular-nums ${idx === 0 ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
-                    #{idx + 1}
-                  </td>
-                  <td className="py-2 pr-2">
-                    <span className="inline-flex items-center gap-2">
-                      <AgentAvatar slug={row.slug} name={row.name} size={20} />
-                      <span className="text-[var(--text-primary)]">{row.name}</span>
-                      <GuardrailTag on={row.guardrail_enabled} />
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--warn-text)]">{row.blocked_count}</td>
-                  <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.ai_rejected_count ?? 0}</td>
-                  <td className="py-2 pl-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.hold_count ?? 0}</td>
-                </tr>
-              ))}
+              {rows.map((row, idx) => {
+                const aiRow = row.ai_rejected_count ?? 0;
+                const rowTotal = row.blocked_count + aiRow;
+                return (
+                  <tr key={row.slug} className={`border-b border-[var(--border-subtle)] last:border-b-0 ${idx === 0 ? "bg-[var(--accent-bg)]" : ""}`}>
+                    <td className={`py-2 pr-1 font-mono text-xs tabular-nums ${idx === 0 ? "font-semibold text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
+                      #{idx + 1}
+                    </td>
+                    <td className="py-2 pr-2">
+                      <span className="inline-flex items-center gap-2">
+                        <AgentAvatar slug={row.slug} name={row.name} size={20} />
+                        <span className="text-[var(--text-primary)]">{row.name}</span>
+                        <GuardrailTag on={row.guardrail_enabled} />
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right font-mono font-semibold tabular-nums text-[var(--warn-text)]">{rowTotal}</td>
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.blocked_count}</td>
+                    <td className="px-2 py-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{aiRow}</td>
+                    <td className="py-2 pl-2 text-right font-mono tabular-nums text-[var(--text-secondary)]">{row.hold_count ?? 0}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

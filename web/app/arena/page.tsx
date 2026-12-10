@@ -337,6 +337,13 @@ export default function ArenaPage() {
       ? utcHm(fixtureMeta?.snapshot_generated_at_utc)
       : utcHm(overview?.last_run_at);
 
+  const forwardTotalBlocked =
+    overview?.counterfactual?.total_blocked ??
+    blockedDisplay.blockedCount + (overview?.ai_rejected_count ?? 0);
+  const btTotalBlocked =
+    backtest?.overview.counterfactual?.total_blocked ??
+    btBlockedDisplay.blockedCount + (backtest?.overview.ai_rejected_count ?? 0);
+
   return (
     <div className="space-y-5">
       {/* Status strip: where the data comes from, how fresh it is. */}
@@ -523,7 +530,7 @@ export default function ArenaPage() {
             onChange={setTopTab}
             tabs={[
               { key: "leaderboard", label: t("p.leaderboard"), count: rankedForward.length },
-              { key: "impact", label: t("p.impact"), count: blockedDisplay.blockedCount },
+              { key: "impact", label: t("p.impact"), count: forwardTotalBlocked },
             ]}
           />
           <div id="top-left-panel" role="tabpanel">
@@ -536,7 +543,14 @@ export default function ArenaPage() {
                 onOpenAgent={(slug) => void openAgentDrawer(slug, "forward")}
               />
             ) : (
-              <ImpactPanel display={blockedDisplay} loading={loading} rows={rankedForward} />
+              <ImpactPanel
+                display={blockedDisplay}
+                loading={loading}
+                rows={rankedForward}
+                aiRejectedCount={overview?.ai_rejected_count}
+                totalCounterfactualR={overview?.counterfactual?.total_r}
+                totalCounterfactualN={overview?.counterfactual?.n_with_r}
+              />
             )}
           </div>
         </section>
@@ -578,7 +592,7 @@ export default function ArenaPage() {
             tabs={[
               { key: "equity", label: t("bt.equity") },
               { key: "leaderboard", label: t("bt.leaderboard"), count: rankedBacktest.length },
-              { key: "impact", label: t("bt.impact"), count: btBlockedDisplay.blockedCount },
+              { key: "impact", label: t("bt.impact"), count: btTotalBlocked },
               { key: "decisions", label: t("bt.decisions"), count: backtest?.feed.length ?? 0 },
             ]}
           />
@@ -602,7 +616,16 @@ export default function ArenaPage() {
               onOpenAgent={(slug) => void openAgentDrawer(slug, "backtest")}
             />
           )}
-          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} rows={rankedBacktest} />}
+          {btTab === "impact" && (
+            <ImpactPanel
+              display={btBlockedDisplay}
+              loading={loading}
+              rows={rankedBacktest}
+              aiRejectedCount={backtest?.overview.ai_rejected_count}
+              totalCounterfactualR={backtest?.overview.counterfactual?.total_r}
+              totalCounterfactualN={backtest?.overview.counterfactual?.n_with_r}
+            />
+          )}
           {btTab === "decisions" && (
             <DecisionList
               idPrefix="bt-feed"

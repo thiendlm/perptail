@@ -519,6 +519,7 @@ export interface ArenaCounterfactualSignal {
   reason_short: string;
   counterfactual_r: number | null;
   status: string;
+  close_reason?: string | null;
   closed_at?: string | null;
   simulated_at?: string | null;
   method?: string | null;

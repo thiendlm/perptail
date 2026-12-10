@@ -28,7 +28,31 @@ from perptail.arena.strategies import (
 from perptail.models import DAY_MS, MINUTE_MS, boundary, now_ms, to_iso, to_ms
 
 METHOD = "forward-1m-sim"
-FINAL_STATUSES = frozenset({"CLOSED_TP", "CLOSED_SL", "EXPIRED", "UNFILLED"})
+FINAL_STATUSES = frozenset({
+    "CLOSED_TP",
+    "CLOSED_SL",
+    "CLOSED_TP_THEN_STOP",
+    "CLOSED_TIME",
+    "CLOSED_REVERSAL",
+    "EXPIRED",
+    "UNFILLED",
+})
+
+
+def closed_status_from_reason(reason: str | None, net_r: float | None = None) -> str:
+    """Map a simulator close `reason` to a counterfactual status label."""
+    r = (reason or "").strip().lower()
+    if r in {"tp", "tp3"}:
+        return "CLOSED_TP"
+    if r in {"stop", "sl"}:
+        return "CLOSED_SL"
+    if r == "tp_then_stop":
+        return "CLOSED_TP_THEN_STOP"
+    if r in {"time", "forced"}:
+        return "CLOSED_TIME"
+    if r == "reversal":
+        return "CLOSED_REVERSAL"
+    return "CLOSED_TP" if (net_r or 0.0) > 0 else "CLOSED_SL"
 
 
 def needs_simulation(row: Mapping[str, Any]) -> bool:
@@ -58,7 +82,7 @@ def counterfactual_record(trade: Trade | None, cand_time_ms: int,
         net_r = float(trade.net_r or 0.0)
         return {
             "net_r": net_r,
-            "status": "CLOSED_TP" if net_r > 0 else "CLOSED_SL",
+            "status": closed_status_from_reason(trade.reason, net_r),
             "closed_at": to_iso(trade.exit_time_ms),
             "simulated_at": simulated_at,
             "method": METHOD,

@@ -16,7 +16,12 @@ from arena_fakes import DAY, MINUTE, T0, Market, make_data
 from test_arena import fresh_candidate, make_runner
 
 import perptail.config as perptail_config
-from perptail.arena.counterfactual import fill_counterfactuals, run_backfill
+from perptail.arena.counterfactual import (
+    closed_status_from_reason,
+    counterfactual_record,
+    fill_counterfactuals,
+    run_backfill,
+)
 from perptail.arena.rationale import (
     CycleBudget,
     cycle_budget,
@@ -26,6 +31,7 @@ from perptail.arena.rationale import (
 )
 from perptail.arena.runner import Runner
 from perptail.arena.service import ArenaService, _ai_fallback
+from perptail.arena.sim import CLOSED, EXPIRED, OPEN, Trade
 from perptail.arena.store import Store
 from perptail.arena.strategies import AGENTS, INITIAL_CAPITAL
 from perptail.models import Candle, make_candle, to_iso
@@ -278,6 +284,36 @@ def test_forward_counterfactual_sl_tp_unfilled_and_settled_untouched(tmp_path) -
     assert cf["total_r"] == pytest.approx(
         sl_row["meta"]["counterfactual"]["net_r"] + tp_row["meta"]["counterfactual"]["net_r"]
     )
+
+
+def test_counterfactual_status_derives_from_simulator_reason() -> None:
+    """tp/tp3 -> CLOSED_TP, stop/sl -> CLOSED_SL, tp_then_stop/time/reversal kept distinct."""
+    cases = [
+        ("tp", 1.2, "CLOSED_TP"),
+        ("tp3", 2.0, "CLOSED_TP"),
+        ("stop", -1.0, "CLOSED_SL"),
+        ("sl", -1.0, "CLOSED_SL"),
+        ("tp_then_stop", 0.45, "CLOSED_TP_THEN_STOP"),
+        ("time", 1.54, "CLOSED_TIME"),
+        ("time", -0.35, "CLOSED_TIME"),
+        ("forced", -0.20, "CLOSED_TIME"),
+        ("reversal", 0.30, "CLOSED_REVERSAL"),
+    ]
+    for reason, net_r, want_status in cases:
+        assert closed_status_from_reason(reason, net_r) == want_status
+        trade = Trade(
+            state=CLOSED, reason=reason, filled=True, net_r=net_r, gross_r=net_r,
+            fees_r=0.05, funding_r=0.0, tp1_hit=(net_r > 0), exit_time_ms=T0 + 60 * MINUTE,
+        )
+        rec = counterfactual_record(trade, T0, to_iso(T0 + 120 * MINUTE))
+        assert rec["status"] == want_status
+        assert rec["net_r"] == pytest.approx(net_r)
+        assert rec["reason"] == reason
+
+    unfilled = Trade(EXPIRED, "expired", False, None, None, 0.0, 0.0, False, None)
+    assert counterfactual_record(unfilled, T0, to_iso(T0))["status"] == "UNFILLED"
+    still_open = Trade(OPEN, "open", True, None, None, 0.0, 0.0, False, None)
+    assert counterfactual_record(still_open, T0, to_iso(T0))["status"] == "PENDING"
 
 
 # ---------------------------------------------------------------------------

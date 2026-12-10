@@ -420,13 +420,25 @@ export function GuardedVsControlCard({
 
 /* ───────────────────────── Guardrail counterfactual panel ───────────────────────── */
 
-function cfStatusLabel(status: string, t: TFunction): { label: string; cls: string } {
+function cfStatusLabel(
+  status: string,
+  closeReason: string | null | undefined,
+  netR: number | null,
+  t: TFunction
+): { label: string; cls: string } {
   const s = status.toUpperCase();
-  if (s === "CLOSED_TP") {
-    return { label: t("cf.statusTp"), cls: "bg-[var(--warn-bg)] text-[var(--warn-text)]" };
-  }
-  if (s === "CLOSED_SL") {
-    return { label: t("cf.statusSl"), cls: "bg-[var(--profit-bg)] text-[var(--profit-text)]" };
+  const r = (closeReason ?? "").trim().toLowerCase();
+  const closedCls =
+    netR !== null && Number.isFinite(netR)
+      ? netR > 0
+        ? "bg-[var(--warn-bg)] text-[var(--warn-text)]"
+        : netR < 0
+          ? "bg-[var(--profit-bg)] text-[var(--profit-text)]"
+          : "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]"
+      : "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]";
+
+  if (s === "PENDING") {
+    return { label: t("cf.statusPending"), cls: "bg-[var(--bg-surface-2)] text-[var(--text-muted)]" };
   }
   if (s === "UNFILLED") {
     return { label: t("cf.statusUnfilled"), cls: "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]" };
@@ -434,7 +446,22 @@ function cfStatusLabel(status: string, t: TFunction): { label: string; cls: stri
   if (s === "EXPIRED") {
     return { label: t("cf.statusExpired"), cls: "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]" };
   }
-  return { label: t("cf.statusPending"), cls: "bg-[var(--bg-surface-2)] text-[var(--text-muted)]" };
+  if (s === "CLOSED_TP_THEN_STOP" || r === "tp_then_stop") {
+    return { label: t("cf.statusTpThenStop"), cls: closedCls };
+  }
+  if (s === "CLOSED_TIME" || r === "time" || r === "forced") {
+    return { label: t("cf.statusTime"), cls: closedCls };
+  }
+  if (s === "CLOSED_REVERSAL" || r === "reversal") {
+    return { label: t("cf.statusReversal"), cls: closedCls };
+  }
+  if (s === "CLOSED_TP" || r === "tp" || r === "tp3") {
+    return { label: t("cf.statusTp"), cls: closedCls };
+  }
+  if (s === "CLOSED_SL" || r === "stop" || r === "sl") {
+    return { label: t("cf.statusSl"), cls: closedCls };
+  }
+  return { label: s, cls: closedCls };
 }
 
 function cfRTone(r: number | null): string {
@@ -597,7 +624,7 @@ export function CounterfactualPanel({
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {signals.map((sig) => {
-                  const st = cfStatusLabel(sig.status, t);
+                  const st = cfStatusLabel(sig.status, sig.close_reason, sig.counterfactual_r, t);
                   const isAi = sig.blocked_by === "ai";
                   return (
                     <tr key={String(sig.id)} className="hover:bg-[var(--bg-surface-2)]">
@@ -655,7 +682,7 @@ export function CounterfactualPanel({
           {/* Mobile stacked list (zero overflow at 390px) */}
           <ul className="divide-y divide-[var(--border-subtle)] sm:hidden">
             {signals.map((sig) => {
-              const st = cfStatusLabel(sig.status, t);
+              const st = cfStatusLabel(sig.status, sig.close_reason, sig.counterfactual_r, t);
               const isAi = sig.blocked_by === "ai";
               return (
                 <li key={String(sig.id)} className="space-y-1.5 px-4 py-3 text-xs">

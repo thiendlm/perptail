@@ -753,10 +753,19 @@ test("sortLeaderboard defaults to Net R desc with equity and trades tie-breakers
     ]
   );
 
-  // Blocked count desc
+  // Blocked count desc (includes AI-gate rejections in total blocked)
   const byBlocked = sortLeaderboard(rows, { key: "blocked_count", direction: "desc" });
   assert.equal(byBlocked[0]?.slug, "limit-pullback-regime");
   assert.equal(byBlocked[1]?.slug, "funding-longtail");
+
+  const withAiBlocks = [
+    normalizeLeaderboardRow({ slug: "a", name: "A", guardrail_enabled: true, net_r: 0, equity_usd: 10000, pnl_pct: 0, trades_count: 1, blocked_count: 1, ai_rejected_count: 0 }),
+    normalizeLeaderboardRow({ slug: "b", name: "B", guardrail_enabled: true, net_r: 0, equity_usd: 10000, pnl_pct: 0, trades_count: 1, blocked_count: 0, ai_rejected_count: 4 }),
+  ];
+  assert.equal(
+    sortLeaderboard(withAiBlocks, { key: "blocked_count", direction: "desc" })[0]?.slug,
+    "b"
+  );
 
   // Equity legend ordering matches ranked leaderboard order
   const series = [

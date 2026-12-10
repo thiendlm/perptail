@@ -12,6 +12,7 @@ import statistics
 from typing import Any
 
 from perptail.arena import ledger
+from perptail.arena.counterfactual import closed_status_from_reason
 from perptail.arena.store import Store
 from perptail.arena.strategies import AGENTS, INITIAL_CAPITAL, RISK_PCT
 from perptail.models import now_ms, to_iso, to_ms
@@ -113,15 +114,20 @@ def group_stats(rows: list[dict[str, Any]], slugs: list[str]) -> dict[str, Any]:
 
 
 def _cf_status(cf: dict[str, Any] | None) -> str:
-    """Normalise a counterfactual dict (forward or backtest) into a single status string."""
+    """Normalise a counterfactual dict (forward or backtest) into a reason-aware status."""
     if not isinstance(cf, dict):
         return "PENDING"
+    state = cf.get("state")
+    reason = cf.get("reason")
+    if state == "closed":
+        return closed_status_from_reason(
+            reason if isinstance(reason, str) else None, cf.get("net_r")
+        )
     status = cf.get("status")
     if isinstance(status, str) and status:
+        if status in {"CLOSED_TP", "CLOSED_SL"} and isinstance(reason, str) and reason:
+            return closed_status_from_reason(reason, cf.get("net_r"))
         return status
-    state = cf.get("state")
-    if state == "closed":
-        return "CLOSED_TP" if (cf.get("net_r") or 0.0) > 0 else "CLOSED_SL"
     if state == "expired":
         return "UNFILLED"
     return "PENDING"
@@ -195,6 +201,7 @@ def _counterfactual_summary(rows: list[dict[str, Any]], mode: str) -> dict[str, 
             "reason_short": _short_reason(r, blocker),
             "counterfactual_r": net_r,
             "status": status,
+            "close_reason": cf.get("reason") if isinstance(cf, dict) else None,
             "closed_at": cf.get("closed_at") if isinstance(cf, dict) else None,
             "simulated_at": cf.get("simulated_at") if isinstance(cf, dict) else None,
             "method": (cf.get("method") if isinstance(cf, dict) and cf.get("method")
