@@ -40,6 +40,26 @@ logger = logging.getLogger(__name__)
 
 Decision = Literal["APPROVE", "REJECT", "REDUCE_SIZE", "BYPASSED"]
 Provider = Literal["gemini", "anthropic"]
+FallbackReason = Literal[
+    "http_503",
+    "http_429",
+    "timeout",
+    "agent_cap",
+    "cycle_cap",
+    "invalid_answer",
+    "no_provider",
+    "error",
+]
+FALLBACK_REASONS = frozenset({
+    "http_503",
+    "http_429",
+    "timeout",
+    "agent_cap",
+    "cycle_cap",
+    "invalid_answer",
+    "no_provider",
+    "error",
+})
 
 GEMINI_MODELS_URL = f"{GEMINI_API_BASE}/models"
 GEMINI_MAX_LIST_PAGES = 5
@@ -172,6 +192,7 @@ class CycleBudget:
     max_per_agent: int = MAX_CALLS_PER_AGENT_PER_CYCLE
     calls_made: int = 0
     calls_by_agent: dict[str, int] = field(default_factory=dict)
+    last_error_by_agent: dict[str, FallbackReason] = field(default_factory=dict)
     rate_limited: bool = False
 
     @classmethod
@@ -179,20 +200,24 @@ class CycleBudget:
         cap = _max_calls_from_env() if max_calls is None else max(0, max_calls)
         return cls(max_calls=cap)
 
-    def can_call(self, agent_slug: str) -> tuple[bool, str | None]:
-        """Return (allowed, reason) before attempting an LLM call."""
+    def can_call(self, agent_slug: str) -> tuple[bool, FallbackReason | None]:
+        """Return (allowed, fallback_reason) before attempting an LLM call."""
         if self.rate_limited:
-            return False, "rate_limited"
+            return False, "http_429"
         if self.calls_made >= self.max_calls:
             return False, "cycle_cap"
         if self.calls_by_agent.get(agent_slug, 0) >= self.max_per_agent:
-            return False, "agent_cap"
+            return False, self.last_error_by_agent.get(agent_slug, "agent_cap")
         return True, None
 
     def record_call(self, agent_slug: str) -> None:
         """Record one LLM generation attempt for ``agent_slug``."""
         self.calls_made += 1
         self.calls_by_agent[agent_slug] = self.calls_by_agent.get(agent_slug, 0) + 1
+
+    def record_failure(self, agent_slug: str, reason: FallbackReason) -> None:
+        """Remember the root-cause provider failure for ``agent_slug`` in this cycle."""
+        self.last_error_by_agent[agent_slug] = reason
 
     def trip_rate_limit(self) -> None:
         """Disable LLM calls for the rest of this cycle after an HTTP 429."""
@@ -414,12 +439,15 @@ def _fallback(
     agent_slug: str,
     candidate: dict[str, Any] | None,
     snapshot: dict[str, Any] | None,
+    *,
+    reason: FallbackReason = "error",
 ) -> dict[str, Any]:
     return {
         "decision": "APPROVE",
         "rationale": _deterministic_rationale(agent_slug, candidate, snapshot),
         "model": None,
         "fallback": True,
+        "fallback_reason": reason,
     }
 
 
@@ -490,20 +518,28 @@ def pick_gemini_flash_model(models: list[Any]) -> str | None:
     return ranked[0] if ranked else None
 
 
+def _status_to_reason(status: int | None) -> FallbackReason:
+    if status == 503:
+        return "http_503"
+    if status == 429:
+        return "http_429"
+    return "error"
+
+
 def _resolve_gemini_model(
     api_key: str,
     http: httpx.Client,
     budget: CycleBudget | None,
-) -> tuple[str | None, bool]:
-    """Return ``(model_id, is_auto)`` from ``ARENA_LLM_MODEL`` or cached ``ListModels``."""
+) -> tuple[str | None, bool, FallbackReason | None]:
+    """Return ``(model_id, is_auto, error_reason)`` from override or cached ``ListModels``."""
     explicit = explicit_model()
     if explicit:
-        return explicit, False
+        return explicit, False, None
 
     fingerprint = _key_fingerprint(api_key)
     cached = _GEMINI_MODEL_CACHE.get(fingerprint)
     if cached:
-        return cached, True
+        return cached, True, None
 
     ranked = _GEMINI_MODELS_LIST_CACHE.get(fingerprint)
     if ranked is None:
@@ -524,10 +560,10 @@ def _resolve_gemini_model(
                 if budget is not None:
                     budget.trip_rate_limit()
                 logger.warning("Arena Gemini ListModels HTTP 429; falling back for rest of cycle")
-                return None, True
+                return None, True, "http_429"
             if response.status_code != 200:
                 logger.warning("Arena Gemini ListModels HTTP %s", response.status_code)
-                return None, True
+                return None, True, _status_to_reason(response.status_code)
             payload = response.json()
             if isinstance(payload, dict) and isinstance(payload.get("models"), list):
                 collected.extend(payload["models"])
@@ -538,14 +574,14 @@ def _resolve_gemini_model(
         ranked = rank_gemini_flash_models(collected)
         if not ranked:
             logger.warning("Arena Gemini ListModels returned no supported flash model")
-            return None, True
+            return None, True, "error"
         _GEMINI_MODELS_LIST_CACHE[fingerprint] = ranked
 
     skipped = _GEMINI_SKIPPED_MODELS.get(fingerprint, set())
     chosen = next((m for m in ranked if m not in skipped), ranked[0])
     _GEMINI_MODEL_CACHE[fingerprint] = chosen
     logger.info("Arena Gemini gate selected model: %s", chosen)
-    return chosen, True
+    return chosen, True, None
 
 
 def _mark_auto_model_unhealthy(api_key: str, model: str) -> None:
@@ -562,11 +598,11 @@ def _call_gemini(
     snapshot_json: str,
     http: httpx.Client,
     budget: CycleBudget | None,
-) -> tuple[str | None, str | None]:
-    """Call Gemini through the shared client; return (raw_text, model) or (None, None)."""
-    model, is_auto = _resolve_gemini_model(api_key, http, budget)
+) -> tuple[str | None, str | None, FallbackReason | None]:
+    """Call Gemini through the shared client; return (raw_text, model, error_reason)."""
+    model, is_auto, resolve_err = _resolve_gemini_model(api_key, http, budget)
     if not model:
-        return None, None
+        return None, None, resolve_err or "error"
 
     if budget is not None:
         budget.record_call(agent_slug)
@@ -579,10 +615,18 @@ def _call_gemini(
         budget.trip_rate_limit()
         logger.warning("Arena Gemini HTTP 429; falling back for rest of cycle")
     if answer.text is None:
+        if answer.reason == "timeout":
+            reason: FallbackReason = "timeout"
+        elif answer.status == 200:
+            reason = "invalid_answer"
+        else:
+            reason = _status_to_reason(answer.status)
+        if budget is not None and reason != "invalid_answer":
+            budget.record_failure(agent_slug, reason)
         if is_auto and (answer.reason == "timeout" or answer.status in {404, 503}):
             _mark_auto_model_unhealthy(api_key, model)
-        return None, None
-    return answer.text, model
+        return None, None, reason
+    return answer.text, model, None
 
 
 def _call_anthropic(
@@ -591,8 +635,8 @@ def _call_anthropic(
     snapshot_json: str,
     http: httpx.Client,
     budget: CycleBudget | None,
-) -> tuple[str | None, str | None]:
-    """Call the Anthropic Messages API; return (raw_text, model)."""
+) -> tuple[str | None, str | None, FallbackReason | None]:
+    """Call the Anthropic Messages API; return (raw_text, model, error_reason)."""
     model = setting("ARENA_LLM_MODEL", "").strip() or DEFAULT_ANTHROPIC_MODEL
     if budget is not None:
         budget.record_call(agent_slug)
@@ -618,16 +662,20 @@ def _call_anthropic(
     if response.status_code == 429:
         if budget is not None:
             budget.trip_rate_limit()
+            budget.record_failure(agent_slug, "http_429")
         logger.warning(
             "Arena Anthropic HTTP 429 for %s; falling back for rest of cycle",
             agent_slug,
         )
-        return None, None
+        return None, None, "http_429"
     if response.status_code != 200:
+        reason = _status_to_reason(response.status_code)
+        if budget is not None:
+            budget.record_failure(agent_slug, reason)
         logger.warning("Arena rationale HTTP %s for %s", response.status_code, agent_slug)
-        return None, None
+        return None, None, reason
 
-    return _extract_anthropic_text(response.json()), model
+    return _extract_anthropic_text(response.json()), model, None
 
 
 def _select_provider() -> tuple[Provider, str] | None:
@@ -684,6 +732,7 @@ def _validate_response(
         "rationale": clean_rationale,
         "model": model,
         "fallback": False,
+        "fallback_reason": None,
     }
 
 
@@ -697,28 +746,30 @@ def evaluate(
 ) -> dict[str, Any]:
     """Evaluate a candidate setup against a market snapshot using the AI persona gate.
 
-    Returns ``{"decision": ..., "rationale": ..., "model": ...}``. Never raises.
+    Returns ``{"decision", "rationale", "model", "fallback", "fallback_reason"}``. Never raises.
     """
+    active_budget = budget if budget is not None else _ACTIVE_BUDGET
     try:
         selected = _select_provider()
         if selected is None:
-            return _fallback(agent_slug, candidate, snapshot)
+            return _fallback(agent_slug, candidate, snapshot, reason="no_provider")
 
-        active_budget = budget if budget is not None else _ACTIVE_BUDGET
         if active_budget is not None:
-            allowed, reason = active_budget.can_call(agent_slug)
+            allowed, cap_reason = active_budget.can_call(agent_slug)
             if not allowed:
                 logger.info(
                     "Arena AI gate skipped for %s (%s); using deterministic fallback",
                     agent_slug,
-                    reason,
+                    cap_reason,
                 )
-                return _fallback(agent_slug, candidate, snapshot)
+                return _fallback(
+                    agent_slug, candidate, snapshot, reason=cap_reason or "agent_cap"
+                )
         elif _max_calls_from_env() <= 0:
             logger.info(
                 "Arena AI gate disabled (ARENA_LLM_MAX_CALLS_PER_CYCLE=0); using fallback"
             )
-            return _fallback(agent_slug, candidate, snapshot)
+            return _fallback(agent_slug, candidate, snapshot, reason="cycle_cap")
 
         provider, api_key = selected
         snapshot_json = json.dumps(
@@ -726,24 +777,36 @@ def evaluate(
         )
 
         if client is not None:
-            raw_text, model = (
+            raw_text, model, call_err = (
                 _call_gemini(api_key, agent_slug, snapshot_json, client, active_budget)
                 if provider == "gemini"
                 else _call_anthropic(api_key, agent_slug, snapshot_json, client, active_budget)
             )
         else:
             with httpx.Client(timeout=TIMEOUT_SECONDS) as http:
-                raw_text, model = (
+                raw_text, model, call_err = (
                     _call_gemini(api_key, agent_slug, snapshot_json, http, active_budget)
                     if provider == "gemini"
                     else _call_anthropic(api_key, agent_slug, snapshot_json, http, active_budget)
                 )
 
         if raw_text is None or model is None:
-            return _fallback(agent_slug, candidate, snapshot)
+            return _fallback(agent_slug, candidate, snapshot, reason=call_err or "error")
 
         validated = _validate_response(raw_text, model, agent_slug, snapshot)
-        return validated if validated is not None else _fallback(agent_slug, candidate, snapshot)
+        if validated is not None:
+            return validated
+        return _fallback(agent_slug, candidate, snapshot, reason="invalid_answer")
+    except httpx.TimeoutException:
+        if active_budget is not None:
+            active_budget.record_failure(agent_slug, "timeout")
+        logger.warning("Arena rationale fallback (TimeoutException) for %s", agent_slug)
+        return _fallback(agent_slug, candidate, snapshot, reason="timeout")
+    except json.JSONDecodeError:
+        logger.warning("Arena rationale fallback (JSONDecodeError) for %s", agent_slug)
+        return _fallback(agent_slug, candidate, snapshot, reason="invalid_answer")
     except Exception as error:  # noqa: BLE001 — contract: never raise
+        if active_budget is not None:
+            active_budget.record_failure(agent_slug, "error")
         logger.warning("Arena rationale fallback (%s) for %s", type(error).__name__, agent_slug)
-        return _fallback(agent_slug, candidate, snapshot)
+        return _fallback(agent_slug, candidate, snapshot, reason="error")

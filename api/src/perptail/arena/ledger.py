@@ -62,6 +62,8 @@ def drawdown_now(trades: Sequence[tuple[str, float]]) -> float:
 
 def ai_is_fallback(ai: dict[str, Any]) -> bool:
     """True when the rationale is the deterministic text, not a real model answer."""
+    if ai.get("decision") in (None, "BYPASSED"):
+        return False
     return bool(ai.get("fallback", ai.get("model") is None))
 
 
@@ -116,8 +118,11 @@ def signal_fields(*, agent_id: int, mode: str, spec: AgentSpec, cand: Candidate,
         "canonical_payload_json": canonical, "proof_hash": digest,
         "opened_at": to_iso(cand.signal_time_ms),
         "meta_json": {"kind": cand.kind, "note": cand.note, "ai_model": ai.get("model"),
-                      "ai_fallback": ai_is_fallback(ai), "ref_price": cand.ref_price,
-                      **(extra_meta or {})},
+                      "ai_fallback": ai_is_fallback(ai),
+                      "ai_fallback_reason": (
+                          ai.get("fallback_reason") if ai_is_fallback(ai) else None
+                      ),
+                      "ref_price": cand.ref_price, **(extra_meta or {})},
     }
 
 

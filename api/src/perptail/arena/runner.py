@@ -24,8 +24,11 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
+import httpx
+
 from perptail.arena import ledger
 from perptail.arena.backtest import data_factory
+from perptail.arena.counterfactual import fill_counterfactuals
 from perptail.arena.data import ArenaData, build_snapshot, quote_for
 from perptail.arena.guardrail import check, failed_checks
 from perptail.arena.markouts import fill_markouts
@@ -55,7 +58,7 @@ CYCLE_MS = 15 * MINUTE_MS
 MAX_SIGNAL_AGE_MS = 20 * MINUTE_MS  # a setup older than this is stale: not opened
 MAX_PROOF_ATTEMPTS = 5
 DECISIONS = {"APPROVE", "REJECT", "REDUCE_SIZE", "BYPASSED"}
-CONTROL_AI = {"decision": "BYPASSED", "model": None,
+CONTROL_AI = {"decision": "BYPASSED", "model": None, "fallback": False, "fallback_reason": None,
               "rationale": "Guardrail-off control agent: the AI gate is not applied."}
 
 
@@ -117,6 +120,7 @@ class Runner:
     # --- the cycle ----------------------------------------------------------------------
     def run_cycle(self) -> dict[str, Any]:
         now = self.clock()
+        self.store.expire_stuck_runs(now_ms=now)
         run_id = self.store.start_run("forward")
         data = self.make_data()
         self._tried = set()
@@ -135,6 +139,9 @@ class Runner:
                 f"{spec.slug} {sym} signals", errors, evaluate_agent_at_bar, spec, sd, end) or []
                 for spec in AGENTS for sym, sd in symbols.items()}
             counts["settled"] = self.settle(data, candidates, now, errors)
+            counts["counterfactuals"] = self.safe(
+                "counterfactuals", errors, self.fill_counterfactuals, data, candidates, now, errors
+            ) or 0
             counts["markouts"] = self.safe("markouts", errors, self.fill_markouts, data, now) or 0
             with cycle_budget():
                 for spec in AGENTS:
@@ -218,6 +225,17 @@ class Runner:
         meta = {**(row.get("meta") or {}), **fields.pop("meta")}
         self.store.update_signal(row["id"], meta_json=meta, **fields)
         return int(fields["status"] != "OPEN")
+
+    # --- counterfactuals ----------------------------------------------------------------
+    def fill_counterfactuals(self, data: ArenaData,
+                             candidates: dict[tuple[str, str], list[Candidate]],
+                             now: int, errors: list[str]) -> int:
+        """Simulate pending forward BLOCKED setups on 1m candles (never alters status)."""
+        result = fill_counterfactuals(
+            self.store, data, now=now, candidates=candidates, minutes_cache=self._minutes,
+        )
+        errors.extend(result["errors"])
+        return int(result["settled"])
 
     # --- markouts -----------------------------------------------------------------------
     def fill_markouts(self, data: ArenaData, now: int) -> int:
@@ -304,13 +322,32 @@ class Runner:
         try:
             out = self.evaluate(spec.slug, info, snapshot)
             if out.get("decision") in DECISIONS and isinstance(out.get("rationale"), str):
-                return {"decision": out["decision"], "rationale": out["rationale"],
-                        "model": out.get("model")}
-            raise ValueError("gate returned an invalid answer")
+                fb = bool(out.get("fallback", out.get("model") is None))
+                return {
+                    "decision": out["decision"],
+                    "rationale": out["rationale"],
+                    "model": out.get("model"),
+                    "fallback": fb,
+                    "fallback_reason": out.get("fallback_reason") if fb else None,
+                }
+            return {
+                "decision": "APPROVE",
+                "model": None,
+                "fallback": True,
+                "fallback_reason": "invalid_answer",
+                "rationale": "AI gate unavailable (ValueError); the "
+                             "deterministic signal and the hard guardrail decided.",
+            }
         except Exception as error:  # noqa: BLE001
-            return {"decision": "APPROVE", "model": None,
-                    "rationale": f"AI gate unavailable ({type(error).__name__}); the "
-                                 "deterministic signal and the hard guardrail decided."}
+            reason = "timeout" if isinstance(error, httpx.TimeoutException) else "error"
+            return {
+                "decision": "APPROVE",
+                "model": None,
+                "fallback": True,
+                "fallback_reason": reason,
+                "rationale": f"AI gate unavailable ({type(error).__name__}); the "
+                             "deterministic signal and the hard guardrail decided.",
+            }
 
     # --- proofs -------------------------------------------------------------------------
     def prove(self, signal_id: int, fields: dict[str, Any], counts: dict[str, int]) -> None:
