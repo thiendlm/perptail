@@ -211,6 +211,14 @@ cd web && npm test && npm run lint && npm run typecheck && npm run build
    SL/TP split, fees, funding and max hold as live settlement, storing the simulated "would have" outcome in
    `meta.counterfactual` (`method: "forward-1m-sim"`) while leaving the row's `BLOCKED` status and settled forward
    records untouched. Control trades flagged `meta.unfiltered=1` provide non-simulated realized-R evidence alongside.
+6. **Known issue, fixed 14 Dec 2026: the AI gate did not see the trade side.** Until 14 Dec the AI gate received
+   only the market snapshot, not the proposed side, entry, stop or targets, so it judged every setup as a long.
+   Of the 17 forward SHORT setups it rejected, 16 cited "missing bullish momentum" or "entering a long". Taken
+   anyway, those 17 shorts would have netted −1.02R in the forward 1-minute simulation, so the gate avoided small
+   losses but for the wrong reason. The gate now receives a `proposed_trade` object (`side`, `entry`, `stop`,
+   `targets`) and is told to judge the trade in its own direction (`test_arena_rationale.py` covers it).
+   Signals recorded before the fix are left exactly as they were. Their payloads are anchored on-chain, and the
+   Arena feed shows the original AI rationale.
 
 ## Built from 1 Dec
 
