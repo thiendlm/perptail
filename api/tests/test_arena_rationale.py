@@ -46,7 +46,7 @@ def _isolate_gate_env(monkeypatch: pytest.MonkeyPatch) -> None:
 SAMPLE_CANDIDATE = {
     "symbol": "SOL",
     "side": "long",
-    "entry": 999.99,  # intentionally NOT in snapshot to verify prompt passes ONLY snapshot
+    "entry": 999.99,  # trade-plan numbers reach the model only inside `proposed_trade`
     "stop": 888.88,
     "targets": [1111.11],
 }
@@ -188,12 +188,14 @@ def test_valid_grounded_response_and_prompt_isolation(monkeypatch: pytest.Monkey
     assert seen["headers"]["x-api-key"] == "sk-ant-test-secret-do-not-leak"
     assert seen["body"]["model"] == DEFAULT_MODEL
     assert PERSONAS["funding-longtail"] in seen["body"]["system"]
-    # User message passes ONLY the canonical snapshot JSON — candidate-only numbers excluded.
+    # User message = the snapshot plus the trade being judged (side, entry, stop, targets),
+    # and nothing else from the candidate (no symbol duplication, no notes).
     assert len(seen["body"]["messages"]) == 1
-    user_content = seen["body"]["messages"][0]["content"]
-    assert json.loads(user_content) == SAMPLE_SNAPSHOT
-    assert "999.99" not in user_content
-    assert "888.88" not in user_content
+    sent = json.loads(seen["body"]["messages"][0]["content"])
+    trade = sent.pop("proposed_trade")
+    assert sent == SAMPLE_SNAPSHOT
+    assert trade == {"side": "LONG", "entry": 999.99, "stop": 888.88, "targets": [1111.11]}
+    assert "LONG or SHORT" in seen["body"]["system"]
 
 
 def test_custom_model_env_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -372,10 +374,9 @@ def test_gemini_success_priority_schema_and_prompt_isolation(
     assert body["generationConfig"]["responseMimeType"] == "application/json"
     assert body["generationConfig"]["responseSchema"] == GEMINI_RESPONSE_SCHEMA
     assert body["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
-    user_text = body["contents"][0]["parts"][0]["text"]
-    assert json.loads(user_text) == SAMPLE_SNAPSHOT
-    assert "999.99" not in user_text
-    assert "888.88" not in user_text
+    sent = json.loads(body["contents"][0]["parts"][0]["text"])
+    assert sent.pop("proposed_trade")["side"] == "LONG"
+    assert sent == SAMPLE_SNAPSHOT
 
 
 def test_gemini_model_autopick_caches_and_honors_override(
@@ -683,3 +684,26 @@ def test_arena_and_importer_resolve_the_same_model(monkeypatch: pytest.MonkeyPat
     monkeypatch.delenv("GEMINI_MODEL")
     monkeypatch.setenv("ARENA_LLM_MODEL", "claude-haiku-5-5")
     assert explicit_model() is None and configured_model() == "gemini-3-flash-preview"
+
+
+def test_short_side_reaches_model_and_trade_numbers_are_grounded(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression 2026-12-14: the gate never saw the side and judged shorts as longs."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.delenv("ARENA_LLM_MODEL", raising=False)
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content.decode("utf-8"))
+        return _anthropic_ok(json.dumps({
+            "decision": "APPROVE",
+            "rationale": "Short from 999.99 with stop 888.88 fits the bearish 15m trend.",
+        }))
+
+    short = {**SAMPLE_CANDIDATE, "side": "short"}
+    res = evaluate("confluence-guarded", short, SAMPLE_SNAPSHOT, client=_mock_client(handler))
+    sent = json.loads(seen["body"]["messages"][0]["content"])
+    assert sent["proposed_trade"]["side"] == "SHORT"
+    # numbers quoted from proposed_trade pass the grounding check (not a fallback)
+    assert res["model"] == DEFAULT_MODEL
+    assert res["decision"] == "APPROVE"

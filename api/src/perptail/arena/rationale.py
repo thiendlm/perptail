@@ -261,14 +261,39 @@ def _key_fingerprint(api_key: str) -> str:
     return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
 
 
+TRADE_KEYS = ("side", "entry", "stop", "targets")
+
+
+def with_proposed_trade(snapshot: dict[str, Any] | None,
+                        candidate: dict[str, Any] | None) -> dict[str, Any]:
+    """Snapshot plus the trade being judged, so the model knows LONG vs SHORT.
+
+    Without `proposed_trade` the model saw only market data and judged every setup as a
+    long (bug found 2026-12-14: 16 of 17 AI-rejected shorts cited missing bullish momentum).
+    """
+    out = dict(snapshot or {})
+    cand = candidate if isinstance(candidate, dict) else {}
+    trade = {k: cand.get(k) for k in TRADE_KEYS if cand.get(k) is not None}
+    if isinstance(trade.get("side"), str):
+        trade["side"] = trade["side"].upper()
+    if trade:
+        out["proposed_trade"] = trade
+    return out
+
+
 def _system_prompt(agent_slug: str) -> str:
     persona = PERSONAS.get(agent_slug, DEFAULT_PERSONA)
     return (
         f"Persona: {persona}\n"
-        "You will receive a single JSON market snapshot from CoinGecko/PerpTail.\n"
+        "You will receive a single JSON market snapshot from CoinGecko/PerpTail. Its "
+        "`proposed_trade` object is the setup you are judging: `side` is LONG or SHORT, "
+        "with its entry, stop and targets.\n"
         'Respond with JSON ONLY (no markdown, no extra keys): '
         '{"decision":"APPROVE"|"REJECT"|"REDUCE_SIZE","rationale":"..."}\n'
         "Rules:\n"
+        "- Judge the trade in its own direction: for a SHORT, bearish trend and momentum "
+        "SUPPORT the trade and bullish signals argue against it; for a LONG, the reverse.\n"
+        "- Name the side (long or short) you are judging in the rationale.\n"
         "- Rationale must be at most 3 sentences.\n"
         "- Quote ONLY numbers that appear in the provided snapshot JSON (rounding is allowed).\n"
         "- Never invent, estimate, or compute numbers not present in the snapshot."
@@ -772,8 +797,9 @@ def evaluate(
             return _fallback(agent_slug, candidate, snapshot, reason="cycle_cap")
 
         provider, api_key = selected
+        gate_input = with_proposed_trade(snapshot, candidate)
         snapshot_json = json.dumps(
-            snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            gate_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         )
 
         if client is not None:
@@ -793,7 +819,7 @@ def evaluate(
         if raw_text is None or model is None:
             return _fallback(agent_slug, candidate, snapshot, reason=call_err or "error")
 
-        validated = _validate_response(raw_text, model, agent_slug, snapshot)
+        validated = _validate_response(raw_text, model, agent_slug, gate_input)
         if validated is not None:
             return validated
         return _fallback(agent_slug, candidate, snapshot, reason="invalid_answer")
