@@ -40,6 +40,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { translateAgentStyle } from "@/components/ArenaPanels";
+import { AiGateBadge } from "@/components/ArenaHonestyPanels";
 import { TermTooltip } from "@/components/TermTooltip";
 
 interface ArenaAgentDrawerProps {
@@ -577,6 +578,7 @@ export function ArenaAgentDrawer({
                           <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                             {sig.status}
                           </span>
+                          <AiGateBadge signal={sig} compact />
                         </div>
                         <span className="font-mono text-[11px] text-[var(--text-muted)]">
                           {formatShortDate(sig.opened_at)} UTC
@@ -619,9 +621,6 @@ export function ArenaAgentDrawer({
                         {sig.ai_rationale && (
                           <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                             {sig.ai_rationale}
-                            <span className="ml-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-                              {sig.ai_fallback ? `· ${t("f.deterministic")}` : sig.ai_model ? `· ${sig.ai_model}` : ""}
-                            </span>
                           </p>
                         )}
                         {isSolanaSpotCandleSignal(

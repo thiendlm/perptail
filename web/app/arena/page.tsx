@@ -29,7 +29,6 @@ import {
   canSendSignalToTrade,
   describeArenaDataSource,
   describeBlockedCounterfactual,
-  formatSignedPctPoints,
   formatUptimeHours,
   isSmallSample,
   orderSeriesByLeaderboard,
@@ -37,8 +36,6 @@ import {
   sortLeaderboard,
   type LeaderboardSortState,
 } from "@/lib/arena";
-import { formatR } from "@/lib/format";
-import { EDGE_MIN_TRADES, computeGuardrailEdge } from "@/lib/arenaKpi";
 import {
   COINGECKO_API_ATTRIBUTION,
   GECKOTERMINAL_ATTRIBUTION,
@@ -53,6 +50,7 @@ import { ArenaAgentDrawer } from "@/components/ArenaAgentDrawer";
 import { ArenaDecisionInspector } from "@/components/ArenaDecisionInspector";
 import { PanelTabs } from "@/components/PanelTabs";
 import { DecisionList, ImpactPanel, LeaderboardTable } from "@/components/ArenaPanels";
+import { CounterfactualPanel, GuardedVsControlCard } from "@/components/ArenaHonestyPanels";
 
 const AUTO_REFRESH_MS = 45_000;
 const FEED_LIMIT = 100;
@@ -87,36 +85,10 @@ async function fetchBundle(mode: ArenaMode, useFixture: boolean): Promise<ArenaB
   };
 }
 
-const mean = (xs: number[]): number | null =>
-  xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
-
 function utcHm(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
-/** One cell of the KPI row: a quiet label, one heavy number, one muted line. */
-function Kpi({
-  label,
-  value,
-  sub,
-  valueClass = "text-[var(--text-primary)]",
-  title,
-}: {
-  title?: string;
-  label: string;
-  value: string;
-  sub?: string;
-  valueClass?: string;
-}) {
-  return (
-    <div title={title} className="min-w-0 px-4 py-3.5">
-      <div className="truncate text-xs text-[var(--text-secondary)]">{label}</div>
-      <div className={`mt-1 font-mono text-[26px] font-semibold leading-none tabular-nums ${valueClass}`}>{value}</div>
-      {sub && <div className="mt-1.5 font-mono text-xs leading-snug text-[var(--text-muted)]">{sub}</div>}
-    </div>
-  );
 }
 
 export default function ArenaPage() {
@@ -319,41 +291,13 @@ export default function ArenaPage() {
     [backtest?.overview]
   );
 
-  // KPI numbers: all derived from the leaderboard rows, never invented.
-  const kpi = useMemo(() => {
-    const on = leaderboard.filter((r) => r.guardrail_enabled);
-    const off = leaderboard.filter((r) => !r.guardrail_enabled);
-    const start = (rows: typeof leaderboard) => mean(rows.map((r) => r.initial_capital ?? 10000));
-    const avgEq = (rows: typeof leaderboard) => mean(rows.map((r) => r.equity_usd));
-    const avgR = (rows: typeof leaderboard) => mean(rows.map((r) => r.net_r));
-    const pct = (rows: typeof leaderboard) => {
-      const eq = avgEq(rows);
-      const s = start(rows);
-      return eq !== null && s ? (eq / s - 1) * 100 : null;
-    };
-    const feeRows = leaderboard.filter((r) => r.fees_r_per_trade != null && r.trades_count > 0);
-    const feeTrades = feeRows.reduce((a, r) => a + r.trades_count, 0);
-    const fees =
-      feeTrades > 0
-        ? feeRows.reduce((a, r) => a + (r.fees_r_per_trade as number) * r.trades_count, 0) / feeTrades
-        : null;
-    const openCount = leaderboard.reduce((a, r) => a + (r.open_count ?? r.open_positions_count ?? 0), 0);
-    const rOn = avgR(on);
-    const rOff = avgR(off);
-    return {
-      onEq: avgEq(on),
-      offEq: avgEq(off),
-      onPct: pct(on),
-      offPct: pct(off),
-      rOn,
-      rOff,
-      nOn: on.length,
-      nOff: off.length,
-      edge: computeGuardrailEdge(leaderboard),
-      fees,
-      openCount,
-    };
-  }, [leaderboard]);
+  const agentGroupCounts = useMemo(
+    () => ({
+      nOn: leaderboard.filter((r) => r.guardrail_enabled).length,
+      nOff: leaderboard.filter((r) => !r.guardrail_enabled).length,
+    }),
+    [leaderboard]
+  );
 
   const smallSampleAgents = useMemo(
     () => leaderboard.filter((row) => isSmallSample(row.trades_count, row.small_sample)),
@@ -380,12 +324,6 @@ export default function ArenaPage() {
     [forward?.attributions, backtest?.attributions]
   );
 
-  const usd0 = (v: number | null) =>
-    v === null ? "—" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-  const pctText = (v: number | null) => (v === null ? "—" : formatSignedPctPoints(v, 1));
-  const rClass = (v: number | null) =>
-    v === null ? "" : v >= 0 ? "text-[var(--profit-text)]" : "text-[var(--loss-text)]";
-
   const sharedHandlers = {
     onCitation: (signal: ArenaSignalItem, metricLabel?: string) => setCitationState({ signal, metricLabel }),
     onProof: (signal: ArenaSignalItem) => setProofSignal(signal),
@@ -398,6 +336,13 @@ export default function ArenaPage() {
     dataSourceBadge.kind === "recorded_snapshot"
       ? utcHm(fixtureMeta?.snapshot_generated_at_utc)
       : utcHm(overview?.last_run_at);
+
+  const forwardTotalBlocked =
+    overview?.counterfactual?.total_blocked ??
+    blockedDisplay.blockedCount + (overview?.ai_rejected_count ?? 0);
+  const btTotalBlocked =
+    backtest?.overview.counterfactual?.total_blocked ??
+    btBlockedDisplay.blockedCount + (backtest?.overview.ai_rejected_count ?? 0);
 
   return (
     <div className="space-y-5">
@@ -449,8 +394,32 @@ export default function ArenaPage() {
             <span className="hidden font-mono text-[var(--text-muted)] sm:inline">
               {t("a.uptime", { value: formatUptimeHours(overview.live_uptime_hours ?? null) })}
             </span>
+            {overview.runs_summary && overview.runs_summary.total > 0 && (
+              <span className="hidden items-center gap-1.5 font-mono text-[var(--text-muted)] sm:inline-flex">
+                <span>
+                  {t("a.runsOk", {
+                    ok: overview.runs_summary.ok,
+                    total: overview.runs_summary.total,
+                  })}
+                </span>
+                {overview.runs_summary.interrupted > 0 && (
+                  <span className="rounded-[2px] bg-[var(--warn-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--warn-text)]">
+                    {t("a.runsInterrupted", { n: overview.runs_summary.interrupted })}
+                  </span>
+                )}
+                {overview.runs_summary.failed > 0 && (
+                  <span className="rounded-[2px] bg-[var(--loss-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--loss-text)]">
+                    {t("a.runsFailed", { n: overview.runs_summary.failed })}
+                  </span>
+                )}
+              </span>
+            )}
             <span className="hidden font-mono text-[var(--text-muted)] md:inline">
-              {t("a.agentsStrip", { n: overview.active_agents, on: kpi.nOn, off: kpi.nOff })}
+              {t("a.agentsStrip", {
+                n: overview.active_agents,
+                on: agentGroupCounts.nOn,
+                off: agentGroupCounts.nOff,
+              })}
             </span>
             <span className="hidden font-mono text-[var(--text-muted)] md:inline">
               {t("a.proofs", { n: overview.onchain_proofs_count })}
@@ -518,47 +487,8 @@ export default function ArenaPage() {
         </div>
       )}
 
-      {/* ONE KPI row */}
-      <section aria-label="Key numbers" className={`grid grid-cols-2 divide-x divide-y divide-[var(--border-subtle)] lg:grid-cols-6 lg:divide-y-0 ${card}`}>
-        <Kpi
-          label={t("k.onEquity")}
-          value={loading ? "…" : usd0(kpi.onEq)}
-          valueClass={rClass(kpi.rOn)}
-          sub={t("k.onEquitySub", { pct: pctText(kpi.onPct), r: formatR(kpi.rOn, 1), n: kpi.nOn })}
-        />
-        <Kpi
-          label={t("k.offEquity")}
-          value={loading ? "…" : usd0(kpi.offEq)}
-          valueClass={rClass(kpi.rOff)}
-          sub={t("k.offEquitySub", { pct: pctText(kpi.offPct), r: formatR(kpi.rOff, 1), n: kpi.nOff })}
-        />
-        <Kpi
-          label={t("k.edge")}
-          title={kpi.edge.enough ? undefined : t("k.edgeNeeds", { n: EDGE_MIN_TRADES })}
-          value={loading ? "…" : kpi.edge.enough ? formatR(kpi.edge.value, 2) : "—"}
-          valueClass={rClass(kpi.edge.value)}
-          sub={kpi.edge.enough ? t("k.edgeSub") : t("k.edgeNeeds", { n: EDGE_MIN_TRADES })}
-        />
-        <Kpi
-          label={t("k.blocked")}
-          value={loading ? "…" : String(blockedDisplay.blockedCount)}
-          sub={
-            blockedDisplay.counterfactualLabel
-              ? t("k.blockedSub", { r: blockedDisplay.counterfactualLabel })
-              : t("k.blockedSubNone")
-          }
-        />
-        <Kpi
-          label={t("k.fees")}
-          value={loading ? "…" : kpi.fees === null ? "—" : `${kpi.fees.toFixed(2)}R`}
-          sub={t("k.feesSub")}
-        />
-        <Kpi
-          label={t("k.open")}
-          value={loading ? "…" : String(kpi.openCount)}
-          sub={t("k.openSub", { n: overview?.total_signals ?? 0 })}
-        />
-      </section>
+      {/* Headline comparison: Guarded vs Unfiltered Control */}
+      <GuardedVsControlCard overview={overview} leaderboard={leaderboard} loading={loading} />
 
       {!loading && showSmallSample && (
         <p role="status" className="flex items-start gap-2 border-l-2 border-[var(--warn)] pl-3 text-xs text-[var(--warn-text)]">
@@ -600,7 +530,7 @@ export default function ArenaPage() {
             onChange={setTopTab}
             tabs={[
               { key: "leaderboard", label: t("p.leaderboard"), count: rankedForward.length },
-              { key: "impact", label: t("p.impact"), count: blockedDisplay.blockedCount },
+              { key: "impact", label: t("p.impact"), count: forwardTotalBlocked },
             ]}
           />
           <div id="top-left-panel" role="tabpanel">
@@ -613,7 +543,14 @@ export default function ArenaPage() {
                 onOpenAgent={(slug) => void openAgentDrawer(slug, "forward")}
               />
             ) : (
-              <ImpactPanel display={blockedDisplay} loading={loading} rows={rankedForward} />
+              <ImpactPanel
+                display={blockedDisplay}
+                loading={loading}
+                rows={rankedForward}
+                aiRejectedCount={overview?.ai_rejected_count}
+                totalCounterfactualR={overview?.counterfactual?.total_r}
+                totalCounterfactualN={overview?.counterfactual?.n_with_r}
+              />
             )}
           </div>
         </section>
@@ -631,6 +568,11 @@ export default function ArenaPage() {
           />
         </section>
       </div>
+
+      {/* Guardrail counterfactual panel (forward) */}
+      <section className={card} aria-label={t("cf.title")}>
+        <CounterfactualPanel counterfactual={overview?.counterfactual ?? null} loading={loading} />
+      </section>
 
       {/* Backtest benchmark with sub-tabs */}
       <section className={card} aria-labelledby="bt-heading">
@@ -650,7 +592,7 @@ export default function ArenaPage() {
             tabs={[
               { key: "equity", label: t("bt.equity") },
               { key: "leaderboard", label: t("bt.leaderboard"), count: rankedBacktest.length },
-              { key: "impact", label: t("bt.impact"), count: btBlockedDisplay.blockedCount },
+              { key: "impact", label: t("bt.impact"), count: btTotalBlocked },
               { key: "decisions", label: t("bt.decisions"), count: backtest?.feed.length ?? 0 },
             ]}
           />
@@ -674,7 +616,16 @@ export default function ArenaPage() {
               onOpenAgent={(slug) => void openAgentDrawer(slug, "backtest")}
             />
           )}
-          {btTab === "impact" && <ImpactPanel display={btBlockedDisplay} loading={loading} rows={rankedBacktest} />}
+          {btTab === "impact" && (
+            <ImpactPanel
+              display={btBlockedDisplay}
+              loading={loading}
+              rows={rankedBacktest}
+              aiRejectedCount={backtest?.overview.ai_rejected_count}
+              totalCounterfactualR={backtest?.overview.counterfactual?.total_r}
+              totalCounterfactualN={backtest?.overview.counterfactual?.n_with_r}
+            />
+          )}
           {btTab === "decisions" && (
             <DecisionList
               idPrefix="bt-feed"

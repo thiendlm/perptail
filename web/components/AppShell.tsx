@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Ghost top-bar navigation (5 tabs + Home logo = 6 items) */}
           <nav
             aria-label={t("nav.primary")}
-            className="grid w-full grid-cols-5 border-t border-[var(--border-subtle)] pt-2 sm:order-2 sm:flex sm:w-auto sm:items-center sm:gap-6 sm:border-t-0 sm:pt-0 lg:gap-7"
+            className="pt-no-scrollbar flex w-full items-center gap-4 overflow-x-auto border-t border-[var(--border-subtle)] pt-2 sm:order-2 sm:w-auto sm:gap-6 sm:overflow-visible sm:border-t-0 sm:pt-0 lg:gap-7"
           >
             {NAV_ITEMS.map(({ href, labelKey }) => {
               const active =
@@ -140,7 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex min-h-[36px] items-center justify-center py-1.5 text-center font-sans text-xs font-medium uppercase tracking-[0.08em] transition-colors duration-150 sm:text-[13px] sm:tracking-[0.14em] ${
+                  className={`relative flex min-h-[36px] shrink-0 items-center justify-center whitespace-nowrap px-0.5 py-1.5 text-center font-sans text-[11px] font-medium uppercase tracking-[0.06em] transition-colors duration-150 sm:px-0 sm:text-[13px] sm:tracking-[0.14em] ${
                     active
                       ? "text-[var(--accent)]"
                       : "text-[var(--text-primary)] hover:text-[var(--accent)]"
@@ -150,7 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-1 bottom-0 h-[2px] bg-[var(--accent)] sm:inset-x-0"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
                     />
                   )}
                 </Link>

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from perptail.config import API_DIR, setting
-from perptail.models import to_ms
+from perptail.models import to_iso, to_ms
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS arena_agents (
@@ -106,6 +106,7 @@ RAW_TEXT = {"canonical_payload_json"}
 PROOF_FAST_ATTEMPTS = 5  # retried every cycle
 PROOF_RETRY_EVERY_MS = 60 * 60 * 1000  # then at most once an hour
 PROOF_GIVE_UP_MS = 48 * 60 * 60 * 1000  # and never later than 48 h after the signal
+STUCK_RUN_MS = 30 * 60 * 1000  # a run still 'running' after 30 min was interrupted
 
 
 def _proof_due(row: dict[str, Any], now_ms: int) -> bool:
@@ -313,6 +314,24 @@ class Store:
                    signals_blocked=?, proofs_sent=?, error_log=? WHERE id=?""",
                 (utc_now(), status, generated, blocked, proofs,
                  "\n".join(errors) or None, run_id))
+
+    def expire_stuck_runs(self, *, now_ms: int | None = None,
+                          max_age_ms: int = STUCK_RUN_MS) -> int:
+        """Mark running runs older than `max_age_ms` as 'interrupted'; returns updated count."""
+        now = now_ms if now_ms is not None else to_ms(utc_now())
+        now_iso = to_iso(now) or utc_now()
+        cutoff_iso = to_iso(now - max_age_ms) or ""
+        with self.connect() as conn:
+            cursor = conn.execute(
+                """UPDATE arena_runs
+                   SET status='interrupted',
+                       finished_at=?,
+                       error_log=COALESCE(NULLIF(error_log, '') || char(10), '')
+                                 || 'auto: no finish after 30 min'
+                   WHERE status='running' AND started_at < ?""",
+                (now_iso, cutoff_iso),
+            )
+            return int(cursor.rowcount)
 
     def runs(self, run_type: str) -> list[dict[str, Any]]:
         with self.connect() as conn:

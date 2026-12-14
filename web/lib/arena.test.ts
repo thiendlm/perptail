@@ -20,11 +20,13 @@ import {
   extractEquitySeries,
   extractFeedSignals,
   formatAdverseSelectionSummary,
+  formatFallbackReason,
   formatMarkoutR,
   formatSignedPctPoints,
   formatUptimeHours,
   formatUtcHourMinute,
   getMarkoutTone,
+  isAiFallbackSignal,
   isSmallSample,
   isSolanaSpotCandleSignal,
   nextLeaderboardSort,
@@ -504,7 +506,7 @@ test("describeAiGateSource and sortAgentSignalsChronologically handle replay ord
       ai_model: "gemini-2.5-flash",
       ai_fallback: false,
     }),
-    { label: "AI model · gemini-2.5-flash", tone: "ai" }
+    { label: "AI model · gemini-2.5-flash", tone: "ai", reasonLabel: null }
   );
   assert.deepEqual(
     describeAiGateSource({
@@ -512,16 +514,40 @@ test("describeAiGateSource and sortAgentSignalsChronologically handle replay ord
       ai_model: null,
       ai_fallback: true,
     }),
-    { label: "Deterministic fallback", tone: "fallback" }
+    { label: "Rule fallback", tone: "fallback", reasonLabel: null }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: null,
+      ai_fallback: true,
+      ai_fallback_reason: "http_503",
+    }),
+    { label: "Rule fallback (LLM 503)", tone: "fallback", reasonLabel: "LLM 503" }
+  );
+  assert.deepEqual(
+    describeAiGateSource({
+      ai_decision: "APPROVE",
+      ai_model: null,
+      ai_fallback: true,
+      ai_fallback_reason: "agent_cap",
+    }),
+    { label: "Rule fallback (LLM cap)", tone: "fallback", reasonLabel: "LLM cap" }
   );
   assert.deepEqual(
     describeAiGateSource({
       ai_decision: "BYPASSED",
       ai_model: null,
-      ai_fallback: false,
+      ai_fallback: true, // legacy control row must still be bypassed, never fallback
     }),
-    { label: "Bypassed (no AI gate)", tone: "bypassed" }
+    { label: "Control — no AI gate", tone: "bypassed", reasonLabel: null }
   );
+  assert.equal(
+    isAiFallbackSignal({ ai_decision: "BYPASSED", ai_model: null, ai_fallback: true }),
+    false
+  );
+  assert.equal(formatFallbackReason("http_429"), "LLM 429");
+  assert.equal(formatFallbackReason(null), null);
 
   const s1 = normalizeArenaSignal({
     id: 3,
@@ -727,10 +753,19 @@ test("sortLeaderboard defaults to Net R desc with equity and trades tie-breakers
     ]
   );
 
-  // Blocked count desc
+  // Blocked count desc (includes AI-gate rejections in total blocked)
   const byBlocked = sortLeaderboard(rows, { key: "blocked_count", direction: "desc" });
   assert.equal(byBlocked[0]?.slug, "limit-pullback-regime");
   assert.equal(byBlocked[1]?.slug, "funding-longtail");
+
+  const withAiBlocks = [
+    normalizeLeaderboardRow({ slug: "a", name: "A", guardrail_enabled: true, net_r: 0, equity_usd: 10000, pnl_pct: 0, trades_count: 1, blocked_count: 1, ai_rejected_count: 0 }),
+    normalizeLeaderboardRow({ slug: "b", name: "B", guardrail_enabled: true, net_r: 0, equity_usd: 10000, pnl_pct: 0, trades_count: 1, blocked_count: 0, ai_rejected_count: 4 }),
+  ];
+  assert.equal(
+    sortLeaderboard(withAiBlocks, { key: "blocked_count", direction: "desc" })[0]?.slug,
+    "b"
+  );
 
   // Equity legend ordering matches ranked leaderboard order
   const series = [

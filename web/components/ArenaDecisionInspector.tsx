@@ -25,9 +25,9 @@ import {
   buildSolanaDevnetTxUrl,
   buildSolscanDevnetTxUrl,
   canSendSignalToTrade,
-  describeAiGateSource,
   formatMarkoutR,
   getMarkoutTone,
+  isAiFallbackSignal,
   isSolanaSpotCandleSignal,
   normalizeCoinGeckoSources,
   normalizeGuardrailReasons,
@@ -47,6 +47,7 @@ import { sha256Hex } from "@/lib/proofOfCheck";
 import { AttributionBar } from "@/components/AttributionBar";
 import { ProofVerifyView } from "@/components/ProofVerifyView";
 import { TermTooltip } from "@/components/TermTooltip";
+import { AiGateBadge } from "@/components/ArenaHonestyPanels";
 import { useI18n } from "@/lib/i18n";
 
 interface ArenaDecisionInspectorProps {
@@ -214,7 +215,12 @@ export function ArenaDecisionInspector({
     isRawAgent &&
     signal !== null &&
     (signal.guardrail_passed === false || hardReasons.length > 0);
-  const aiSource = signal ? describeAiGateSource(signal) : null;
+  const isFallback = signal ? isAiFallbackSignal(signal) : false;
+  const isBypassed =
+    signal !== null &&
+    (signal.guardrail_enabled === false ||
+      !signal.ai_decision ||
+      signal.ai_decision.toUpperCase() === "BYPASSED");
   const isSpotCandle = signal
     ? isSolanaSpotCandleSignal(signal.symbol, sources)
     : false;
@@ -588,19 +594,7 @@ export function ArenaDecisionInspector({
                     <Cpu className="h-3 w-3 shrink-0" />
                     <span>{tr("di.s2")}</span>
                   </span>
-                  {aiSource && (
-                    <span
-                      className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] ${
-                        aiSource.tone === "ai"
-                          ? "border-[var(--accent-border)] bg-[var(--accent-bg)] text-[var(--accent)]"
-                          : aiSource.tone === "fallback"
-                            ? "border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-text)]"
-                            : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]"
-                      }`}
-                    >
-                      {aiSource.label}
-                    </span>
-                  )}
+                  <AiGateBadge signal={signal} compact />
                 </div>
 
                 <div className="space-y-2.5 p-3.5">
@@ -608,24 +602,31 @@ export function ArenaDecisionInspector({
                     <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
                       {tr("di.decisionLabel")}
                     </span>
-                    <span
-                      className={`pt-pill border font-mono ${getAiDecisionBadgeClass(
-                        signal.ai_decision
-                      )}`}
-                    >
-                      {signal.ai_decision ?? tr("di.bypassed")}
-                    </span>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                      {signal.ai_fallback
-                        ? "[ deterministic ]"
-                        : signal.ai_model
-                          ? `[ ${signal.ai_model} ]`
-                          : signal.ai_decision &&
-                              signal.ai_decision !== "BYPASSED"
-                            ? "[ deterministic ]"
-                            : ""}
-                    </span>
+                    {isFallback || isBypassed ? (
+                      <AiGateBadge signal={signal} compact />
+                    ) : (
+                      <>
+                        <span
+                          className={`pt-pill border font-mono ${getAiDecisionBadgeClass(
+                            signal.ai_decision
+                          )}`}
+                        >
+                          {signal.ai_decision}
+                        </span>
+                        {signal.ai_model && (
+                          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                            [ {signal.ai_model} ]
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
+
+                  {isFallback && (
+                    <p className="border-l-2 border-[var(--warn)] pl-2.5 text-[11px] text-[var(--warn-text)]">
+                      {tr("fb.note")}
+                    </p>
+                  )}
 
                   <p className="break-words text-xs leading-relaxed text-[var(--text-body)]">
                     {signal.ai_rationale
