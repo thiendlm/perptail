@@ -2,7 +2,8 @@
 
 > **Tagline:** *Which perp signal is telling the truth?* PerpTail audits perp trade signals with
 > CoinGecko market data, shows the real risk (fees, funding, liquidation) and lets you sign the
-> trade on Solana (Drift devnet) only when the guardrails pass.
+> trade on Solana (Pacifica testnet by default; Drift devnet inspect/simulate) only when the
+> guardrails pass.
 
 Hackathon: Superteam "Long Tail" (CoinGecko API × Solana), track **Trading & Financial Markets**.
 Judging lens: *are the numbers right, and is the risk handled?* Build window 01–15/12/2026.
@@ -16,7 +17,8 @@ Feature freeze **13/12**, video **14/12**, submit **15/12 evening (UTC+7)**.
    was used. Other sources (Drift API, Binance public klines/funding, venue APIs) are allowed
    only as clearly labelled complements, never labelled as CoinGecko. Never imply a
    partnership with or endorsement by CoinGecko.
-2. **Solana is real:** wallet connect, transaction signing on Drift **devnet**. Never mainnet,
+2. **Solana is real:** wallet connect, transaction signing on Pacifica **testnet** (Drift **devnet**
+   tab for inspect/simulate). Never mainnet,
    never real funds.
 3. **No fabricated numbers.** Every number in the UI is computed by code in this repo from data
    fetched at runtime or from a file in `docs/data/` whose provenance is documented.
