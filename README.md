@@ -7,7 +7,19 @@ notice) only when the guardrails pass.
 
 Built for the Superteam × CoinGecko **Long Tail** hackathon, track *Trading & Financial Markets*.
 
-> 🚧 Work in progress (build window 01–15/12/2026). See [docs/SPEC.md](docs/SPEC.md).
+- **Live demo:** https://perptail.vercel.app (Arena runs live on Solana devnet; no real funds)
+- **Code:** https://github.com/thiendlm/perptail (MIT)
+- **Spec:** [docs/SPEC.md](docs/SPEC.md)
+
+## Screenshots
+
+| Arena: guardrail ON vs OFF, live | Guardrail counterfactual (blocked setups replayed) |
+|---|---|
+| ![Arena](docs/screenshots/arena.png) | ![Counterfactual](docs/screenshots/counterfactual.png) |
+| **Monitor: cross-venue funding heatmap** | **Trade: a hard guardrail blocks the order** |
+| ![Monitor](docs/screenshots/monitor.png) | ![Trade blocked](docs/screenshots/trade-blocked.png) |
+
+Captured from the live demo on 15 Dec 2026; the Arena numbers keep moving every 15 minutes.
 
 ## Features
 
