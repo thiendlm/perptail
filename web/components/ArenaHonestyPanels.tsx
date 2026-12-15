@@ -408,7 +408,8 @@ export function GuardedVsControlCard({
                 {" · "}
                 <span className={cf.total_r < 0 ? "text-[var(--profit-text)]" : "text-[var(--warn-text)]"}>
                   {t("im.cf", { r: formatR(cf.total_r, 2) })}
-                </span>
+                </span>{" "}
+                <SampleN n={cf.n_with_r} />
               </>
             )}
           </span>
@@ -473,6 +474,11 @@ function cfRTone(r: number | null): string {
   return "text-[var(--text-secondary)]";
 }
 
+/** Small "n=…" next to a counterfactual R: how many settled setups that R sums over (pending ones are not in it). */
+function SampleN({ n }: { n: number }) {
+  return <span className="text-[11px] font-normal text-[var(--text-muted)]">n={n}</span>;
+}
+
 /** Dedicated Guardrail counterfactual panel: simulated outcomes for blocked setups + control unfiltered evidence. */
 export function CounterfactualPanel({
   counterfactual,
@@ -515,9 +521,12 @@ export function CounterfactualPanel({
                 {loading ? "…" : counterfactual?.total_blocked ?? 0}
               </span>
               {!loading && counterfactual && counterfactual.total_r !== null && (
-                <span className={`text-sm font-semibold ${cfRTone(counterfactual.total_r)}`}>
-                  {formatR(counterfactual.total_r, 2)}
-                </span>
+                <>
+                  <span className={`text-sm font-semibold ${cfRTone(counterfactual.total_r)}`}>
+                    {formatR(counterfactual.total_r, 2)}
+                  </span>
+                  <SampleN n={counterfactual.n_with_r} />
+                </>
               )}
             </div>
             <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
@@ -537,9 +546,12 @@ export function CounterfactualPanel({
                 {loading ? "…" : counterfactual?.by_blocker.guardrail.count ?? 0}
               </span>
               {!loading && counterfactual && counterfactual.by_blocker.guardrail.total_r !== null && (
-                <span className={`text-sm font-semibold ${cfRTone(counterfactual.by_blocker.guardrail.total_r)}`}>
-                  {formatR(counterfactual.by_blocker.guardrail.total_r, 2)}
-                </span>
+                <>
+                  <span className={`text-sm font-semibold ${cfRTone(counterfactual.by_blocker.guardrail.total_r)}`}>
+                    {formatR(counterfactual.by_blocker.guardrail.total_r, 2)}
+                  </span>
+                  <SampleN n={counterfactual.by_blocker.guardrail.n_with_r} />
+                </>
               )}
             </div>
             <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
@@ -559,9 +571,12 @@ export function CounterfactualPanel({
                 {loading ? "…" : counterfactual?.by_blocker.ai.count ?? 0}
               </span>
               {!loading && counterfactual && counterfactual.by_blocker.ai.total_r !== null && (
-                <span className={`text-sm font-semibold ${cfRTone(counterfactual.by_blocker.ai.total_r)}`}>
-                  {formatR(counterfactual.by_blocker.ai.total_r, 2)}
-                </span>
+                <>
+                  <span className={`text-sm font-semibold ${cfRTone(counterfactual.by_blocker.ai.total_r)}`}>
+                    {formatR(counterfactual.by_blocker.ai.total_r, 2)}
+                  </span>
+                  <SampleN n={counterfactual.by_blocker.ai.n_with_r} />
+                </>
               )}
             </div>
             <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
